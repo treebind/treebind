@@ -145,6 +145,8 @@ var wantSettings = map[string]string{
 	"core.autocrlf":             wantFalse,
 	"core.attributesFile":       wantNull,
 	"core.excludesFile":         wantNull,
+	"core.fsync":                "added",
+	"core.fsyncMethod":          "batch",
 	"protocol.allow":            "never",
 	"protocol.ssh.allow":        valueAlways,
 	"protocol.https.allow":      valueAlways,

@@ -30,13 +30,13 @@ const nullDevice = "/dev/null"
 // falseValue is the value of the settings that switch something off.
 const falseValue = "false"
 
-// bigFileThreshold is the size above which Git streams a blob, in a fetch (index-pack, and unpack-objects from Git 2.39),
+// BigFile is the size in bytes above which Git streams a blob, in a fetch (index-pack, and unpack-objects from Git 2.39),
 // in add and in push, instead of holding it whole in memory (#256). With Git's default of 512 MiB a fetch of a new
 // 200 MB file held all of it, and the sync container is killed at its memory limit of 128 MiB. Below the threshold
 // Git still holds a blob whole, and a push that looks for a delta holds two of them and an index, so it stays well
 // below what the container has beside the agent. A blob above it is stored without a delta and counts as binary,
 // which changes nothing for the agent: it never shows a diff of the content.
-const bigFileThreshold = "16m"
+const BigFile = 16 << 20
 
 // setting is one configuration value that the Runner passes on the command line
 // of every Git command. A value given with -c is read after every configuration
@@ -68,6 +68,10 @@ var fixedSettings = []setting{
 	{"core.autocrlf", falseValue, "a staged blob has to be the bytes of the file (#94)"},
 	{"core.attributesFile", nullDevice, "would read attributes, and so filters, from a file of its choosing"},
 	{"core.excludesFile", nullDevice, "would read ignore patterns from a file of its choosing"},
+	{"core.fsync", "added", "Git's default does not wait for the disk with the loose objects, the refs and the index, so a node that loses its " +
+		"power can leave them as empty files, and Git opens no such repository again (docs/adr/0013)"},
+	{"core.fsyncMethod", "batch", "Git's default waits for the disk with each object that it stages, which with thousands of files on a slow " +
+		"disk takes longer than the time that a commit has; with this one it waits for all of them at once"},
 	{"protocol.allow", "never", "no transport that is not named below"},
 	{"protocol.ssh.allow", "always", "the one transport that carries a key"},
 	{"protocol.https.allow", "always", "the transport for a token or a public repository"},
@@ -95,7 +99,7 @@ var fixedSettings = []setting{
 	{"gpg.ssh.defaultKeyCommand", "", "names a program that finds the key to sign with"},
 	{"gc.auto", "0", "a commit, merge or fetch would start a gc that detaches from the call and from its process group"},
 	{"maintenance.auto", falseValue, "a commit, merge or fetch would start maintenance tasks that the config selects"},
-	{"core.bigFileThreshold", bigFileThreshold, "a larger value, Git's default among them, holds a large file whole in " +
+	{"core.bigFileThreshold", strconv.Itoa(BigFile>>20) + "m", "a larger value, Git's default among them, holds a large file whole in " +
 		"memory, beyond the memory limit of the sync container"},
 	{"pack.deltaCacheSize", deltaCacheSize, "the deltas that pack-objects keeps until it writes them, in a repack and a push: " +
 		"Git's default of 256 MiB is twice the memory limit of the sync container (docs/adr/0043)"},

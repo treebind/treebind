@@ -48,6 +48,15 @@
   a handshake after 55 seconds. A transfer that is slow does not trip it, and neither does a push while Git is still packing (tried with
   a pause of four times the limit, with Git 2.34 and 2.98). A host that works says so every five seconds, but a proxy can hold that back
   until the answer is whole, so the time is longer than the 75 seconds of ssh
+- Extended by: #39, on 2026-12-26, with `core.fsync=added` and `core.fsyncMethod=batch` among the fixed settings. By default Git waits for
+  the disk with the packs alone. The loose objects, the refs and the index that a commit writes stay in the memory of the node for up to
+  half a minute, and a node that loses its power in that time can leave them as empty files. Git opens no repository with an empty object
+  or an empty ref, so `Checkout` failed at every start until a person removed the Git directory (tried with an agent that was killed after
+  a commit, and these files emptied). What the agent writes itself, its lock and its state, waited for the disk already. With `batch` Git
+  waits once for all the files that it stages. The default waits for each, which with thousands of them on a slow disk takes longer than
+  the time that a commit has. A single file takes as long as before from its last write to the push, and 3,000 at once 4.9 s in place of
+  3.5 s. With `batch`, Git 2.56 and older fail to stage a file above `core.bigFileThreshold` that comes after a smaller one, so the agent
+  gives Git the large files first (tried with 2.43, 2.54, 2.56 and 2.98)
 
 ## Context
 

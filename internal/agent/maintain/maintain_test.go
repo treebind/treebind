@@ -395,6 +395,72 @@ func TestMaintenanceWithoutTheRoomToPutEveryPackInOnePacksTheLooseObjects(t *tes
 	}
 }
 
+// limited gives the container the memory limit.
+func limited(t *testing.T, bytes int64) func(*Options) {
+	t.Helper()
+	cgroup := gittest.TempDir(t)
+	if err := os.WriteFile(filepath.Join(cgroup, "memory.max"), fmt.Appendln(nil, bytes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return func(o *Options) { o.Git.Cgroup = cgroup }
+}
+
+// A repack that needs more memory than the container has would be killed, and the agent with it, once a day.
+func TestEveryPackIsPutInOneOnlyWithTheMemoryForIt(t *testing.T) {
+	r := newRepository(t)
+	s, err := survey(r.l.GitDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if objects := len(r.objects()); s.objects() < objects || s.objects() > objects+s.Packs*40 {
+		t.Fatalf("the survey counts about %d objects, want the %d that are there", s.objects(), objects)
+	}
+	if with := (Store{Loose: s.Loose + 1, InPacks: s.InPacks}).objects(); with != s.objects()+1 {
+		t.Errorf("one more loose object makes %d objects of %d", with, s.objects())
+	}
+	needs := memoryBeside + int64(s.objects())*memoryPerObject
+	allPacks := func(o *Options) { o.PackLimit, o.LooseLimit = s.Packs, s.Loose+1 }
+
+	got, err := r.maintainer(allPacks, limited(t, needs-1)).Maintain(context.Background())
+
+	if err != nil || got.Outcome != NoMemory || got.NeedMemory != needs || got.MemoryLimit != needs-1 || got.After != s {
+		t.Errorf("the maintenance = %+v, %v, want NoMemory with what it needs, and nothing written", got, err)
+	}
+	if note := got.String(); !strings.Contains(note, "needs about "+mib(needs)+" of memory") || !strings.Contains(note, "spec.agent.resources") {
+		t.Errorf("the note %q does not say what is needed and where to give it", note)
+	}
+
+	for what, limit := range map[string]func(*Options){"as much memory as it needs": limited(t, needs), "no limit": func(*Options) {}} {
+		got, err := newRepository(t).maintainer(allPacks, limit).Maintain(context.Background())
+		if err != nil || got.Outcome != Consolidated || got.After.Packs != 1 {
+			t.Errorf("with %s the maintenance = %+v, %v, want every pack in one", what, got, err)
+		}
+	}
+}
+
+// The loose objects are packed all the same: that needs little memory, whatever the repository has.
+func TestWithoutTheMemoryToPutEveryPackInOneTheLooseObjectsArePacked(t *testing.T) {
+	for what, change := range map[string]func(*Options){
+		"when both are due": func(o *Options) { o.PackLimit = 1 },
+		// What nothing reaches stays loose, and would be put in one pack with all others.
+		"when what nothing reaches is still at the limit": func(o *Options) { o.LooseLimit = 1 },
+	} {
+		t.Run(what, func(t *testing.T) {
+			r := newRepository(t)
+			before := r.objects()
+			got, err := r.maintainer(change, limited(t, memoryBeside)).Maintain(context.Background())
+
+			if err != nil || got.Outcome != Packed || got.After.Packs != got.Before.Packs+1 || !got.Remaining || got.NeedMemory <= memoryBeside {
+				t.Errorf("the maintenance = %+v, %v, want the loose objects packed and the packs left", got, err)
+			}
+			if note := got.String(); !strings.Contains(note, "packed ") || !strings.Contains(note, "of memory") || strings.Contains(note, "room") {
+				t.Errorf("the note %q, want that the loose objects were packed and that the rest needs memory", note)
+			}
+			r.usable(before, r.parked())
+		})
+	}
+}
+
 func TestMaintenanceWritesNothingWhenTheFenceFails(t *testing.T) {
 	r := newRepository(t)
 	loose := countLoose(t, r.l.GitDir)

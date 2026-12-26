@@ -327,7 +327,7 @@ func (l *pulls) maintain(ctx context.Context) string {
 	}
 	l.maintenanceNote = ""
 	switch {
-	case err != nil || result.Outcome == maintain.NoRoom || result.Outcome == maintain.Held:
+	case err != nil || result.Outcome == maintain.NoRoom || result.Outcome == maintain.NoMemory || result.Outcome == maintain.Held:
 		l.maintainAfter, l.maintenanceNote = l.a.Now().Add(maintenanceRetry), note
 		l.a.Logger.Warn("maintenance of the Git directory", "message", note)
 	case result.Outcome == maintain.NotDue:
@@ -335,7 +335,7 @@ func (l *pulls) maintain(ctx context.Context) string {
 		// loose objects, which is not made at every pull.
 		l.maintainAfter = l.a.Now().Add(maintenanceRetry)
 	case result.Remaining:
-		// What is left at the limit is left by the next repack too, until the volume has more room.
+		// What is left at the limit is left by the next repack too, until the volume has more room or the container more memory.
 		l.maintainAfter, l.maintenanceNote = l.a.Now().Add(maintenanceRetry), note
 		l.a.Logger.Warn("maintenance of the Git directory", "message", note)
 	default:

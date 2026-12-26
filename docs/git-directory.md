@@ -334,6 +334,16 @@ a fifth of what they take: give the claim that room before you upgrade. A repack
 killed for its memory, leaves the objects as they were and is put right by the next, which waits a day after the kill, and the
 `Pull` check says so. While a repack runs, the agent does not pull, scan, commit or push; that is seconds for the loose objects.
 
+To put every pack in one needs memory too, about 340 bytes for each object of the history. The default limit of the sync container, 128 MiB,
+is enough for about 320,000 objects, which is more than three weeks of a commit a minute. When the limit is too low, the agent leaves the
+packs as they are, and the `Pull` check says what it needs:
+
+```
+the 50 packs of the Git directory were not put in one: for about 1249669 objects that needs about 429.2 MiB of memory, and the sync container has a limit of 128.0 MiB; raise it with spec.agent.resources
+```
+
+Nothing is lost while it is so, and new objects are packed as before. Git takes longer to find an object the more packs there are.
+
 A fetch that has no room on the claim fails, and the `Pull` check says `InsufficientSpace` with what Git said, such as
 `No space left on device`. Free room on the claim, and the next pull fetches again.
 

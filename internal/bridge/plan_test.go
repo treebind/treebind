@@ -564,7 +564,9 @@ func (s *sides) do(a Action, next Ledger, at stop) {
 	about, came := next[a.ID], both(a.File)
 	switch a.Do {
 	case Export, RemoveFile:
-		about.Wrote, came = &Write{To: a.App, From: string(a.File)}, written(a.App)
+		// What a call that failed left beside it is cleared by a later pass, which has tests of its own.
+		came = about.inStep(a.App, s.app[a.ID])
+		about.Wrote, came.Wrote, came.Left = &Write{To: a.App, From: string(a.File)}, &Write{To: a.App, From: string(a.App)}, ""
 	case Import, RemoveObject:
 		about.Gave = &Write{To: a.File, From: s.app[a.ID].Revision}
 	case Agree, Forget:
@@ -581,7 +583,8 @@ func (s *sides) do(a Action, next Ledger, at stop) {
 	case RemoveFile:
 		delete(s.files, a.ID)
 	case Import:
-		s.app[a.ID] = Object{Hash: a.File, Revision: "written"}
+		app := Object{Hash: a.File, Revision: "written"}
+		s.app[a.ID], came.Ours = app, app.Revision
 	case RemoveObject:
 		delete(s.app, a.ID)
 	}
@@ -999,6 +1002,8 @@ func every(f func(s state)) {
 		open(both(v1)), part(open(both(v1))), open(Entry{}), part(Entry{}), part(open(Entry{})), wrote(open(both(v1)), v3), gave(part(open(both(v1))), v3),
 		{Wrote: &Write{To: v2, From: string(v3)}}, {Gave: &Write{To: v2, From: "r1"}}, {App: v1, File: v1, Gave: &Write{To: v2}},
 		{App: v1, File: v1, Held: AppLost}, {App: v1, File: v2, Held: NotListed},
+		{App: v1, File: v1, Ours: "r1"}, {App: v1, File: v2, Ours: "r1", Held: NotListed}, {App: v1, File: v2, Ours: "r1", Left: "r1"}, {App: v1, Ours: "r1", Left: "r1"},
+		wrote(Entry{App: v1, File: v2, Ours: "r1"}, v3), gave(Entry{App: v1, File: v2, Ours: "r1"}, v3), open(Entry{App: v1, File: v2, Ours: "r1"}),
 	}
 	for _, app := range versions {
 		for _, revision := range []string{"r1", "r2"} {
@@ -1053,11 +1058,14 @@ func lookAt(s state) looked {
 	file := s.files.Now[id]
 	// What was written and is not there counts as a change of both: nobody knows who made what is there, and what they had seen.
 	unsure := next.Wrote != nil || next.Open || next.Part
+	fileChanged := file != next.File || next.Left != "" || unsure
+	// The application is as a call of the bridge left it. What it has of its own then is the work of nobody, and goes to a file that did not change.
+	untouched := next.Ours != "" && s.app.Revision == next.Ours
 	return looked{
 		state: s, got: got, next: next,
 		writes:      slices.Contains([]Do{Export, Import, RemoveFile, RemoveObject}, got.Do),
-		appChanged:  s.app.Hash != next.App || unsure,
-		fileChanged: file != next.File || next.Left != "" || unsure,
+		appChanged:  (s.app.Hash != next.App || unsure) && (!untouched || !fileChanged),
+		fileChanged: fileChanged,
 		moving:      !s.files.Whole && s.files.Before[id] != file,
 		edited:      s.app.Edited && s.app.Revision != next.Left,
 		again:       file != "" && s.app.Hash == file && next.Left != "" && s.app.Revision == next.Left,
@@ -1162,6 +1170,12 @@ func TestAPlanThatWasCarriedOutLeavesNothingToDo(t *testing.T) {
 
 // Wherever a pass is stopped, what comes out after the next ones is the same.
 func TestAStopChangesNothingInTheEnd(t *testing.T) {
+	// But that the bridge does not know then that the object is as its call left it.
+	known := func(s *sides) Entry {
+		e := s.ledger[id]
+		e.Ours = ""
+		return e
+	}
 	every(func(s state) {
 		whole := s.sides()
 		whole.pass(true)
@@ -1171,7 +1185,7 @@ func TestAStopChangesNothingInTheEnd(t *testing.T) {
 			stopped.passUntil(true, at)
 			stopped.pass(true)
 			stopped.pass(true)
-			if whole.app[id].Hash != stopped.app[id].Hash || whole.files[id] != stopped.files[id] || whole.ledger[id] != stopped.ledger[id] {
+			if whole.app[id].Hash != stopped.app[id].Hash || whole.files[id] != stopped.files[id] || known(whole) != known(stopped) {
 				t.Errorf("%s: with a stop at %d the end is %+v, %q and %+v, want %+v, %q and %+v", s, at,
 					stopped.app[id], stopped.files[id], stopped.ledger[id], whole.app[id], whole.files[id], whole.ledger[id])
 			}

@@ -38,8 +38,8 @@ type memory struct {
 	edited  map[string]bool
 	// saved counts how often an object was written, where that is to be seen in its revision.
 	saved map[string]int
-	// listing, putting and removing are the errors of a whole call.
-	listing, putting, removing error
+	// listing, putting and removing are the errors of a whole call, and ending is that of one that did all its work before it.
+	listing, putting, removing, ending error
 	// refused is the error of an object of which nothing is written, and halfway the one that comes after it was written, as of a workflow
 	// that is saved and then not published.
 	refused, halfway map[string]error
@@ -51,6 +51,8 @@ type memory struct {
 	silent, unlisted map[string]bool
 	// form is what the application makes of an object that is put into it.
 	form func(string) string
+	// keeps is a field that no write takes away. The driver leaves it out of what it says of a write that did not name it.
+	keeps string
 	// calls says what was asked of the application, in order.
 	calls []string
 }
@@ -104,18 +106,20 @@ func (m *memory) takes(c Change) error {
 // half is what the application has of an object that it took halfway.
 func half(content string) string { return strings.Replace(content, "}", `,"z":"half"}`, 1) }
 
-func (m *memory) Put(_ context.Context, changes []Change) (map[string]Reply, error) {
+func (m *memory) Put(_ context.Context, changes []Change, say Say) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	replies := map[string]Reply{}
 	ids := make([]string, 0, len(changes))
 	for _, c := range changes {
 		ids = append(ids, c.ID)
+	}
+	m.calls = append(m.calls, "put "+strings.Join(ids, " "))
+	for _, c := range changes {
 		if m.putting != nil || m.silent[c.ID] {
 			continue
 		}
 		if err := m.takes(c); err != nil {
-			replies[c.ID] = Reply{Err: err}
+			say(c.ID, Reply{Err: err})
 			continue
 		}
 		content, err := string(c.Body), m.halfway[c.ID]
@@ -123,7 +127,7 @@ func (m *memory) Put(_ context.Context, changes []Change) (map[string]Reply, err
 			m.saved[c.ID]++
 			m.edited[c.ID], m.leftover[c.ID] = true, content
 			now := m.listed(c.ID)
-			replies[c.ID] = Reply{Now: &now, Err: err}
+			say(c.ID, Reply{Now: &now, Err: err})
 			continue
 		}
 		delete(m.leftover, c.ID)
@@ -133,43 +137,51 @@ func (m *memory) Put(_ context.Context, changes []Change) (map[string]Reply, err
 		if err != nil {
 			content = half(content)
 		}
+		kept := m.keeps != "" && strings.Contains(m.objects[c.ID], m.keeps) && !strings.Contains(content, m.keeps)
+		if kept {
+			content = own(m.keeps)(content)
+		}
 		m.objects[c.ID] = content
 		m.saved[c.ID]++
 		delete(m.edited, c.ID)
 		now := m.listed(c.ID)
-		replies[c.ID] = Reply{Now: &now, Err: err}
+		if kept {
+			now.Body = c.Body
+		}
+		say(c.ID, Reply{Now: &now, Err: err})
 	}
-	m.calls = append(m.calls, "put "+strings.Join(ids, " "))
-	return replies, m.putting
+	return errors.Join(m.putting, m.ending)
 }
 
-func (m *memory) Remove(_ context.Context, changes []Change) (map[string]Reply, error) {
+func (m *memory) Remove(_ context.Context, changes []Change, say Say) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	replies := map[string]Reply{}
 	for _, c := range changes {
 		m.calls = append(m.calls, "remove "+c.ID)
 		if m.removing != nil || m.silent[c.ID] {
 			continue
 		}
 		if err := m.takes(c); err != nil {
-			replies[c.ID] = Reply{Err: err}
+			say(c.ID, Reply{Err: err})
 			continue
 		}
 		m.saved[c.ID]++
 		if err := m.halfway[c.ID]; err != nil {
 			m.objects[c.ID] = half(m.objects[c.ID])
 			now := m.listed(c.ID)
-			replies[c.ID] = Reply{Now: &now, Err: err}
+			say(c.ID, Reply{Now: &now, Err: err})
 			continue
 		}
 		delete(m.objects, c.ID)
 		delete(m.edited, c.ID)
 		delete(m.leftover, c.ID)
-		replies[c.ID] = Reply{}
+		say(c.ID, Reply{})
 	}
-	return replies, m.removing
+	return errors.Join(m.removing, m.ending)
 }
+
+// nobody hears what a call says.
+func nobody(string, Reply) {}
 
 // canonical is a form for the tests: JSON with its keys in order.
 func canonical(_ string, raw []byte) ([]byte, error) {
@@ -188,6 +200,9 @@ func asLine(_ string, raw []byte) ([]byte, error) {
 
 // noObject is what neither side can use.
 const noObject = "{half"
+
+// oneWithField is an object with the value one, and with a field that the application keeps.
+const oneWithField = `{"v":"one","x":true}`
 
 // body is an object with a value, in the canonical form.
 func body(value string) string { return fmt.Sprintf("{\"v\":%q}\n", value) }
@@ -332,20 +347,20 @@ type mortal struct {
 	before bool
 }
 
-func (m mortal) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
+func (m mortal) Put(ctx context.Context, changes []Change, _ Say) error {
 	if !m.before {
-		_, _ = m.memory.Put(ctx, changes)
+		_ = m.memory.Put(ctx, changes, nobody)
 	}
 	die()
-	return nil, nil
+	return nil
 }
 
-func (m mortal) Remove(ctx context.Context, changes []Change) (map[string]Reply, error) {
+func (m mortal) Remove(ctx context.Context, changes []Change, _ Say) error {
 	if !m.before {
-		_, _ = m.memory.Remove(ctx, changes)
+		_ = m.memory.Remove(ctx, changes, nobody)
 	}
 	die()
-	return nil, nil
+	return nil
 }
 
 // called makes a pass that the agent asked for, and timed one that it did not.

@@ -38,16 +38,19 @@ type App interface {
 	// List gives every object of the application. When it cannot give all of them it gives an error: what is missing in a list counts as removed.
 	// What a call wrote is in every list after it: a copy of the database that lags behind looks as if a person had taken it back.
 	List(ctx context.Context) ([]Listed, error)
-	// Put writes the objects, in one call for many of them, because a call can cost seconds. It gives a reply for each, by ID. Of one that has
-	// none it is not known whether it was written, and the next pass looks. With an error the call failed as a whole, for all that have no reply
-	// of their own.
+	// Put writes the objects, in one call for many of them, because a call can cost seconds. It says what became of each one, as soon as it is done
+	// with it: that counts whatever happens then, also when the bridge is stopped in the middle of the call. Of one that it says nothing of it is not
+	// known whether it was written, and the next pass looks. With an error the call failed as a whole, for all of those.
 	//
 	// An object that is no longer at the revision of its change is not written. One that is written keeps its ID, and is there all the time: an
 	// object that is gone counts as one that a person removed. It also keeps what the canonical form leaves out, which the bridge does not see.
-	Put(ctx context.Context, changes []Change) (map[string]Reply, error)
+	Put(ctx context.Context, changes []Change, say Say) error
 	// Remove removes the objects, with the same rules. The changes have no body.
-	Remove(ctx context.Context, changes []Change) (map[string]Reply, error)
+	Remove(ctx context.Context, changes []Change, say Say) error
 }
+
+// Say is told what became of the change of an object, once for each.
+type Say func(id string, r Reply)
 
 // Listed is an object that the application has.
 type Listed struct {
@@ -72,8 +75,8 @@ type Change struct {
 
 // Reply is what became of a change.
 type Reply struct {
-	// Now is the object as this call left it, the way List gives it, and not as somebody left it since: a driver that cannot tell leaves the reply
-	// out. The application may have made something else of it than what it was given. It is nil when the call wrote nothing of the object, and
+	// Now is the object as this call left it, the way List gives it, and not as somebody left it since: a driver that cannot tell says nothing of
+	// it. The application may have made something else of it than what it was given. It is nil when the call wrote nothing of the object, and
 	// after a removal. A call that wrote it and failed then, as when a workflow is saved and not published, gives it beside the error.
 	Now *Listed
 	// Err is why the application does not have all of the change.
@@ -114,8 +117,9 @@ type Bridge struct {
 	// pass, and in most of them no text is new.
 	known  map[text]known
 	passes int
-	// toDisk is toDisk, but in a test.
+	// toDisk is toDisk, and pause is pause, but in a test.
 	toDisk func(*os.File) error
+	pause  time.Duration
 }
 
 // ErrInUse is the error of Open when another bridge works on the directory.
@@ -132,7 +136,7 @@ func openWith(s Settings, toDisk func(*os.File) error) (*Bridge, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Bridge{s: s, volume: volume, staged: stagedPrefix + rand.Text(), known: map[text]known{}, toDisk: toDisk}
+	b := &Bridge{s: s, volume: volume, staged: stagedPrefix + rand.Text(), known: map[text]known{}, toDisk: toDisk, pause: pause}
 	if err := b.take(); err != nil {
 		return nil, errors.Join(err, b.Close())
 	}
@@ -289,10 +293,14 @@ type pass struct {
 	objects map[string]Listed
 	broken  map[string]error
 	ledger  Ledger
-	// changed says that the ledger is to be written.
+	// changed says that the ledger is to be written. saved is when that was last done during a call, and took is how long it took.
 	changed bool
+	saved   time.Time
+	took    time.Duration
 	resting map[string]rest
-	result  Result
+	// late is the error of a call that had said by then what became of every object, so that none of them has it.
+	late   error
+	result Result
 }
 
 // run looks at both sides, plans, and carries it out: the files first, which takes little time, and then the application.
@@ -384,7 +392,7 @@ func (p *pass) carryOut(ctx context.Context, untaken Ledger) error {
 	p.toApp(ctx, Import, p.b.s.App.Put)
 	p.toApp(ctx, RemoveObject, p.b.s.App.Remove)
 	p.b.resting = p.resting
-	return p.writeLedger()
+	return errors.Join(p.late, p.writeLedger())
 }
 
 // keep puts an entry into the ledger.
@@ -469,7 +477,7 @@ func (o *Outcome) went(err error) {
 const maxCall = 16 << 20
 
 // caller is one of the two calls that write the application.
-type caller func(context.Context, []Change) (map[string]Reply, error)
+type caller func(context.Context, []Change, Say) error
 
 // toApp makes the calls for all the actions of a kind.
 func (p *pass) toApp(ctx context.Context, do Do, call caller) {
@@ -511,10 +519,13 @@ func (p *pass) toApp(ctx context.Context, do Do, call caller) {
 	send()
 }
 
-// send makes one call. The ledger has before it what the application is about to be given, or there is no call, and after it what the driver said.
+// send makes one call. The ledger has before it what the application is about to be given, or there is no call. What the driver says goes into it while
+// the call goes on, so that a stop in the middle leaves in doubt only what was not said yet.
 func (p *pass) send(ctx context.Context, call caller, changes []Change, outcomes []*Outcome) {
 	before := make([]Entry, 0, len(outcomes))
-	for _, o := range outcomes {
+	waiting := map[string]int{}
+	for i, o := range outcomes {
+		waiting[o.ID] = i
 		e := p.ledger[o.ID]
 		before = append(before, e)
 		e.Gave = &Write{To: o.File, From: p.objects[o.ID].Revision}
@@ -527,21 +538,42 @@ func (p *pass) send(ctx context.Context, call caller, changes []Change, outcomes
 		}
 		return
 	}
-	replies, failed := call(ctx, changes)
-	for i, o := range outcomes {
-		reply, replied := replies[o.ID]
-		switch {
-		case replied:
-			o.Err = p.learn(o.Action, before[i], reply)
-		case failed != nil:
-			o.Err = failed
-		default:
-			o.Err = errors.New("the driver did not say what became of it")
+	failed := call(ctx, changes, func(id string, r Reply) {
+		if i, is := waiting[id]; is {
+			delete(waiting, id)
+			outcomes[i].Err = p.learn(outcomes[i].Action, before[i], r)
+			p.save()
 		}
+	})
+	if len(waiting) == 0 {
+		p.late = errors.Join(p.late, failed)
+	}
+	if failed == nil {
+		failed = errors.New("the driver did not say what became of it")
+	}
+	for _, i := range waiting {
+		outcomes[i].Err = failed
+	}
+	for _, o := range outcomes {
 		p.rest(o)
 	}
 	// One that cannot be written now is tried again before the next call, and at the end of the pass.
 	_ = p.writeLedger()
+}
+
+// pause is how much longer than a write of the ledger the time to the next one is during a call. With many objects, or on a slow disk, a write takes longer
+// than the driver needs for an object. So the call becomes longer by a tenth at most.
+const pause = 9
+
+// save writes the ledger during a call.
+func (p *pass) save() {
+	if time.Since(p.saved) < p.b.pause*p.took {
+		return
+	}
+	began := time.Now()
+	_ = p.writeLedger()
+	p.saved = time.Now()
+	p.took = p.saved.Sub(began)
 }
 
 // learn puts what a driver says into the ledger, and gives why the application does not have the change. Where it does not say enough the ledger stays
@@ -565,10 +597,10 @@ func (p *pass) learn(a Action, before Entry, r Reply) error {
 		return errors.Join(r.Err, err)
 	}
 	if r.Err == nil {
-		p.keep(a.ID, Entry{App: now, File: a.File, Held: NotListed})
+		p.keep(a.ID, Entry{App: now, File: a.File, Held: NotListed, Ours: r.Now.Revision})
 		return nil
 	}
-	e := Entry{App: now, File: a.File}
+	e := Entry{App: now, File: a.File, Ours: r.Now.Revision}
 	if now == a.App {
 		// Only an edit was saved, if anything. The application still has the version from before, and a person may have made that one.
 		e = before

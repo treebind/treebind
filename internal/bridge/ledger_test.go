@@ -163,6 +163,7 @@ func TestEveryEntryIsReadAsItWasWritten(t *testing.T) {
 		"about-to-be-written": wrote(both(one), two), "about-to-be-new": wrote(Entry{}, two), "about-to-be-removed": wrote(both(one), gone),
 		"written": written(two), "removed": written(gone), "given": gave(both(one), two), "taken": gave(both(one), gone),
 		"open": open(both(one)), "part": part(Entry{}), "unfinished": {App: one, File: two, Left: "r1"}, "half-removed": {App: one, Left: "r1"},
+		"ours": {App: one, File: two, Ours: "r1", Held: NotListed},
 	}
 	w.must(w.bridge.writeLedger(want))
 	got, lost, err := w.bridge.readLedger()

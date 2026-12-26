@@ -116,31 +116,43 @@ func (d *Driver) List(ctx context.Context) ([]bridge.Listed, error) {
 }
 
 // Put runs the command with the verb put.
-func (d *Driver) Put(ctx context.Context, changes []bridge.Change) (map[string]bridge.Reply, error) {
-	return d.write(ctx, "put", changes)
+func (d *Driver) Put(ctx context.Context, changes []bridge.Change, say bridge.Say) error {
+	return d.write(ctx, "put", changes, say)
 }
 
 // Remove runs the command with the verb remove.
-func (d *Driver) Remove(ctx context.Context, changes []bridge.Change) (map[string]bridge.Reply, error) {
-	return d.write(ctx, "remove", changes)
+func (d *Driver) Remove(ctx context.Context, changes []bridge.Change, say bridge.Say) error {
+	return d.write(ctx, "remove", changes, say)
 }
 
-func (d *Driver) write(ctx context.Context, verb string, changes []bridge.Change) (map[string]bridge.Reply, error) {
+func (d *Driver) write(ctx context.Context, verb string, changes []bridge.Change, say bridge.Say) error {
 	in := struct {
 		Objects []object `json:"objects"`
 	}{Objects: make([]object, 0, len(changes))}
-	given := map[string]bool{}
+	// waiting are those of which the driver has said nothing yet.
+	waiting := map[string]bool{}
 	for _, c := range changes {
 		in.Objects = append(in.Objects, object{ID: c.ID, Revision: c.Revision, Body: c.Body})
-		given[c.ID] = true
+		waiting[c.ID] = true
 	}
-	replies := map[string]bridge.Reply{}
-	err := d.run(ctx, verb, in, func(r io.Reader) error {
+	// The bridge writes to the disk for a result. That can take longer than a driver that has ended is given to hand over the rest of its output, so the
+	// reading does not wait for it.
+	heard, told := make(chan func(), len(changes)), make(chan struct{})
+	go func() {
+		defer close(told)
+		for tell := range heard {
+			tell()
+		}
+	}()
+	defer func() {
+		close(heard)
+		<-told
+	}()
+	return d.run(ctx, verb, in, func(r io.Reader) error {
 		return each(r, "results", func(r result) error {
-			if !given[r.ID] {
+			if !waiting[r.ID] {
 				return fmt.Errorf("it says what became of %q, which it was not given, or says it twice", r.ID)
 			}
-			delete(given, r.ID)
 			reply := bridge.Reply{}
 			if r.Error != "" {
 				reply.Err = errors.New(short(r.Error))
@@ -155,14 +167,11 @@ func (d *Driver) write(ctx context.Context, verb string, changes []bridge.Change
 					return err
 				}
 			}
-			replies[r.ID] = reply
+			delete(waiting, r.ID)
+			heard <- func() { say(r.ID, reply) }
 			return nil
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return replies, nil
 }
 
 // each reads an object with one field, which is a list, and gives its elements one after the other. Anything else is an error, also a field that is not
@@ -206,8 +215,8 @@ func whole(err error) error {
 	return err
 }
 
-// run runs the command to its end, and gives what it writes to read. It is not cut off when the context ends: an object that was left halfway is one that
-// a person has to look at. What it wrote counts only when it ended well and read could use all of it.
+// run runs the command to its end, and gives what it writes to read, while it writes it. It is not cut off when the context ends: an object that was left
+// halfway is one that a person has to look at. There is an error when it did not end well, or when read could not use all of it.
 func (d *Driver) run(ctx context.Context, verb string, in any, read func(io.Reader) error) error {
 	if err := ctx.Err(); err != nil {
 		return err

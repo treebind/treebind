@@ -55,13 +55,13 @@ func (s *slow) List(ctx context.Context) ([]Listed, error) {
 	return s.memory.List(ctx)
 }
 
-func (s *slow) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
+func (s *slow) Put(ctx context.Context, changes []Change, say Say) error {
 	s.with(func() { s.puts = append(s.puts, time.Since(s.start)) })
 	select {
 	case <-time.After(s.putTakes):
-		return s.memory.Put(ctx, changes)
+		return s.memory.Put(ctx, changes, say)
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 }
 

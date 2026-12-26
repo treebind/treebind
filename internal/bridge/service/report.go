@@ -204,12 +204,12 @@ func (t timed) List(ctx context.Context) ([]bridge.Listed, error) {
 	return t.app.List(ctx)
 }
 
-func (t timed) Put(ctx context.Context, changes []bridge.Change) (map[string]bridge.Reply, error) {
+func (t timed) Put(ctx context.Context, changes []bridge.Change, say bridge.Say) error {
 	defer t.since("put", time.Now())
-	return t.app.Put(ctx, changes)
+	return t.app.Put(ctx, changes, say)
 }
 
-func (t timed) Remove(ctx context.Context, changes []bridge.Change) (map[string]bridge.Reply, error) {
+func (t timed) Remove(ctx context.Context, changes []bridge.Change, say bridge.Say) error {
 	defer t.since("remove", time.Now())
-	return t.app.Remove(ctx, changes)
+	return t.app.Remove(ctx, changes, say)
 }

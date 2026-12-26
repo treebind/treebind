@@ -72,6 +72,17 @@ func drive(what, verb string) error {
 		// It has more to do after the output that cannot be used.
 		fmt.Print("<html>", strings.Repeat(" ", 1<<20))
 		return os.WriteFile(rest, nil, 0o600)
+	case "waits":
+		// It goes on once somebody heard its first result.
+		fmt.Print(`{"results":[{"id":"a","now":{"revision":"2","body":{}}}`)
+		for range 300 {
+			if _, err := os.Stat(rest); err == nil {
+				fmt.Print(`,{"id":"b","error":"no such credential"}]}`)
+				return nil
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return errors.New("nobody heard it")
 	case "endless":
 		for {
 			if _, err := fmt.Print(strings.Repeat(" ", 1<<16)); err != nil {
@@ -153,6 +164,13 @@ func (a application) drive(verb string) error {
 	return err
 }
 
+// said collects the replies of a call.
+func said(call func(context.Context, []bridge.Change, bridge.Say) error, t *testing.T, changes ...bridge.Change) (map[string]bridge.Reply, error) {
+	replies := map[string]bridge.Reply{}
+	err := call(t.Context(), changes, func(id string, r bridge.Reply) { replies[id] = r })
+	return replies, err
+}
+
 // playing gives a driver that does what is said, and the lines that it logs.
 func playing(t *testing.T, what string) (*Driver, *[]string) {
 	t.Helper()
@@ -190,11 +208,11 @@ func TestWhatTheDriverIsGiven(t *testing.T) {
 	for want, call := range map[string]func() error{
 		"one two list\n": func() error { _, err := d.List(t.Context()); return err },
 		`one two put` + "\n" + `{"objects":[{"id":"a","revision":"r 1","body":{"n":12345678901234567891,"s":"<&>"}},{"id":"b","revision":"","body":{}}]}` + "\n": func() error {
-			_, err := d.Put(t.Context(), changes)
+			_, err := said(d.Put, t, changes...)
 			return err
 		},
 		`one two remove` + "\n" + `{"objects":[{"id":"a","revision":"r 1"}]}` + "\n": func() error {
-			_, err := d.Remove(t.Context(), []bridge.Change{{ID: "a", Revision: "r 1"}})
+			_, err := said(d.Remove, t, bridge.Change{ID: "a", Revision: "r 1"})
 			return err
 		},
 	} {
@@ -213,11 +231,8 @@ func TestObjectsArePutAndRemoved(t *testing.T) {
 		{"id":"b","now":{"revision":"5","edited":true,"body":{"v":0}},"error":"no such credential"},
 		{"id":"c","error":"it is at another revision"}]}`)
 	changes := []bridge.Change{{ID: "a", Body: []byte(`{"v":1}`), Revision: "1"}, {ID: "b", Body: []byte(`{}`)}, {ID: "c", Body: []byte(`{}`)}, {ID: "d", Body: []byte(`{}`)}}
-	for name, call := range map[string]func() (map[string]bridge.Reply, error){
-		"put":    func() (map[string]bridge.Reply, error) { return d.Put(t.Context(), changes) },
-		"remove": func() (map[string]bridge.Reply, error) { return d.Remove(t.Context(), changes) },
-	} {
-		got, err := call()
+	for name, call := range map[string]func(context.Context, []bridge.Change, bridge.Say) error{"put": d.Put, "remove": d.Remove} {
+		got, err := said(call, t, changes...)
 		if err != nil || len(got) != 3 {
 			t.Fatalf("%s: %v, %v", name, got, err)
 		}
@@ -264,19 +279,68 @@ func TestAnOutputThatIsNotWholeIsAnError(t *testing.T) {
 			}
 		})
 	}
-	for name, out := range map[string]string{
-		"two replies for one object":           `{"results":[{"id":"a"},{"id":"a"}]}`,
-		"a reply for another object":           `{"results":[{"id":"b"}]}`,
-		"a reply with an ID of its own inside": `{"results":[{"id":"a","now":{"id":"b","revision":"1","body":{}}}]}`,
-		"a version without a body":             `{"results":[{"id":"a","now":{"revision":"1"}}]}`,
-		"the answer of another verb":           `{"objects":[]}`,
+}
+
+// What was said of one object is true whatever comes after it.
+func TestTheResultsBeforeAFaultCount(t *testing.T) {
+	for name, test := range map[string]struct {
+		out  string
+		want []string
+	}{
+		"two replies for one object":           {`print {"results":[{"id":"a"},{"id":"a"}]}`, []string{"a"}},
+		"a reply for another object":           {`print {"results":[{"id":"x"},{"id":"a"}]}`, nil},
+		"a reply with an ID of its own inside": {`print {"results":[{"id":"a","now":{"id":"b","revision":"1","body":{}}}]}`, nil},
+		"a version without a body":             {`print {"results":[{"id":"b"},{"id":"a","now":{"revision":"1"}}]}`, []string{"b"}},
+		"the answer of another verb":           {`print {"objects":[]}`, nil},
+		"cut off":                              {`print {"results":[{"id":"a"},{"id":"b"`, []string{"a"}},
+		"no end":                               {`print {"results":[{"id":"b"},{"id":"a"}`, []string{"a", "b"}},
+		"a driver that fails":                  {`fail {"results":[{"id":"a"}`, []string{"a"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, _ := playing(t, "print "+out)
-			if got, err := d.Put(t.Context(), []bridge.Change{{ID: "a", Body: []byte(`{}`)}}); err == nil || got != nil {
-				t.Errorf("the replies are %v, %v, want an error and none", got, err)
+			d, _ := playing(t, test.out)
+			got, err := said(d.Put, t, bridge.Change{ID: "a", Body: []byte(`{}`)}, bridge.Change{ID: "b", Body: []byte(`{}`)})
+			if ids := slices.Sorted(maps.Keys(got)); err == nil || !slices.Equal(ids, test.want) {
+				t.Errorf("the replies are of %q, and the error is %v, want %q and an error", ids, err, test.want)
 			}
 		})
+	}
+}
+
+// The bridge can be stopped in the middle of a call. What it did not hear of is in doubt then.
+func TestAResultIsHeardWhileTheDriverGoesOn(t *testing.T) {
+	heard := filepath.Join(t.TempDir(), "heard")
+	d, _ := playing(t, "waits "+heard)
+	var ids []string
+	err := d.Put(t.Context(), []bridge.Change{{ID: "a", Body: []byte(`{}`)}, {ID: "b", Body: []byte(`{}`)}}, func(id string, _ bridge.Reply) {
+		ids = append(ids, id)
+		if err := os.WriteFile(heard, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil || !slices.Equal(ids, []string{"a", "b"}) {
+		t.Errorf("heard of %q, and the error is %v", ids, err)
+	}
+}
+
+// The bridge writes to the disk for a result, which can take longer than a driver that has ended is given to hand over the rest of its output.
+func TestEveryResultIsHeardHoweverLongTheBridgeTakesForOne(t *testing.T) {
+	const objects = 60
+	changes, results := make([]bridge.Change, objects), make([]string, objects)
+	for i := range changes {
+		changes[i] = bridge.Change{ID: fmt.Sprint("w", i), Body: []byte(`{}`)}
+		// All of them fit into a pipe, and the driver can end before they are read.
+		results[i] = fmt.Sprintf(`{"id":"w%d","now":{"revision":"1","body":{"v":%q}}}`, i, strings.Repeat("x", 800))
+	}
+	d, _ := playing(t, `print {"results":[`+strings.Join(results, ",")+`]}`)
+	d.grace = 100 * time.Millisecond
+	heard := 0
+	err := d.Put(t.Context(), changes, func(id string, _ bridge.Reply) {
+		if heard++; heard == 5 {
+			time.Sleep(5 * d.grace)
+		}
+	})
+	if err != nil || heard != objects {
+		t.Errorf("heard of %d objects, and the error is %v, want all %d and none", heard, err, objects)
 	}
 }
 
@@ -284,7 +348,7 @@ func TestAnOutputThatIsNotWholeIsAnError(t *testing.T) {
 func TestADriverWithAnOutputThatCannotBeUsedComesToItsEnd(t *testing.T) {
 	end := filepath.Join(t.TempDir(), "end")
 	d, _ := playing(t, "continues "+end)
-	if _, err := d.Put(t.Context(), nil); err == nil {
+	if _, err := said(d.Put, t); err == nil {
 		t.Error("want an error")
 	}
 	if _, err := os.Stat(end); err != nil {
@@ -313,10 +377,6 @@ func TestADriverThatFailsSaysWhy(t *testing.T) {
 	}
 	if want := []string{"it goes wrong", "the connection was refused"}; !slices.Equal(*lines, want) {
 		t.Errorf("the log has %q, want %q", *lines, want)
-	}
-	d, _ = playing(t, `fail {"results":[{"id":"a"}]}`)
-	if got, err := d.Put(t.Context(), []bridge.Change{{ID: "a", Body: []byte(`{}`)}}); err == nil || got != nil {
-		t.Errorf("the replies are %v, %v, want none of a driver that failed", got, err)
 	}
 }
 

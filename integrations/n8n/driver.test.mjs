@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 
 const driver = join(import.meta.dirname, 'driver.mjs')
@@ -30,6 +31,8 @@ class N8n {
   // down is a service that the triggers of the workflows cannot reach. This n8n starts them within the call, as one does that runs with
   // N8N_USE_WORKFLOW_PUBLICATION_SERVICE=false. The others do it afterwards, and a call does not fail for it.
   down = false
+  // timeout is the time limit of a run that this n8n has by itself, as EXECUTIONS_TIMEOUT gives it.
+  timeout = -1
   // before is called with each request, and can answer it, or do something at that moment.
   before = () => {}
 
@@ -41,7 +44,8 @@ class N8n {
   // make puts a workflow there, as a person would.
   make(b) {
     const w = {
-      id: b.id, name: b.name, nodes: this.resolved(b.nodes), connections: b.connections, nodeGroups: b.nodeGroups ?? [], settings: b.settings ?? {}, isArchived: false,
+      id: b.id, name: b.name, nodes: this.resolved(b.nodes), connections: b.connections, nodeGroups: b.nodeGroups ?? [], settings: b.settings ?? {},
+      isArchived: b.isArchived ?? false,
       tags: (b.tags ?? []).map((name) => this.tags.find((tag) => tag.name === name)), versionId: randomUUID(), versionCounter: 1, updatedAt: this.now(),
       activeVersionId: null, activeVersion: null, active: false, pinData: { Set: [{ json: { of: 'a person' } }] }, staticData: { last: 1 },
       shared: [{ project: { name: 'Owner <owner@example.org>' } }],
@@ -86,10 +90,11 @@ class N8n {
   }
 
   // save is an edit: a name alone makes no version, the settings alone count and make none, and another content makes one. Settings that are not named
-  // stay, and two of them have a value that takes them away.
+  // stay, two of them have a value that takes them away, and a time limit that is the one of this n8n is not kept either.
   save(w, b) {
     const settings = { ...w.settings, ...b.settings }
     for (const name of ['timezone', 'errorWorkflow']) if (settings[name] === 'DEFAULT') delete settings[name]
+    if (settings.executionTimeout === this.timeout) delete settings.executionTimeout
     // It takes this one, and does nothing with it.
     if (b.settings?.binaryMode) settings.binaryMode = w.settings.binaryMode
     const next = { nodes: b.nodes ? this.resolved(b.nodes) : w.nodes, connections: b.connections ?? w.connections, nodeGroups: b.nodeGroups ?? w.nodeGroups }
@@ -154,6 +159,7 @@ class N8n {
         return done()
       case 'POST archive':
       case 'POST unarchive':
+        if (act === 'unarchive' && !w.isArchived) return [400, { message: 'Workflow is not archived.' }]
         this.unpublish(w)
         w.versionId = randomUUID()
         w.updatedAt = this.seconds()
@@ -248,13 +254,13 @@ afterEach(async () => {
   assert.deepEqual(left, [], 'the driver leaves a file behind')
 })
 
-// run calls the driver, and gives what it wrote.
-async function run(verb, objects) {
+// run calls the driver, and gives what it wrote. hears is told what it has written so far.
+async function run(verb, objects, hears = () => {}) {
   const child = spawn(process.execPath, [driver, verb], { env })
   child.stdin.on('error', () => {})
   child.stdin.end(objects === undefined ? '' : JSON.stringify({ objects }))
   let out = '', log = ''
-  child.stdout.on('data', (data) => { out += data })
+  child.stdout.on('data', (data) => { hears(out += data) })
   child.stderr.on('data', (data) => { log += data })
   const code = await new Promise((resolve) => child.on('close', resolve))
   return { code, log, out: code === 0 ? JSON.parse(out) : out }
@@ -393,6 +399,63 @@ test('a new workflow is made with its ID, its tags and its state', async () => {
   assert.equal(n8n.requests.filter((r) => r === 'import:workflow').length, 1, 'the command takes seconds, and is run once for all')
 })
 
+test('a new workflow is not in the list before the call has got to it', async () => {
+  // The command makes all of them at once, and here the call ends before it has got to the second one.
+  n8n.before = (method, path) => (method === 'POST' && path.startsWith('/workflows/b/') ? 'hang up' : undefined)
+  const { out } = await run('put', ['a', 'b'].map((id) => ({ id, revision: '', body: body(id, 1) })))
+  assert.deepEqual(out.results.map(({ id, error }) => [id, error]), [['a', undefined]])
+  assert.deepEqual((await listed()).map(({ id }) => id), ['a'], 'one that is there and off looks as if a person had made it')
+  // The bridge finds that n8n does not have it, and gives the file again, which may have another content by then.
+  n8n.before = () => {}
+  const { error, now } = await put('b', '', body('b', 2))
+  assert.deepEqual([error, now.body], [undefined, body('b', 2)])
+  assert.equal(n8n.requests.filter((request) => request === 'import:workflow').length, 1)
+})
+
+test('what somebody did with a new workflow before its turn is not touched', async () => {
+  const work = {
+    'an edit': (w) => n8n.save(w, { nodes: node('of a person') }),
+    'a setting': (w) => n8n.save(w, { settings: { timezone: 'UTC' } }),
+    'a name': (w) => n8n.save(w, { name: 'Another' }),
+    'a tag': (w) => { w.tags = [n8n.tags[0]] },
+    'a publication': (w) => n8n.publish(w),
+    // Who only takes it out of the archive did nothing that could be lost.
+    nothing: undefined,
+  }
+  for (const [what, does] of Object.entries(work)) {
+    n8n.workflows.clear()
+    let left
+    n8n.before = (method, path) => {
+      if (method !== 'PUT' || path !== '/workflows/a') return
+      const w = n8n.workflows.get('b')
+      assert.equal(n8n.answer('POST', '/workflows/b/unarchive')[0], 200)
+      does?.(w)
+      left = copy(w)
+    }
+    const { out: { results: [a, b] } } = await run('put', ['a', 'b'].map((id) => ({ id, revision: '', body: body(id, 1) })))
+    assert.deepEqual([a.id, a.error, b.id, b.error], ['a', undefined, 'b', does && 'somebody changed it in n8n at this moment'], what)
+    if (does) assert.deepEqual(n8n.workflows.get('b'), left, what)
+    else assert.deepEqual(b.now.body, body('b', 1))
+  }
+})
+
+test('what became of a workflow is said before the next one is begun', async () => {
+  for (const id of ['a', 'b']) n8n.make(body(id, 1))
+  for (const verb of ['put', 'remove']) {
+    let out = '', heard
+    n8n.before = async (method, path) => {
+      if (path !== '/workflows/b' || heard !== undefined) return
+      for (let i = 0; i < 100 && out === ''; i++) await sleep(20)
+      heard = out
+    }
+    const objects = (await listed()).map(({ id, revision }) => ({ id, revision, body: body(id, 2) }))
+    const { code, log, out: { results } } = await run(verb, objects, (text) => { out = text })
+    assert.equal(code, 0, log)
+    assert.match(heard, /"id":"a"/, `${verb} says nothing of a before it goes on with b`)
+    assert.deepEqual(results.map(({ id, error }) => [id, error]), [['a', undefined], ['b', undefined]])
+  }
+})
+
 test('a file that is no workflow is refused, and does not hold up the others', async () => {
   const files = {
     name: body('a', 1, { name: '' }), 'a long name': body('b', 1, { name: 'x'.repeat(129) }), 'no name': body('c', 1, { name: undefined }),
@@ -450,16 +513,41 @@ test('a field that the file does not have stays as it is', async () => {
   assert.deepEqual([off.error, off.now.body.published, off.now.body.nodes], [undefined, true, node(3)])
 })
 
-test('a setting that Git removed is gone, or an error says that it is not', async () => {
-  n8n.make(body('a', 1, { settings: { timezone: 'UTC', errorWorkflow: 'b', executionOrder: 'v1' } }))
-  const { error, now } = await put('a', (await listed('a')).revision, body('a', 1, { settings: { executionOrder: 'v1' } }))
-  assert.deepEqual([error, now.body.settings], [undefined, { executionOrder: 'v1' }])
-  const kept = await put('a', now.revision, body('a', 2, { settings: {} }))
-  assert.equal(kept.error, 'n8n keeps the setting executionOrder, which the file does not have: give it a value there')
-  assert.deepEqual(kept.now.body, body('a', 2))
+test('a setting that Git removed is gone', async () => {
+  n8n.make(body('a', 1, { settings: { timezone: 'UTC', errorWorkflow: 'b', executionTimeout: 77, executionOrder: 'v1' } }))
+  const { error, now, log } = await put('a', (await listed('a')).revision, body('a', 1))
+  assert.deepEqual([error, log, now.body.settings], [undefined, '', { executionOrder: 'v1' }])
+  assert.deepEqual(now, await listed('a'))
+})
+
+test('a time limit that Git removed goes back to the file when n8n has one of its own', async () => {
+  // What takes the limit away elsewhere is, for that n8n, a workflow without any limit. Nobody asked for one.
+  n8n.timeout = 3600
+  for (const limit of [77, -1]) {
+    n8n.make(body('a', 1, { settings: { timezone: 'UTC', executionTimeout: limit, executionOrder: 'v1' } }))
+    const { error, now, log } = await put('a', (await listed('a')).revision, body('a', 2))
+    assert.deepEqual([error, now.body], [undefined, body('a', 2)])
+    assert.equal(log, 'a: n8n keeps the setting executionTimeout, which the file does not have. It goes back to the file\n')
+    const { body: next, revision } = await listed('a')
+    assert.deepEqual([next, revision], [body('a', 2, { settings: { executionOrder: 'v1', executionTimeout: limit } }), now.revision])
+  }
+})
+
+test('a setting that Git removed and n8n keeps is a change of n8n, which goes to the file', async () => {
+  n8n.make(body('a', 1, { settings: { executionOrder: 'v1', callerPolicy: 'any' } }))
+  const { error, now, log } = await put('a', (await listed('a')).revision, body('a', 2))
+  assert.equal(error, undefined)
+  assert.equal(log, 'a: n8n keeps the setting callerPolicy, which the file does not have. It goes back to the file\n')
+  // The bridge is told what the file says, so that it finds the setting in the next list as something new.
+  assert.deepEqual(now.body, body('a', 2))
+  const { body: next, ...rest } = await listed('a')
+  assert.deepEqual([next.settings, rest.revision], [{ executionOrder: 'v1', callerPolicy: 'any' }, now.revision])
+
+  // With an error the bridge is told what n8n has: the file is given again, and that is the time to say it.
   n8n.before = (method, path) => (path === '/workflows/a/publish' ? [409, { message: 'There is a conflict with one of the webhooks.' }] : undefined)
-  const both = await put('a', kept.now.revision, body('a', 3, { settings: {} }))
-  assert.equal(both.error, 'n8n says 409: There is a conflict with one of the webhooks.', 'why it is not live comes first')
+  const refused = await put('a', now.revision, body('a', 3))
+  assert.deepEqual([refused.error, refused.log], ['n8n says 409: There is a conflict with one of the webhooks.', ''])
+  assert.deepEqual(refused.now, await listed('a'))
 })
 
 test('a workflow is published and unpublished as its file says', async () => {
@@ -605,6 +693,18 @@ test('an edit that comes with a refusal is not taken for what the call left', as
   }
 })
 
+test('nothing is said of a workflow that somebody edited when n8n refused to publish it', async () => {
+  const w = n8n.make(body('a', 1))
+  const { revision } = await listed('a')
+  n8n.before = (method, path) => {
+    if (path !== '/workflows/a/publish') return
+    n8n.save(w, { nodes: node('of a person') })
+    return [400, { message: 'no' }]
+  }
+  const { code, out, log } = await run('put', [{ id: 'a', revision, body: body('a', 2) }])
+  assert.deepEqual([code, out.results, log], [0, [], 'a: somebody changed it in n8n at this moment\n'])
+})
+
 test('one new file that n8n refuses does not keep the others out', async () => {
   const objects = Array.from({ length: 9 }, (_, i) => ({ id: `w${i}`, revision: '', body: body(`w${i}`, i) }))
   objects[3].body.nodes.push(objects[3].body.nodes[0])
@@ -733,6 +833,36 @@ test('a call for which n8n has no time is made again when it says', async () => 
   assert.ok(Date.now() - began >= 5000, 'it waits as long as n8n says')
 })
 
+test('a workflow with which the call had not begun when n8n went away is in no doubt', async () => {
+  for (const id of ['a', 'b', 'c']) n8n.make(body(id, 1))
+  const known = await listed()
+  for (const verb of ['put', 'remove']) {
+    let away = false
+    n8n.before = (method, path) => {
+      away ||= method !== 'GET' && path.startsWith('/workflows/a')
+      return away ? 'hang up' : undefined
+    }
+    n8n.requests = []
+    const { code, out } = await run(verb, known.map(({ id, revision }) => ({ id, revision, body: body(id, 2) })))
+    assert.equal(code, 0)
+    assert.deepEqual(out.results.map(({ id, now }) => [id, now]), [['b', undefined], ['c', undefined]], `${verb} says of a that it is done, or of another one nothing`)
+    for (const { error } of out.results) assert.match(error, /^n8n does not answer: /)
+    // An n8n that hangs would take the whole time of a request for each of them.
+    assert.deepEqual(n8n.requests.filter((request) => !request.includes('/workflows/a')), ['GET /workflows/b'])
+  }
+})
+
+test('nothing is imported when n8n does not answer', async () => {
+  n8n.make(body('a', 1))
+  const { revision } = await listed('a')
+  n8n.requests = []
+  n8n.before = (method, path) => (path === '/workflows/new' ? undefined : 'hang up')
+  const { code, out } = await run('put', [{ id: 'new', revision: '', body: body('new', 1) }, { id: 'newer', revision: '', body: body('newer', 1) }, { id: 'a', revision, body: body('a', 2) }])
+  assert.deepEqual([code, out.results.map(({ id, now, error }) => [id, now, error?.startsWith('n8n does not answer: ')])],
+    [0, [['new', undefined, true], ['newer', undefined, true], ['a', undefined, true]]])
+  assert.deepEqual(n8n.requests, ['GET /workflows/new', 'GET /workflows/newer'])
+})
+
 test('nothing is said of a workflow either when the answer to its publish is lost', async () => {
   n8n.make(body('a', 1))
   const { revision } = await listed('a')
@@ -761,11 +891,33 @@ for (const [what, edit] of Object.entries({
       }
     }
     const { code, out, log } = await run('put', [{ id: 'a', revision, body: body('a', 2) }])
-    assert.deepEqual([code, out.results], [0, []])
+    const [{ now, error }] = out.results
+    // The bridge finds the rest in its next list, as it does for any other edit.
+    assert.deepEqual([code, error, now.body, now.edited], [0, undefined, body('a', 2), false])
+    assert.notEqual(now.revision, (await listed('a'))?.revision)
     assert.equal(log, 'a: somebody changed it in n8n at this moment\n')
     assert.deepEqual(w, left)
   })
 }
+
+test('what the call left is said with its tags and its state, also when somebody was there right after it', async () => {
+  for (const [what, before, after, left] of [
+    ['one that is on, and gets tags', {}, { tags: [' team', 'new', 'team'] }, { tags: ['new', 'team'] }],
+    ['one that is switched off, and has no tag any more', { tags: ['team'] }, { published: false }, { published: false }],
+    ['one of whose tags and state the file says nothing', { tags: ['team'], published: false }, { tags: undefined, published: undefined }, { tags: ['team'], published: false }],
+  ]) {
+    const w = n8n.make(body('a', 1, before))
+    const { revision } = await listed('a')
+    let saved = false
+    n8n.before = (method, path) => {
+      if (method === 'PUT' && path === '/workflows/a') saved = true
+      else if (saved && method === 'GET' && path === '/workflows/a') n8n.save(w, { name: 'Of a person' })
+    }
+    const { error, now } = await put('a', revision, body('a', 2, after))
+    n8n.before = () => {}
+    assert.deepEqual([error, now.body], [undefined, body('a', 2, left)], what)
+  }
+})
 
 test('an edit that was written over is in the log', async () => {
   const w = n8n.make(body('a', 1))

@@ -318,8 +318,8 @@ Status:
   Last Synced Commit:      d3de362c7f767512370c8f7925836405289a79d2
 ```
 
-`Synced` `True` with `InSync` says that no step of the sync failed, or none for four intervals with a reason that the sync
-puts right by itself, and that the volume and the repository agree at `Last Synced Commit`, the commit that the agent pushed. `Conflict` `False` says that nothing waits for a person. `kubectl get
+`Synced` `True` says that the volume and the repository agree at `Last Synced Commit`, the commit that the agent pushed. A failure that usually
+passes by itself, as when the Git host does not answer, makes it `False` only after four intervals. `Conflict` `False` says that nothing waits for a person. `kubectl get
 treebind -n demo` shows `Ready`, `Synced` and `Conflict` in its columns, and changes of `Synced`, `Conflict`, `FilesLeftOut`,
 `GitHostReachable`, `VolumeRoomLow` and `PullsDelayed` are also events of the Treebind, which `kubectl -n demo events --for treebind/quickstart` lists ([metrics and events](metrics-and-events.md)).
 [Reading the sync agent's status](agent-status.md#what-synced-and-conflict-say) says what every reason means, and
@@ -407,13 +407,13 @@ kubectl -n demo create configmap git-known-hosts --from-file=known_hosts=known_h
   [host keys](host-keys.md) says how to rotate it.
 - **The manifest.** In the Treebind of step 4, set `url` to the ssh address of the repository with its scheme, such as
   `ssh://git@github.com/<owner>/<repository>.git` (the short form `git@github.com:<owner>/<repository>.git` is refused), and
-  `branch` to a branch that it has. The Secret and the ConfigMap keep the names and the keys of step 4, which the Treebind
-  names in `auth`.
+  `branch` to a branch that it has, or leave `branch` out for the default one. The Secret and the ConfigMap keep the names and the keys
+  of step 4, which the Treebind names in `auth`.
 
-The repository of a `bidirectional` Treebind can be empty: the agent then makes the branch with its first commit, of what the
-application wrote. The directory of the claim has to be empty,
-or hold exactly the files of the branch, or the agent changes nothing and says `DirectoryNotEmpty`
-([the checkout](checkout.md)). The commands of steps 3 and 8 that run Git in the server's pod are the ones that you run in a
+**If the repository is empty**, a `bidirectional` Treebind makes the branch with its first commit, of the files that are in the directory of the claim.
+**If the branch has files**, the directory of the claim has to be empty, or hold exactly those files. Otherwise the agent changes nothing and says
+`DirectoryNotEmpty` ([the checkout](checkout.md)). For an application that has its files already,
+[this recipe](recipes/existing-application.md) goes through it step by step. The commands of steps 3 and 8 that run Git in the server's pod are the ones that you run in a
 clone of yours.
 
 ## Clean up

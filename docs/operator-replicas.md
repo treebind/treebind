@@ -175,7 +175,7 @@ kubectl -n treebind-system scale deployment/treebind-controller-manager --replic
 
 # the Helm chart
 helm upgrade --install treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
-  --namespace treebind-system --create-namespace --reuse-values --set manager.replicas=1
+  --namespace treebind-system --create-namespace --reset-then-reuse-values --set manager.replicas=1
 ```
 
 `<version>` is the version of the release without the leading `v`. The chart and the release have the same version, so for an

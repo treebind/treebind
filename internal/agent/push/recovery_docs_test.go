@@ -73,9 +73,9 @@ func (w *world) commitPaths(subject string, paths ...string) string {
 	return w.head()
 }
 
-func (w *world) runPage(name string, programs []string) string {
+func (w *world) runPage(name string) string {
 	w.t.Helper()
-	return w.f.RunBlock(w.t, w.l, recoveryPage, name, branchMain, programs)
+	return w.f.RunBlock(w.t, w.l, recoveryPage, name)
 }
 
 // theLogLine is what the log of the agent has for a check, as the page shows it: the line that logChanges writes, less its time.
@@ -108,7 +108,7 @@ func TestTheCommandsForARefusedPushShowWhatWaitsAndTakeItOffTheBranch(t *testing
 			w := newWorldIn(t, sub, base)
 			w.installHook(hookRefusesBigFile)
 			before := w.tracking()
-			gittest.Write(t, w.l, bigFile, strings.Repeat("x", 5000))
+			gittest.Write(t, w.l, bigFile, strings.Repeat("x", 11_000_000))
 			w.commitPaths("local "+bigFile, bigFile)
 			gittest.Write(t, w.l, fileB, "b\n")
 			w.commitPaths("local "+fileB, fileB)
@@ -126,20 +126,19 @@ func TestTheCommandsForARefusedPushShowWhatWaitsAndTakeItOffTheBranch(t *testing
 			_, err = w.push()
 			_ = w.wantFailure(err, ReasonPushRejected)
 
-			seen := w.runPage("see-what-waits-to-be-pushed", []string{"sort", "tail"})
-			counted := w.runPage("compare-with-the-repository", nil)
+			seen := w.runPage("see-what-waits-to-be-pushed")
+			counted := w.runPage("compare-with-the-repository")
 
 			for _, want := range []string{
 				"local " + bigFile + "\n", "local " + fileB + "\n", "remove " + bigFile + "\n", // the commits that wait
 				" " + bigFile + " |", " " + fileB + " |", // and the files they changed
-				"5000 blob " + bigFile + "\n", // the largest object last, with its size
 			} {
 				if !strings.Contains(seen, want) {
 					t.Errorf("output = %q, want it to hold %q", seen, want)
 				}
 			}
-			if !strings.HasSuffix(seen, "5000 blob "+bigFile+"\n") {
-				t.Errorf("output = %q, want the largest object last", seen)
+			if !strings.HasSuffix(seen, "\n11000000 "+bigFile+"\n") || strings.Contains(seen, " "+fileB+"\n11000000") {
+				t.Errorf("output = %q, want the one large file last, with its size, and no small one", seen)
 			}
 			if !strings.HasPrefix(counted, "3\t0\n") {
 				t.Errorf("counts = %q, want 3 commits that only your directory has and none that only the repository has", counted)
@@ -149,7 +148,7 @@ func TestTheCommandsForARefusedPushShowWhatWaitsAndTakeItOffTheBranch(t *testing
 			}
 
 			// What the page says to do about it, the file being out of the volume: the commits off the branch.
-			w.runPage("drop-the-commits-that-wait", []string{"date"})
+			w.runPage("drop-the-commits-that-wait")
 
 			if w.head() != before {
 				t.Errorf("HEAD = %s, want %s: the branch is back at what the repository has", w.head(), before)
@@ -194,12 +193,12 @@ func TestARepositoryThatMovedShowsInTheCountsOnlyAfterAFetch(t *testing.T) {
 
 	_ = w.wantFailure(err, ReasonNonFastForward)
 	// The host refused the push, and the page says that this does not move the ref that the counts are made against.
-	if counted := w.runPage("compare-with-the-repository", nil); w.tracking() != before || !strings.HasPrefix(counted, "1\t0\n") {
+	if counted := w.runPage("compare-with-the-repository"); w.tracking() != before || !strings.HasPrefix(counted, "1\t0\n") {
 		t.Errorf("tracking = %s, counts = %q, want the ref where it was and 1 commit that only your directory has", w.tracking(), counted)
 	}
 	// What the pull that follows does first.
 	w.f.InCheckout(w.l, "fetch", "-q", w.f.Bare, "+refs/heads/"+branchMain+":refs/remotes/origin/"+branchMain)
-	if counted := w.runPage("compare-with-the-repository", nil); !strings.HasPrefix(counted, "1\t1\n") {
+	if counted := w.runPage("compare-with-the-repository"); !strings.HasPrefix(counted, "1\t1\n") {
 		t.Errorf("counts = %q, want 1 commit on each side once the repository's is fetched", counted)
 	}
 }

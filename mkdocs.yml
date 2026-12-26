@@ -76,6 +76,7 @@ nav:
   - Get started:
       - Quickstart: quickstart.md
       - Is it right for me?: when-to-use.md
+      - Add it to an app that you already run: recipes/existing-application.md
       - Give Treebind access to Git: credentials.md
       - Reach Git from your cluster: restricted-networks.md
       - Examples:

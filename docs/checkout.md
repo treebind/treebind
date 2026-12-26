@@ -11,7 +11,8 @@ never write over data the agent did not put there. The decisions behind them are
 [ADR 0018](adr/0018-the-operator-tells-the-agent-which-repository-to-sync-with.md) and
 [ADR 0105](adr/0105-each-file-of-an-update-is-put-in-place-whole.md).
 
-The result is the check `Checkout` in the agent's report, and a line in its log:
+What the agent did is a list of *checks*, its report. The operator reads it and makes the conditions of the Treebind of it, and each check
+that changes is a line in the log ([reading the agent's status](agent-status.md)). The one for the checkout is `Checkout`:
 
 ```
 kubectl logs <name>-sync-0

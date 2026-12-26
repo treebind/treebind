@@ -45,3 +45,28 @@ branch: the agent writes no file, and the directory is the checkout. A directory
 with other files is left as it is, and the agent says `DirectoryNotEmpty` in its
 check `Checkout` until the directory is emptied or holds exactly the files of the
 branch. [The checkout](checkout.md) has the rules.
+
+## Removing Treebind from a cluster
+
+1. Delete the Treebinds. Their sync pods go, and every claim stays as it is:
+
+   ```sh
+   kubectl get treebinds -A
+   kubectl -n <namespace> delete treebinds --all
+   ```
+
+2. Uninstall the chart, and delete the definition of a Treebind, which the chart keeps, and the namespace:
+
+   ```sh
+   helm uninstall treebind --namespace treebind-system
+   kubectl delete crd treebinds.treebind.example.org
+   kubectl delete namespace treebind-system
+   ```
+
+Three things are left, which are yours to keep or to remove:
+
+- **`.treebind` at the root of each claim**, which has the history of the branch. Commits that were not pushed and
+  [versions that lost a conflict](conflicts.md#getting-back-a-version-that-lost) are nowhere else. When you need none of them, remove the directory from a pod
+  that mounts the root of the claim: `rm -rf .treebind`.
+- **The credential**: the Secret in the namespace of the Treebind, and the token, the deploy key or the App at the Git host.
+- **The `fsGroup` of your application's pod**, when you set it for Treebind. Leave it: the files belong to that group now.

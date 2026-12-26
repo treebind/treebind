@@ -28,6 +28,19 @@ syncs a first Treebind.
 From a checkout, which has no published images, build them into your cluster and set them as values:
 [development.md](https://github.com/treebind/treebind/blob/main/docs/development.md#the-helm-chart) has the commands.
 
+## Upgrade
+
+Read the [notes of the releases](https://github.com/treebind/treebind/releases) between yours and the new one, and give the new version:
+
+```sh
+helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
+  --namespace treebind-system --reset-then-reuse-values --wait
+```
+
+`--reset-then-reuse-values` keeps the values that you set and takes every other from the new chart. Do not give `--reuse-values`, which
+keeps the defaults of the chart before. The same command, with the version that is installed and `--set`, changes a value. Every Treebind stays, and its sync pod is replaced once: what an upgrade does to it is in
+[upgrading the operator](https://github.com/treebind/treebind/blob/main/docs/agent-status.md#upgrading-the-operator).
+
 ## What it installs
 
 - The operator, as a Deployment of two replicas with leader election, so that one reconciles and the other takes over.
@@ -80,5 +93,5 @@ helm uninstall treebind --namespace treebind-system
 ```
 
 The CRD stays, and with it every Treebind, its sync pod and its claim. The sync pods go on running, but nothing reconciles the
-Treebinds or reads their status until an operator is installed again. Deleting the CRD deletes every Treebind; what deleting one
-does to its pod and its claim is in [deleting-a-treebind.md](https://github.com/treebind/treebind/blob/main/docs/deleting-a-treebind.md).
+Treebinds or reads their status until an operator is installed again. To take everything away, delete the Treebinds first:
+[removing Treebind from a cluster](https://github.com/treebind/treebind/blob/main/docs/deleting-a-treebind.md#removing-treebind-from-a-cluster).

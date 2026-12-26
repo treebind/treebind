@@ -188,9 +188,18 @@ west=$(kubectl --context west -n demo exec shared-app -- cat /data/settings.yaml
 the clusters agree
 ```
 
-The version that lost is kept on the volume of its cluster, and the condition `Conflict` of the Treebind there says so
-([getting it back](../conflicts.md#getting-back-a-version-that-lost)). To let one cluster always win, set
-`conflictPolicy: followLocal` in the Treebind of that one and leave the other as it is.
+The version that lost is kept on the volume of its cluster, and the condition `Conflict` of the Treebind there says so. The sync pod
+of that cluster prints it ([getting it back](../conflicts.md#getting-back-a-version-that-lost)):
+
+<!-- tested: see-the-version-that-lost -->
+```sh
+for cluster in east west; do
+  kubectl --context "$cluster" -n demo exec shared-sync-0 -- \
+    git --git-dir=/work/.treebind/git show refs/treebind/local/00000001:settings.yaml 2> /dev/null || echo "$cluster won"
+done
+```
+
+To let one cluster always win, set `conflictPolicy: followLocal` in the Treebind of that one and leave the other as it is.
 
 That condition is `False` with the reason `ConflictResolved`, because nothing waits for a person.
 

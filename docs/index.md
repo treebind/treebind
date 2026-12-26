@@ -84,25 +84,27 @@ What happens when Git and your app change the same file, and how you choose who 
 
 ## One small file
 
-You describe what to sync in one short YAML file. This one keeps a folder on a volume and the `main` branch of a repository the same:
+You describe what to sync in one short YAML file. This one keeps two files on a volume and the default branch of a repository the same:
 
 ```yaml
 apiVersion: treebind.example.org/v1alpha1
 kind: Treebind
-metadata: {name: dashboards, namespace: monitoring}
+metadata: {name: automations, namespace: home}
 spec:
   repository:
-    url: ssh://git@github.com/acme/dashboards.git   # change: the ssh address of your repository
-    branch: main                                    # change: the branch to follow
+    url: https://github.com/acme/automations.git        # change: the address of your repository
     auth:
-      sshKeySecretRef: {name: deploy-key, key: id_ed25519}                    # change: your Secret with the deploy key
-      knownHostsConfigMapRef: {name: git-known-hosts, key: known_hosts}       # change: your ConfigMap with the host's keys
+      tokenSecretRef: {name: git-token, key: token}     # change: your Secret with a token that may push
   target:
-    claimName: app-data        # change: an existing PersistentVolumeClaim
-    subPath: dashboards        # change: the directory of the claim that is synced
+    claimName: app-data                                 # change: an existing PersistentVolumeClaim
+    subPath: config                                     # change: the directory of the claim that is synced
+  paths:
+    include: [automations.yaml, scripts.yaml]           # change: the files that belong in Git
   sync:
     direction: bidirectional
-    conflictPolicy: followLocal
+    conflictPolicy: followLocal                         # your app wins when both sides changed a file
+  agent:
+    fsGroup: 65532                                      # change: the fsGroup of your app's pod, so that both can write
 ```
 
 The [API reference](api-reference.md) lists every setting, with its type, its default and what it accepts.
@@ -111,7 +113,7 @@ The [API reference](api-reference.md) lists every setting, with its type, its de
 
 | I want to... | Pages |
 | :-- | :-- |
-| Get started | [Quickstart](quickstart.md) · [Give Treebind access to Git](credentials.md) · [Reach Git from your cluster](restricted-networks.md) · [Examples](examples/dashboards-edited-in-the-application.md) · Recipes: [Prometheus rules](recipes/prometheus-rules.md), [Node-RED flows](recipes/node-red.md), [n8n workflows](recipes/n8n.md), [Home Assistant automations](recipes/home-assistant.md), [the files of two clusters](recipes/two-clusters.md) |
+| Get started | [Quickstart](quickstart.md) · [Add it to an app that you already run](recipes/existing-application.md) · [Give Treebind access to Git](credentials.md) · [Reach Git from your cluster](restricted-networks.md) · [Examples](examples/dashboards-edited-in-the-application.md) · Recipes: [Prometheus rules](recipes/prometheus-rules.md), [Node-RED flows](recipes/node-red.md), [n8n workflows](recipes/n8n.md), [Home Assistant automations](recipes/home-assistant.md), [the files of two clusters](recipes/two-clusters.md) |
 | Set it up | [API reference](api-reference.md) · [API versions and deprecation](api-versioning.md) |
 | Understand what it does | [Pulling changes from Git](pull.md) · [Pull at once with a webhook](webhook.md) · [Tell your app to reload after a pull](reload-hook.md) · [Turning your app's edits into commits](local-changes.md) · [When both sides change a file](conflicts.md) · [Run the sync inside your app's pods](sidecar.md) |
 | Fix a problem | [Fix a sync that stopped](recovering-from-a-conflict-or-a-rejected-push.md) · [Read the sync status](agent-status.md) · [Pause the sync of a volume](suspend.md) · [When a node is drained or lost](node-loss-and-drain.md) |

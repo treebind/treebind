@@ -239,6 +239,8 @@ container mounts. The reasons and the alternatives are in
 
 ## What the volume needs
 
+For an application that runs already, [a recipe](recipes/existing-application.md) goes through this step by step.
+
 The agent writes to the claim as UID 65532 and GID 65532, or as the user and
 group that the platform gives the pod, with umask 0002, so the files and
 directories it creates are group-writable (`0664` and `0775`). On a platform that
@@ -251,8 +253,8 @@ For a claim that your application wrote to first:
   by root and not group-writable, so the agent gets "permission denied" on its
   first write. Make the root of the volume owned by 65532, or writable by a
   group the agent is in.
-- Files your application wrote must be writable by UID 65532 or GID 65532, or the
-  agent cannot update them when the remote changes.
+- The directories that your application made must be writable by UID 65532 or GID 65532, and
+  its files readable, or the agent cannot update the files in them when the remote changes.
 
 Set it on both pods of a new volume, the application's and, as `spec.agent.fsGroup`, the sync pod. On some volumes, a
 `local` PersistentVolume for one, Kubernetes does not apply the `fsGroup` of a pod to a volume that another pod of the node
@@ -314,9 +316,10 @@ For your application's pod:
 
   The check `GitDir` then passes, and the agent goes on by itself.
 - A walk while the agent runs is not noticed until the agent starts again.
-- Give the application a umask of 0002 as well, or have it create files with
-  group write. With the default 0022 the agent cannot change what the
-  application creates, even with the same group.
+- Give the application a umask of 0002 as well when it makes directories. With the default
+  0022 a directory that it makes is writable by itself alone, even with the same group, and the
+  agent cannot change a file in it. A file with the default mode is no hindrance: the agent
+  puts a new one in its place, which needs a directory that the group may write to.
 
 On a platform that assigns the user ID with group 0, such as OpenShift's
 `restricted-v2`, do not set `fsGroup: 65532`, and do not set `fsGroup: 0` either:

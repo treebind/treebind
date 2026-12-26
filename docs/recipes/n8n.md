@@ -46,7 +46,8 @@ git push -q -u origin main
 EOF
 ```
 
-A file has the name of the ID of its workflow, and `published` says whether the workflow is on.
+A file has the name of the ID of its workflow, and `published` says whether the workflow is on. For a workflow that n8n does not have yet you choose the ID: at
+most 36 letters, digits, `-` and `_`, with a letter or a digit first. n8n refuses any other, and `HookFailed` says so.
 
 ## n8n and the bridge
 
@@ -103,7 +104,7 @@ spec:
         - {name: program, mountPath: /bridge}
       containers:
       - name: n8n
-        image: n8nio/n8n:3.7.5@sha256:ffdb8e7579dc895a636f2454beddc52d2fdb96877b5469f89bc5d0d95b955f67
+        image: n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
         env: &n8n
         - {name: N8N_DIAGNOSTICS_ENABLED, value: "false"}
         - name: N8N_ENCRYPTION_KEY
@@ -115,7 +116,7 @@ spec:
         volumeMounts:
         - {name: data, mountPath: /home/node/.n8n, subPath: n8n}
       - name: bridge
-        image: n8nio/n8n:3.7.5@sha256:ffdb8e7579dc895a636f2454beddc52d2fdb96877b5469f89bc5d0d95b955f67
+        image: n8nio/n8n:3.7.6@sha256:159f0a34add1ebc16dfc788997f2c2d7efafc505527ce735564245520df7d7b4
         command: [/bridge/treebind-bridge, run]
         env: *n8n
         ports:
@@ -398,7 +399,7 @@ in step
   credential by its ID and then by its name and type, so an n8n that is filled from the branch needs credentials with the same names. A workflow whose
   credential this n8n does not have is saved and not published, the version from before stays live, and `HookFailed` names the credential.
 - **A trigger that cannot start,** because its service is down or refuses the credential, is not a fault that the Treebind shows: n8n publishes the
-  workflow and goes on trying by itself. `GET /api/v1/workflows/<id>/publication-status` of n8n 3.7.5 says how it stands. An n8n that runs with
+  workflow and goes on trying by itself. `GET /api/v1/workflows/<id>/publication-status` of n8n says how it stands. An n8n that runs with
   `N8N_USE_WORKFLOW_PUBLICATION_SERVICE=false` switches the workflow off instead. `HookFailed` then says why, and the bridge tries again.
 - **A secret that somebody types into a node is in the file.** When the agent recognises one, it leaves the file out until the secret is out of it, and
   [`FilesLeftOut`](../local-changes.md#it-leaves-out-a-file-that-holds-a-new-secret) says so. Use a credential.
@@ -429,7 +430,7 @@ in step
   `placement: {appSelector: {matchLabels: {app: n8n}}}` to the `spec` of the Treebind ([storage](../storage-support.md)).
 - **One n8n process.** An n8n in queue mode, with workers or with more than one main process, was not tried.
 
-This page is run with version 3.7.5 and SQLite. The driver was tried with Postgres and with 2.50.19 too. It uses the public API of n8n, which can change in a later version.
+This page is run with version 3.7.6 and SQLite. The driver was tried with Postgres and with 2.50.20 too. It uses the public API of n8n, which can change in a later version.
 
 ## Clean up
 

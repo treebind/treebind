@@ -47,6 +47,11 @@ out="$("${run[@]}" --entrypoint ssh "$image" -G localhost 2>&1 > /dev/null)" ||
   'cd /tmp && git init -q repo && cd repo && git -c user.name=check -c user.email=check@example.com commit -q --allow-empty -m check' ||
   fail "git cannot create a repository and a commit on a read-only root filesystem with a writable /tmp"
 
+# The pages give commands for a shell in the sync pod (docs/recovering-from-a-conflict-or-a-rejected-push.md). They use Git and what
+# the shell has built in, and /dev/shm for the one file that a command needs, because the pod has no volume for /tmp.
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint sh "$image" -c ': > /dev/shm/index' ||
+  fail "a command of the pages cannot run in the sync pod: the image has no shell, or /dev/shm is not writable"
+
 echo "ok: $image runs as $user with git $version and ssh, on a read-only root filesystem"
 
 # A user ID that the image has no entry for, from 100000 up, and group 0.

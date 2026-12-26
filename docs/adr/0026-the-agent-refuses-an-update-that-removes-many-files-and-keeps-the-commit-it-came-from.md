@@ -9,6 +9,8 @@
   reaches them
 - Extended by: [0108](0108-the-agent-does-not-empty-the-branch-after-a-directory-that-was-emptied.md), on 2026-12-25, which
   keeps a directory that was emptied from emptying the branch
+- Corrected on 2026-12-26: the image of the agent has a shell ([0010](0010-the-agent-image-is-built-on-chainguards-git-image.md)),
+  and the commands of the page use nothing else but Git, so they run in the sync pod. The tests run them in that way
 
 ## Context
 

@@ -44,17 +44,25 @@ Take the field away to go back to 100.
 
 The other way is for an update that leaves the branch with no file at all, which no number lets through, and
 for anyone who would rather not change the spec: you remove the files, and the next pull goes on, because the
-update then has few files left to remove. These commands run in a pod that has `git` and a shell, and that mounts
-the **whole claim**, not only the `subPath`, because the Git directory is beside the directory that is synced
-(see [the Git directory](git-directory.md)). `MOUNT` is where the claim is mounted in that pod, `SUB` is
-`spec.target.subPath` (`.` when there is none) and `BRANCH` is `spec.repository.branch`. Run them as the user of
-the agent (`65532`, or the user ID that the platform gives the sync pod), so that Git and the files keep their owner.
+update then has few files left to remove. Open a shell in the sync pod, which has Git and the whole claim
+([what to know about it](recovering-from-a-conflict-or-a-rejected-push.md#running-a-command-on-the-volume)):
+
+```sh
+kubectl -n <namespace> exec -it <name>-sync-0 -- sh
+```
+
+and tell Git where the checkout is. There is nothing to fill in:
+
+<!-- tested: open-the-volume -->
+```sh
+export GIT_DIR="$TREEBIND_MOUNT_PATH/.treebind/git" GIT_WORK_TREE="$TREEBIND_MOUNT_PATH/$TREEBIND_SUB_PATH" GIT_PAGER=cat
+export BRANCH="$(git symbolic-ref --short HEAD)"
+```
 
 The files the update would remove:
 
 <!-- tested: list-the-files-of-the-update -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 git diff-tree -r --no-renames --diff-filter=D --name-only HEAD "refs/remotes/origin/$BRANCH"
 ```
 
@@ -62,9 +70,8 @@ Removing them, which is what the agent declined to do. Look at the list first:
 
 <!-- tested: remove-the-files-of-the-update -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 git diff-tree -r -z --no-renames --diff-filter=D --name-only HEAD "refs/remotes/origin/$BRANCH" |
-  (cd "$GIT_WORK_TREE" && xargs -0 -r rm -f --)
+  git --literal-pathspecs restore --source="refs/remotes/origin/$BRANCH" --worktree --pathspec-from-file=- --pathspec-file-nul
 ```
 
 You can also remove only some of them, as long as what is left is not more than the cap.
@@ -92,17 +99,15 @@ once you have done one of these:
   from the directory already. For more than half of the files you can raise `spec.sync.maxDeletions` instead, to the number in the message.
   No number lets the removal of nearly every file through.
 
-These commands put back every file that the branch has and the directory lacks, and change no other. They run in a pod as
+These commands put back every file that the branch has and the directory lacks, and change no other. They run in the shell of
 [above](#letting-the-update-through):
 
 <!-- tested: put-back-the-files-that-are-gone -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
-cd "$GIT_WORK_TREE"
 (
-  export GIT_INDEX_FILE="$(mktemp -d)/index"
+  export GIT_INDEX_FILE="${TMPDIR:-/dev/shm}/index"
   git read-tree HEAD
-  git ls-files -z --deleted | git checkout-index -z --stdin
+  git ls-files -z --deleted | git --literal-pathspecs restore --worktree --pathspec-from-file=- --pathspec-file-nul
 )
 ```
 
@@ -124,18 +129,17 @@ holds when a later change moves the branch off that history.
 
 ### Getting files back
 
-The same pod as above. `REF` is the ref to go back to, for example `refs/treebind/recovery/00000007`.
+In the same shell as above. `REF` is the ref to go back to, for example `refs/treebind/recovery/00000007`.
 
 <!-- tested: restore-the-files-of-a-recovery-ref -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # The refs, the commit each keeps, and its first line:
 git for-each-ref --format='%(refname) %(objectname:short) %(subject)' refs/treebind/recovery/
 # The files that the commit has and the branch has not:
 git diff-tree -r --no-renames --diff-filter=D --name-only "$REF" HEAD
 # Putting those files back:
 git diff-tree -r -z --no-renames --diff-filter=D --name-only "$REF" HEAD |
-  xargs -0 -r git restore --source="$REF" --worktree --
+  git --literal-pathspecs restore --source="$REF" --worktree --pathspec-from-file=- --pathspec-file-nul
 ```
 
 The files come back as they were in that commit and nothing else changes. Do not give a directory to

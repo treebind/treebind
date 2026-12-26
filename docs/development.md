@@ -390,7 +390,7 @@ about a minute; `PULLERS=0 MAX_UNAVAILABLE=1` runs it with the one Treebind alon
 It installs the published chart of the release, with one value of its own, and a Treebind that syncs in both
 directions against the ssh remote of `make dev-ssh`, with files on the volume and on the remote, and 7 more that only pull from it
 (`PULLERS`). It records the uid of the Treebinds and of the claim, the spec, the sync pods and the tip of the remote, builds the operator
-and the agent image from the checkout with ko into the cluster, and runs `helm upgrade --reuse-values` with the chart of the checkout,
+and the agent image from the checkout with ko into the cluster, and runs `helm upgrade --reset-then-reuse-values` with the chart of the checkout,
 those images and `agent.maxUnavailable` set to 2 (`MAX_UNAVAILABLE`). The new agent image is a change of the operator's own, which
 replaces the 8 sync pods 2 at a time ([upgrading the operator](agent-status.md#upgrading-the-operator)): 4 rounds, which keeps the
 test to a few minutes and still holds a limit above 1. From the upgrade on, a sampler counts every second the Treebinds whose sync pod

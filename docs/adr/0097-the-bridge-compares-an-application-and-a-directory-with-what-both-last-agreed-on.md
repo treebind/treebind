@@ -56,8 +56,9 @@ ledger, and a call that takes seconds can be cut off. The next look finds one of
 - Something else. Somebody was at it who may not have seen the other side, or the call left a part of the object. Both sides then count as
   changed until they are the same, also when one of them goes back to a version from before.
 
-A file that was written counts only once a later pass has found it there, because a pull that was under way can have written over it. What a
-call that was cut off left in the application never goes to Git, also where the application wins.
+A file that was written counts only once a later pass has found it there, because a pull that was under way can have written over it. That pass
+comes after one second, and looks at the file before it asks the application, which can take longer. The agent commits a file at the soonest one
+second after it was written, so what comes from Git later can be the work of somebody who had it, and is no conflict. What a call that was cut off left in the application never goes to Git, also where the application wins.
 
 A call that failed halfway and says so is no such case, as when n8n saves a workflow and then refuses to publish it. The ledger has the
 revision at which the call left the object, so that this is not taken for the work of a person, and the call is made again. That is so also when Git

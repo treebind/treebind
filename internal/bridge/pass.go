@@ -304,10 +304,15 @@ type pass struct {
 }
 
 // run looks at both sides, plans, and carries it out: the files first, which takes little time, and then the application.
-func (p *pass) run(ctx context.Context, ledger Ledger, r request) error {
+func (p *pass) run(ctx context.Context, before Ledger, r request) error {
+	written := p.written(before)
 	app, err := p.readApp(ctx)
 	if err != nil {
 		return err
+	}
+	ledger := maps.Clone(before)
+	for id, version := range written {
+		ledger[id] = ledger[id].seen(app[id], version, false)
 	}
 	now, strangers, err := p.files.list()
 	if err != nil {
@@ -336,13 +341,25 @@ func (p *pass) run(ctx context.Context, ledger Ledger, r request) error {
 	if len(r.take) > 0 {
 		_, untaken = Plan(app, files, ledger, nil, p.b.s.Options)
 	}
-	p.changed = p.result.NewLedger || p.b.unsaved != nil || !maps.Equal(p.ledger, ledger)
+	p.changed = p.result.NewLedger || p.b.unsaved != nil || !maps.Equal(p.ledger, before)
 	// From here on it is what this pass leaves of the files.
 	p.b.before = now
 	for _, a := range actions {
 		p.result.Outcomes = append(p.result.Outcomes, Outcome{Action: a})
 	}
 	return p.carryOut(ctx, untaken)
+}
+
+// written gives the files that the pass before wrote and that are there as it wrote them. They are looked at before the application is asked, which can
+// take seconds: the agent may have pushed them by then, and brought a change that somebody made of them.
+func (p *pass) written(ledger Ledger) map[string]Hash {
+	files := map[string]Hash{}
+	for id, e := range ledger {
+		if e.Wrote != nil && p.files.look(id).hash == e.Wrote.To {
+			files[id] = e.Wrote.To
+		}
+	}
+	return files
 }
 
 // readApp asks the application for its objects.
@@ -680,11 +697,19 @@ func (p *pass) writeLedger() error {
 	return nil
 }
 
-// soon says that a pass is to be made again in a moment: it wrote a file, which counts once it was seen, or there is one that may still be written.
-func (r Result) soon() bool {
-	return slices.ContainsFunc(r.Outcomes, func(o Outcome) bool {
-		return (o.Do == Export || o.Do == RemoveFile) && o.Err == nil || o.Why == FileMoving
-	})
+// again says how soon a pass is to be made again, and is 0 when there is no hurry. A file that a pass wrote counts once it was seen, and one that may still
+// be written is looked at twice.
+func (r Result) again() time.Duration {
+	wait := time.Duration(0)
+	for _, o := range r.Outcomes {
+		switch {
+		case o.Why == FileMoving:
+			return MinEvery
+		case (o.Do == Export || o.Do == RemoveFile) && o.Err == nil:
+			wait = afterWrite
+		}
+	}
+	return wait
 }
 
 const (

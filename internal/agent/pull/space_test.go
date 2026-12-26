@@ -39,6 +39,12 @@ var committer = git.Identity{Name: "bot", Email: "bot@example.org"}
 // bigFile is a file that compresses to next to nothing and takes 1 MiB in the directory.
 const bigFile = "big.bin"
 
+// firstBig comes before the other file of an update, in the order of the paths.
+const firstBig = "a/" + bigFile
+
+// lastOther comes after it.
+const lastOther = "z/other.bin"
+
 // volume is a volume that has what the test says free, for the Free of the options.
 type volume struct{ free diskspace.Free }
 
@@ -151,49 +157,73 @@ func TestPullDoesNotBeginAnUpdateWhoseFilesDoNotFit(t *testing.T) {
 	}
 }
 
-func TestPullCountsWhatAReplacedFileGrowsByAndNotItsSize(t *testing.T) {
-	w := newWorld(t, subPath)
-	w.f.Publish(branchMain, map[string]string{bigFile: strings.Repeat("x", 1<<20)})
-	if _, err := w.pull(t); err != nil {
-		t.Fatal(err)
-	}
-	v := &volume{}
-	v.room(64 << 10)
-	w.use(t, v)
-	w.f.Publish(branchMain, map[string]string{bigFile: strings.Repeat("y", 1<<20)})
-
-	if result, err := w.pull(t); err != nil || result.Outcome != Advanced {
-		t.Errorf("an update that replaces a file by one of its size: %+v, %v", result, err)
-	}
-}
-
-// Git writes the files of an update one after the other, in the order of their paths, each in place of the one it replaces. A file
-// that grows needs its room before a file that shrinks after it gives any back.
-func TestPullCountsTheFilesInTheOrderThatGitWritesThem(t *testing.T) {
+// A group of files is written beside the ones that they replace before the first of them is put in its place (docs/adr/0105), so it needs
+// the room of all of its files. The group after it has the room of the ones that were replaced.
+func TestPullCountsTheFilesOfAGroupBesideTheOnesThatTheyReplace(t *testing.T) {
+	size := func(mib int) string { return strings.Repeat("x", mib<<20) }
 	for name, tc := range map[string]struct {
-		grows, shrinks string
-		applied        bool
+		before, after map[string]string
+		// needs is the least room, in KiB, that the update is applied with.
+		needs int64
 	}{
-		"a file that grows before one that shrinks": {"a/big", "z/other", false},
-		"a file that shrinks before one that grows": {"z/big", "a/other", true},
+		"a file that is replaced by one of its size": {
+			map[string]string{bigFile: size(1)}, map[string]string{bigFile: strings.Repeat("y", 1<<20)}, 1 << 10,
+		},
+		"a file that shrinks": {
+			map[string]string{bigFile: size(3)}, map[string]string{bigFile: size(1)}, 1 << 10,
+		},
+		"one that grows and one that shrinks": {
+			map[string]string{firstBig: size(1), lastOther: size(3)}, map[string]string{firstBig: size(3), lastOther: size(1)}, 4 << 10,
+		},
+		// The first group is 256 files, so the one that is named is in the second. The small ones are 12 bytes each, 3 KiB together.
+		"one that grows in the group after one that shrinks": {
+			map[string]string{"a/other.bin": size(3), "z/big.bin": size(1)},
+			gittest.SecondGroup(map[string]string{"a/other.bin": size(1), "z/big.bin": size(3)}, "z/big.bin"), 1<<10 + 3,
+		},
+		"one that grows in the group before one that shrinks": {
+			map[string]string{firstBig: size(1), lastOther: size(3)},
+			gittest.SecondGroup(map[string]string{firstBig: size(3), lastOther: size(1)}, lastOther), 3<<10 + 3,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, subPath)
-			w.f.Publish(branchMain, map[string]string{tc.grows: strings.Repeat("x", 1<<20), tc.shrinks: strings.Repeat("y", 3<<20)})
+			w.f.Publish(branchMain, tc.before)
 			if _, err := w.pull(t); err != nil {
 				t.Fatal(err)
 			}
 			v := &volume{}
-			v.room(1 << 20)
 			w.use(t, v)
-			w.f.Publish(branchMain, map[string]string{tc.grows: strings.Repeat("x", 3<<20), tc.shrinks: strings.Repeat("y", 1<<20)})
+			w.f.Publish(branchMain, tc.after)
+			v.room((tc.needs - 1) << 10)
 
-			result, err := w.pull(t)
+			_, err := w.pull(t)
 
-			if applied := err == nil && result.Outcome == Advanced; applied != tc.applied {
-				t.Errorf("pull = %+v, %v; want it applied: %t", result, err, tc.applied)
+			_ = errorOf(t, err, ReasonInsufficientSpace)
+			v.room(tc.needs << 10)
+			if result, err := w.pull(t); err != nil || result.Outcome != Advanced {
+				t.Errorf("with %d KiB: %+v, %v, want the update applied", tc.needs, result, err)
 			}
 		})
+	}
+}
+
+// Each of them is a file more until it has replaced the one before.
+func TestPullCountsTheFilesThatAreBesideTheOnesTheyReplace(t *testing.T) {
+	w := newWorld(t, subPath)
+	w.f.Publish(branchMain, manyFiles("d", "x"))
+	if _, err := w.pull(t); err != nil {
+		t.Fatal(err)
+	}
+	v := &volume{free: diskspace.Free{Bytes: 1 << 30, Files: diskspace.ReserveFiles + 39, CountsFiles: true}}
+	w.use(t, v)
+	w.f.Publish(branchMain, manyFiles("d", "y"))
+
+	_, err := w.pull(t)
+
+	_ = errorOf(t, err, ReasonInsufficientSpace)
+	v.free.Files++
+	if result, err := w.pull(t); err != nil || result.Outcome != Advanced {
+		t.Errorf("with room for 40 more files: %+v, %v", result, err)
 	}
 }
 
@@ -217,7 +247,7 @@ func TestPullDoesNotCreditAFileThatHasAnotherName(t *testing.T) {
 	_ = errorOf(t, err, ReasonInsufficientSpace)
 }
 
-// Git removes the files that an update removes before it writes the ones that it adds, so a rename needs next to no room.
+// The files that an update removes go before the ones that it adds come, so a rename needs next to no room.
 func TestPullCountsWhatAnUpdateRemovesAgainstWhatItAdds(t *testing.T) {
 	for name, tc := range map[string]struct {
 		before, after map[string]string

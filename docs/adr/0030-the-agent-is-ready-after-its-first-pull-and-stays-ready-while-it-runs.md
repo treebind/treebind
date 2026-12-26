@@ -9,6 +9,8 @@
   says how `Ready` follows `Synced`: a failure that waits for the Git host leaves it `True`
 - Superseded in part by: [0090](0090-synced-waits-four-intervals-for-a-step-that-heals-itself.md), on 2026-12-21, which has `Synced` say a pull that fails
   after the first that passed, with a reason that waits for the repository, only once it has failed for four sync intervals
+- Extended by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, whose step that puts the files in place has Git
+  commands in it: what the step promised to the liveness probe holds again when one of them ends
 
 ## Context
 

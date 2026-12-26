@@ -23,8 +23,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/treebind/treebind/internal/agent/gittest"
 )
 
 // A journal that stays keeps the commit step from committing (docs/adr/0028), so a pull that cannot remove it has not put
@@ -55,14 +53,14 @@ func wantJournalFailure(t *testing.T, err error) *Error {
 
 func TestAPullFailsWhenTheJournalOfAnUpdateThatWasCutOffCannotBeRemoved(t *testing.T) {
 	eachLayout(t, func(t *testing.T, sub string) {
-		c := cutOff(t, sub, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
+		c := cutOff(t, sub, atFileB)
 		refuseRemovals(t, c.world)
 
 		_, err := c.pull(t)
 
 		failure := wantJournalFailure(t, err)
 		// What the repair did before it met the journal is said, so that the check tells all of it.
-		if !strings.Contains(failure.Repaired, "2 file(s) put back") {
+		if !strings.Contains(failure.Repaired, putBackHere) {
 			t.Errorf("repaired = %q, want the files that were put back said", failure.Repaired)
 		}
 		if !journalPresent(c.world) {
@@ -101,18 +99,18 @@ func TestAPullFailsWhenAJournalThatCannotBeUsedCannotBeRemoved(t *testing.T) {
 
 func TestRecoverPutsAnUpdateThatWasCutOffRightAndAppliesNothing(t *testing.T) {
 	eachLayout(t, func(t *testing.T, sub string) {
-		c := cutOff(t, sub, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
+		c := cutOff(t, sub, atFileB)
 
 		note, err := c.puller.Recover(context.Background())
 
 		if err != nil {
 			t.Fatalf("Recover = %v, want the update put right", err)
 		}
-		if !strings.Contains(note, noteUn) || !strings.Contains(note, "2 file(s) put back, 0 removed") {
-			t.Errorf("note = %q, want the update undone, with 2 files put back", note)
+		if !strings.Contains(note, noteUn) || !strings.Contains(note, putBackHere) {
+			t.Errorf("note = %q, want the update undone, with %s", note, putBackHere)
 		}
-		if got, want := c.files(t), map[string]string{fileA: oldA, fileB: oldB, fileC: oldC}; !sameFiles(got, want) {
-			t.Errorf("the files are %v, want %v", got, want)
+		if got := c.files(t); !sameFiles(got, before) {
+			t.Errorf("the files are %v, want %v", got, before)
 		}
 		if c.head() != c.from || journalPresent(c.world) {
 			t.Errorf("HEAD = %s, journal present %v, want the commit before and no journal: Recover applies no update", c.head(), journalPresent(c.world))
@@ -131,13 +129,13 @@ func TestRecoverDoesNothingWhenNoUpdateWasCutOff(t *testing.T) {
 }
 
 func TestRecoverFailsWhenTheJournalCannotBeRemoved(t *testing.T) {
-	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
+	c := cutOff(t, subPath, atFileB)
 	refuseRemovals(t, c.world)
 
 	note, err := c.puller.Recover(context.Background())
 
 	_ = wantJournalFailure(t, err)
-	if !strings.Contains(note, "2 file(s) put back") {
+	if !strings.Contains(note, putBackHere) {
 		t.Errorf("note = %q, want what was put back said, also when the journal stays", note)
 	}
 }
@@ -145,7 +143,7 @@ func TestRecoverFailsWhenTheJournalCannotBeRemoved(t *testing.T) {
 // The failure of a pull says that it is of an update that was cut off, which is what the agent puts right at once. A repair that
 // fails is not: it would fail the same way again.
 func TestOnlyTheFailureOfAnUpdateThatWasBegunSaysThatItWasCutOff(t *testing.T) {
-	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
+	c := cutOff(t, subPath, atFileB)
 	if failure := errorOf(t, c.killed, ReasonPullFailed); !failure.Cut {
 		t.Errorf("the pull whose update was killed does not say that it was cut off: %+v", failure)
 	}
@@ -160,7 +158,7 @@ func TestOnlyTheFailureOfAnUpdateThatWasBegunSaysThatItWasCutOff(t *testing.T) {
 
 // Recover writes nothing when the fence of the writer lock refuses, as the repair of a pull does not.
 func TestRecoverWritesNothingWhenTheFenceRefuses(t *testing.T) {
-	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
+	c := cutOff(t, subPath, atFileB)
 	refused := errors.New("the lock is another agent's")
 	c.puller = puller(t, c.f, c.l, func(o *Options) {
 		o.Fence = func(context.Context) error { return refused }

@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-14
 - Issue: #32
+- Superseded in part by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, which has the agent put the files
+  of the first checkout in place itself, each of them whole, and look at what is there right before. An application that writes to the
+  directory while the checkout is made keeps what it wrote. A marker whose commit is not there, or that is of another directory of the
+  repository or of a branch that shares no history, is worth nothing, and the directory is judged afresh
 
 ## Context
 

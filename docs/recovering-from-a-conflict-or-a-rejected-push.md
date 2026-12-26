@@ -511,14 +511,14 @@ lock, and `Synced` says `InsufficientSpace` for the step that waits for [room on
 
 ### An update that was cut off
 
-When the agent is killed in the middle of the files of an update, as by an out-of-memory kill or a lost node, some files are written
-and the rest are not. The agent writes the update it begins in a journal, so that the next pull puts back the files that are its own and
+When the agent is killed in the middle of the files of an update, as by an out-of-memory kill or a lost node, some files are the new ones
+and the rest are not. Each is whole. The agent writes the update it begins in a journal, so that the next pull puts back the files that are its own and
 applies the update again, and the `Pull` check says so (`the update from ... to ... was cut off, and was undone, and the next pull
 applies it again`). A file that is yours is left, and the pull is `Blocked` by it and names it: revert it or remove it, and the next
 pull goes on ([the Git directory](git-directory.md#when-an-update-was-cut-off-in-the-middle-of-its-files)).
 
 Until a pull has put the update right, a `bidirectional` Treebind commits nothing: the files that the update wrote look like changes
-to the scan, and some may be half written, so they are not taken for yours. The `Commit` check is `Skipped` with `NotChecked` and says
+to the scan, and they are not yours. The `Commit` check is `Skipped` with `NotChecked` and says
 that it waits for the update to be put right, which is what the `Commit` line of the report shows after a kill in the middle of an
 update. The first pull after the restart comes at once, and the files that are still changes after it, which are yours, are committed
 then. A pull that cannot put the update right is a failed `Pull` check that says why, and the commits wait for one that can. The

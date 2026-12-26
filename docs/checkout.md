@@ -7,8 +7,9 @@ repository on your claim, or opens the one that is there. An agent that loses th
 with the exit code 3, and its pod's restart waits for the lock again. It does so also when it was told to stop at the
 same time, and says in its log that the lock was lost: a lost lock is never reported as a stop on request. The rules
 never write over data the agent did not put there. The decisions behind them are in
-[ADR 0017](adr/0017-the-first-checkout-never-writes-over-data-it-did-not-put-there.md) and
-[ADR 0018](adr/0018-the-operator-tells-the-agent-which-repository-to-sync-with.md).
+[ADR 0017](adr/0017-the-first-checkout-never-writes-over-data-it-did-not-put-there.md),
+[ADR 0018](adr/0018-the-operator-tells-the-agent-which-repository-to-sync-with.md) and
+[ADR 0105](adr/0105-each-file-of-an-update-is-put-in-place-whole.md).
 
 The result is the check `Checkout` in the agent's report, and a line in its log:
 
@@ -42,6 +43,11 @@ directories do not count, and `.treebind` is not counted when the whole claim is
 A repository that names its objects with SHA-256 works as one with SHA-1 does. The agent finds out which of the two it is, and
 there is nothing to set ([ADR 0109](adr/0109-the-checkout-has-the-object-format-of-the-repository.md)).
 
+**Your application may run while the first checkout is made.** It finds each file whole or not yet there, and what it writes stays. When
+it makes a file that the branch has too, with other content, the agent does not write over it: it says `DirectoryNotEmpty` and names
+the file, and finishes the checkout by itself once you move that file out of the directory. A file that the branch does not have is a change
+of your application, as it is after the checkout.
+
 ## When it does not work
 
 The agent stays up, says why in the `Checkout` check, and tries again with a longer wait, up to a
@@ -51,7 +57,7 @@ restart.
 
 | Reason | What it means | What to do |
 | :-- | :-- | :-- |
-| `DirectoryNotEmpty` | The directory holds files that are not the branch's. Nothing was touched | Empty the directory, or make it hold exactly the files of the branch. To publish what is there, point the Treebind at an empty repository: the first sync commits it |
+| `DirectoryNotEmpty` | The directory holds files that are not as the branch has them. They were not touched, and the message names some | Empty the directory, or make it hold exactly the files of the branch. To publish what is there, point the Treebind at an empty repository: the first sync commits it |
 | `RepositoryMismatch` | The checkout in `.treebind/git` is of another repository, follows another branch, or is not one the agent made | To keep following the branch it has, set `spec.repository.branch` to it. To start again, empty `.treebind/git`; commits that were not pushed are lost with it |
 | `BranchNotFound` | The repository has no such branch, or no default branch to follow | Set `spec.repository.branch` to a branch it has |
 | `PathNotFound` | The branch has no directory at `spec.repository.path`, or has something there that is not one. Nothing was written | Check the name, or make the directory in the repository first, as [the page about the directory](repository-path.md) says |
@@ -270,11 +276,12 @@ the agent removes it, which your application, which shares the claim, cannot use
 All of it is on the claim, and none on the disk of the node: a large repository does not need more ephemeral storage for
 the sync pod, whose request of 128Mi is for its log ([the resources of the sync pod](pod-security.md#the-resources-of-the-sync-pod)).
 
-The first fetch and the checkout may each take 30 minutes, which no setting changes. A fetch that takes longer is stopped,
-and the next try starts it again from the beginning; the message says `did not finish within 30m0s`. A history that takes
-long to resolve is a large one, for which a larger memory limit gives Git more threads; a CPU limit on the sync container
-slows it whatever the number of threads. A connection on which nothing comes or goes any more ends sooner, after 75 seconds with ssh and
-after five minutes with https, and the agent tries again.
+The first fetch may take 30 minutes, which no setting changes. One that takes longer is stopped, and the next try starts it
+again from the beginning; the message says `did not finish within 30m0s`. A history that takes long to resolve is a large one,
+for which a larger memory limit gives Git more threads; a CPU limit on the sync container slows it whatever the number of
+threads. A connection on which nothing comes or goes any more ends sooner, after 75 seconds with ssh and after five minutes
+with https, and the agent tries again. The files that are written after the fetch take as long as they need, with 30 minutes for
+each.
 
 ## Things to know
 

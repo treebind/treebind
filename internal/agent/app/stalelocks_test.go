@@ -655,15 +655,15 @@ func TestAnAgentSaysWhatItRemovedWhenTheChecksDidNotWaitForIt(t *testing.T) {
 	})
 }
 
-func TestAnAgentThatStartsAfterAnUpdateWasKilledInTheMiddleOfItsFilesUndoesItAndAppliesIt(t *testing.T) {
+func TestAnAgentThatStartsAfterAnUpdateWasKilledRemovesItsLocksAndUndoesItAndAppliesIt(t *testing.T) {
 	f := gittest.New(t)
 	f.Publish(testBranch, map[string]string{jsonA: "a\n", jsonB: "b\n", jsonC: "c\n"})
 	where := f.Layout(subDir)
 	if _, err := checkout.Open(context.Background(), f.CheckoutOptions(where, testBranch)); err != nil {
 		t.Fatal(err)
 	}
-	// An agent applies an update, and its Git is killed in the middle of the files, as a kernel that is short of memory does.
-	held := f.HoldMerge(jsonB)
+	// An agent applies an update, and the Git that brings the branch to it is killed, as a kernel that is short of memory does.
+	held := f.HoldBranch(testBranch)
 	tip := f.Publish(testBranch, map[string]string{jsonA: updatedA, jsonB: "b, updated\n", jsonC: "c, updated\n"})
 	options := pull.Options{Layout: where, URL: f.URL, Branch: testBranch, Git: f.GitOptions()}
 	options.Git.Git = held.Binary
@@ -679,25 +679,26 @@ func TestAnAgentThatStartsAfterAnUpdateWasKilledInTheMiddleOfItsFilesUndoesItAnd
 	held.WaitHeld()
 	held.Kill()
 	if err := <-done; err == nil {
-		t.Fatal("the pull of the merge that was killed did not fail")
+		t.Fatal("the pull whose Git was killed did not fail")
 	}
-	if gittest.Read(t, where, jsonA) != updatedA || gittest.Exists(filepath.Join(where.WorkTree, jsonB)) {
-		t.Fatal("the update was not cut off in the middle of the files: the test does not hold the merge where it means to")
+	if gittest.Read(t, where, jsonA) != updatedA || f.InCheckout(where, "rev-parse", "HEAD") == tip {
+		t.Fatal("the update was not cut off between the files and the branch: the test does not hold it where it means to")
 	}
 
-	// The agent that starts again removes the lock the killed Git left, undoes the update, and applies it.
+	// The agent that starts again removes the locks the killed Git left, undoes the update, and applies it.
 	clock := newGatedClock()
 	r := agentOn(t, f, clock)
 	clock.wait(t).pass()
 	clock.wait(t)
 
-	// The lock is removed before the checkout is opened, which is where it is said.
-	if opened, _ := checkoutCheck(t, r); !strings.Contains(opened.Message, "removed the lock file that a Git command that was stopped left: index.lock") {
-		t.Errorf("checkout = %+v, want the lock file that was removed said", opened)
+	// The locks are removed before the checkout is opened, which is where it is said.
+	const removed = "removed 2 lock files that a Git command that was stopped left: HEAD.lock, refs/heads/" + testBranch + ".lock"
+	if opened, _ := checkoutCheck(t, r); !strings.Contains(opened.Message, removed) {
+		t.Errorf("checkout = %+v, want the lock files that were removed said", opened)
 	}
 	got, _ := pullCheck(t, r)
 	for _, want := range []string{
-		"advanced the checkout", "was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 0 removed",
+		"advanced the checkout", "was cut off, and was undone, and the next pull applies it again: 3 file(s) put back, 0 removed",
 	} {
 		if got.Outcome != outcomePassed || !strings.Contains(got.Message, want) {
 			t.Errorf("pull = %+v, want it passed, with %q said", got, want)

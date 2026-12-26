@@ -83,11 +83,11 @@ const (
 	DefaultShutdownGrace = 5 * time.Second
 
 	// DefaultWorkGrace is how long the work of the agent gets once the requests are
-	// done: a volume check that is running, and the merge of an update, which has
-	// pull.DefaultDrain to finish and then git.StopGrace to stop (docs/adr/0028), with
-	// two seconds for the writer lock to be given up after it. The lock is given up only
-	// once the work has ended, so a shorter wait would cut the merge off, kill Git in the
-	// middle of the files and leave the lock to run out. With DefaultShutdownGrace the
+	// done: a volume check that is running, and the files of an update, which have
+	// pull.DefaultDrain to get in their place and then git.StopGrace to stop (docs/adr/0028),
+	// with two seconds for the writer lock to be given up after it. The lock is given up only
+	// once the work has ended, so a shorter wait would cut the update off in the middle of its
+	// files and leave the lock to run out. With DefaultShutdownGrace the
 	// stop takes at most 22 seconds, inside the 30 that Kubernetes gives the pod.
 	DefaultWorkGrace = pull.DefaultDrain + git.StopGrace + 2*time.Second
 
@@ -331,7 +331,7 @@ func Run(ctx context.Context, options Options) error {
 	serveErr, lostErr := a.waitToStop(ctx, served)
 
 	// The endpoint stops taking requests first. The work of the agent then has
-	// WorkGrace: the merge of an update finishes in it, and the lock is given up after
+	// WorkGrace: an update that has begun finishes in it, and the lock is given up after
 	// it. A volume check or a pull that does not return is left behind after it, so
 	// that a hung mount cannot hold the agent past the time its pod gives it.
 	stopChecking()

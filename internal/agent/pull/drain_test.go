@@ -28,18 +28,18 @@ import (
 	"github.com/treebind/treebind/internal/agent/gittest"
 )
 
-// A stop does not cut off an update that is writing the files, which leaves them half written
-// (docs/adr/0028): the merge has Drain to finish, and is stopped after that.
+// A stop does not cut off an update that is putting its files in place, which leaves some of them at the commit before
+// (docs/adr/0028): the update has Drain to finish, and is stopped after that.
 
-// slowMerge is what stands in for a merge that takes long to write its files: a git that, when it is
-// asked to merge, says so and waits for a file to appear, and then is the real one. It uses only
+// slowFiles is what stands in for an update that takes long to put its files in place: a git that, when it is
+// asked for the contents of them, says so and waits for a file to appear, and then is the real one. It uses only
 // what a shell has built in, because the image of the agent has no sleep.
-func slowMerge(t *testing.T, started, release string) string {
+func slowFiles(t *testing.T, started, release string) string {
 	t.Helper()
 	path := filepath.Join(gittest.TempDir(t), "git")
 	script := fmt.Sprintf(`#!/bin/sh
 for arg in "$@"; do
-  if [ "$arg" = merge ]; then
+  if [ "$arg" = --batch ]; then
     echo started > '%s'
     while [ ! -e '%s' ]; do :; done
   fi
@@ -86,7 +86,7 @@ func TestAStopLetsTheUpdateThatIsWritingTheFilesFinish(t *testing.T) {
 		root := gittest.TempDir(t)
 		started, release := filepath.Join(root, "started"), filepath.Join(root, "release")
 		w := newWorld(t, sub, func(o *Options) {
-			o.Git.Git = slowMerge(t, started, release)
+			o.Git.Git = slowFiles(t, started, release)
 			o.Drain = time.Minute
 		})
 		tip := w.f.Publish(branchMain, map[string]string{fileA: aChanged, fileC: contentC})
@@ -94,12 +94,12 @@ func TestAStopLetsTheUpdateThatIsWritingTheFilesFinish(t *testing.T) {
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
 		done := pullInBackground(ctx, w)
-		waitFor(t, "the merge to start", started)
+		waitFor(t, "the update to begin with its files", started)
 		stop()
 
 		select {
 		case got := <-done:
-			t.Fatalf("the pull ended at the stop, %+v, %v, and the merge was cut off in the middle of the files", got.result, got.err)
+			t.Fatalf("the pull ended at the stop, %+v, %v, and the update was cut off in the middle of the files", got.result, got.err)
 		case <-time.After(300 * time.Millisecond):
 		}
 		if err := os.WriteFile(release, nil, 0o644); err != nil {
@@ -119,7 +119,7 @@ func TestAStopThatLastsPastTheDrainStopsTheUpdate(t *testing.T) {
 	root := gittest.TempDir(t)
 	started, release := filepath.Join(root, "started"), filepath.Join(root, "release")
 	w := newWorld(t, subPath, func(o *Options) {
-		o.Git.Git = slowMerge(t, started, release)
+		o.Git.Git = slowFiles(t, started, release)
 		o.Drain = 300 * time.Millisecond
 	})
 	before := w.head()
@@ -128,7 +128,7 @@ func TestAStopThatLastsPastTheDrainStopsTheUpdate(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	done := pullInBackground(ctx, w)
-	waitFor(t, "the merge to start", started)
+	waitFor(t, "the update to begin with its files", started)
 	begun := time.Now()
 	stop()
 
@@ -136,20 +136,41 @@ func TestAStopThatLastsPastTheDrainStopsTheUpdate(t *testing.T) {
 	select {
 	case got = <-done:
 	case <-time.After(30 * time.Second):
-		t.Fatal("the merge was not stopped once the drain had passed")
+		t.Fatal("the update was not stopped once the drain had passed")
 	}
 	if elapsed := time.Since(begun); elapsed < 250*time.Millisecond {
-		t.Errorf("the merge was stopped %s after the stop, before the drain of 300ms had passed", elapsed)
+		t.Errorf("the update was stopped %s after the stop, before the drain of 300ms had passed", elapsed)
 	}
 	wantReason(t, got.err, ReasonPullFailed)
 	if w.head() != before {
-		t.Errorf("HEAD moved to %s although the merge was stopped", w.head())
+		t.Errorf("HEAD moved to %s although the update was stopped", w.head())
+	}
+}
+
+// A file of an update has the time of a fetch, and not the one of a short command.
+func TestAnUpdateWithAFileThatTakesLongerThanAFetchMayIsStopped(t *testing.T) {
+	root := gittest.TempDir(t)
+	w := newWorld(t, subPath, func(o *Options) {
+		o.Git.Git = slowFiles(t, filepath.Join(root, "started"), filepath.Join(root, "never"))
+		o.FetchTimeout = 3 * time.Second
+	})
+	before := w.head()
+	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
+
+	select {
+	case got := <-pullInBackground(context.Background(), w):
+		wantReason(t, got.err, ReasonPullFailed)
+	case <-time.After(20 * time.Second):
+		t.Fatal("the update goes on although its files had the time of a fetch")
+	}
+	if w.head() != before {
+		t.Errorf("HEAD moved to %s although the update was stopped", w.head())
 	}
 }
 
 func TestNoUpdateBeginsOnceTheAgentWasToldToStop(t *testing.T) {
-	// A checkout with no commit has no commit to keep a ref for, so the merge is the first command after the
-	// fence, and the only thing between the stop and the merge is the pull itself.
+	// A checkout with no commit has no commit to keep a ref for, so the command for the files is the first after the
+	// fence, and the only thing between the stop and the files is the pull itself.
 	root := gittest.TempDir(t)
 	started, release := filepath.Join(root, "started"), filepath.Join(root, "release")
 	f := gittest.New(t)
@@ -161,7 +182,7 @@ func TestNoUpdateBeginsOnceTheAgentWasToldToStop(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	p := puller(t, f, l, func(o *Options) {
-		o.Git.Git = slowMerge(t, started, release)
+		o.Git.Git = slowFiles(t, started, release)
 		o.Drain = time.Minute
 		// The stop comes after the checks of the update and before its first write.
 		o.Fence = func(context.Context) error { stop(); return nil }
@@ -172,7 +193,7 @@ func TestNoUpdateBeginsOnceTheAgentWasToldToStop(t *testing.T) {
 
 	wantReason(t, err, ReasonPullFailed)
 	if _, statErr := os.Stat(started); statErr == nil {
-		t.Error("a merge began after the agent was told to stop")
+		t.Error("an update began after the agent was told to stop")
 	}
 	if gittest.Read(t, l, "mine.json") != mine || gittest.Exists(filepath.Join(l.WorkTree, fileA)) {
 		t.Error("the directory changed")

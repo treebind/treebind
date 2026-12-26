@@ -38,6 +38,8 @@
   `commit-tree` with an SSH key of the Treebind. The options that sign are still refused to its callers
 - Extended by: [0104](0104-many-files-at-once-fit-the-default-memory-of-the-sync-container.md), on 2026-12-24, which gives a command its standard
   input when the caller has a list for it, as the names that `update-index` stages. Every other one still reads nothing
+- Extended by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, which gives `cat-file --batch` the ids of the
+  files that it is to write, and reads what a command writes as it comes for as long as that takes
 - Superseded in part by: [0109](0109-the-checkout-has-the-object-format-of-the-repository.md), on 2026-12-25, with which a repository
   that uses SHA-256 works too: `GIT_ATTR_SOURCE` names the empty tree of the format that the Git directory has
 - Extended by: #229, on 2026-12-26, which does for https what it did for ssh, with `http.lowSpeedLimit=1` and `http.lowSpeedTime=300`

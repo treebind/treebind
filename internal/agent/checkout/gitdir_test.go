@@ -556,7 +556,7 @@ func TestOpenSaysWhichCommandWasNotRunWhenTheRunnerRefuses(t *testing.T) {
 	_, err := open(t, f, l, branchMain)
 
 	got := errorOf(t, err, ReasonGitDirUnsafe)
-	if !strings.Contains(got.Message, "git checkout was not run") || !strings.Contains(got.Message, "notes.txt") {
+	if !strings.Contains(got.Message, "git read-tree was not run") || !strings.Contains(got.Message, "notes.txt") {
 		t.Errorf("message = %q, want the command that was not run and the file", got.Message)
 	}
 }

@@ -54,7 +54,7 @@ func (p *Puller) Waiting() bool {
 // Owed says whether the hooks are owed a run, and of what. It compares the files and not the commits, so that a branch that got the
 // checkout's own changes as another commit owes nothing, and so does an update that was put back. A run that comes to nothing is
 // forgotten here, unless the hooks were run for another commit since it is owed. It is an error while an update that was cut off is not
-// put right, since its files may be half written.
+// put right, since only some of its files may be there.
 func (p *Puller) Owed(ctx context.Context) (Owed, bool, error) {
 	run, isOwed, err := owed.Read(p.o.Layout.StateDir)
 	if err != nil {
@@ -134,15 +134,14 @@ func (p *Puller) Told(ctx context.Context) error {
 	return nil
 }
 
-// owe leaves the hooks a run that is owed from the commit, before the checkout leaves it, and says whether it is owed only from now on.
-// One that cannot be kept does not hold the update back, and is said in the warning.
-func (p *Puller) owe(from string) (began bool, warning string) {
+// owe leaves the hooks a run that is owed from the commit, before the checkout leaves it. One that cannot be kept does not hold the
+// update back, and is said in the warning.
+func (p *Puller) owe(from string) (warning string) {
 	if !p.o.OweHooks {
-		return false, ""
+		return ""
 	}
-	began, err := owed.Set(p.o.Layout.StateDir, from)
-	if err != nil {
-		return false, "the hooks are not told of this update: " + err.Error()
+	if err := owed.Set(p.o.Layout.StateDir, from); err != nil {
+		return "the hooks are not told of this update: " + err.Error()
 	}
-	return began, ""
+	return ""
 }

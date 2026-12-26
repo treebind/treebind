@@ -16,6 +16,9 @@
   an empty Git directory, and takes such a first checkout back. A checkout that is opened again and is killed after a fetch that
   finished keeps what it fetched and has the usual wait. No room that the claim gains ends the longer wait early
 - Extended by: [0074](0074-the-treebind-says-that-the-claim-has-little-room-left-in-a-condition-of-its-own.md), which says that the claim has little room left, in a condition of its own, before a step is refused with `InsufficientSpace`
+- Extended by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, which writes the files of an update beside the
+  ones that they replace, at most 256 files or 64 MiB at a time or one file that is larger, so that a file that is replaced needs its room
+  twice for a moment, and the count below follows that order
 
 ## Context
 

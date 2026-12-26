@@ -38,10 +38,10 @@ func want(t *testing.T, dir string, run Run, isOwed bool) {
 	}
 }
 
-func set(t *testing.T, dir, from string, began bool) {
+func set(t *testing.T, dir, from string) {
 	t.Helper()
-	if got, err := Set(dir, from); err != nil || got != began {
-		t.Fatalf("Set = %t, %v, want %t", got, err, began)
+	if err := Set(dir, from); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -69,8 +69,8 @@ func TestARunIsOwedFromTheFirstCommitThatTheHooksMissed(t *testing.T) {
 		dir := t.TempDir()
 		want(t, dir, Run{}, false)
 
-		set(t, dir, from, true)
-		set(t, dir, third, false)
+		set(t, dir, from)
+		set(t, dir, third)
 
 		want(t, dir, Run{From: from}, true)
 		clearRun(t, dir)
@@ -82,13 +82,13 @@ func TestARunIsOwedFromTheFirstCommitThatTheHooksMissed(t *testing.T) {
 // run are not all that it has to read again, also when the checkout comes back to a commit that was tried.
 func TestARunThatWasTriedForAnotherCommitIsAboutEveryFile(t *testing.T) {
 	dir := t.TempDir()
-	set(t, dir, first, true)
+	set(t, dir, first)
 
 	try(t, dir, second)
 	try(t, dir, second)
 	want(t, dir, Run{From: first, Tried: second}, true)
 
-	set(t, dir, second, false)
+	set(t, dir, second)
 	want(t, dir, Run{From: first, Tried: second}, true)
 
 	try(t, dir, third)
@@ -121,7 +121,7 @@ func TestAFileThatCannotBeUnderstoodIsARunAboutEveryFile(t *testing.T) {
 			}
 			want(t, dir, Run{Every: true}, true)
 
-			set(t, dir, first, false)
+			set(t, dir, first)
 			try(t, dir, first)
 
 			want(t, dir, Run{Every: true}, true)
@@ -149,7 +149,7 @@ func TestWhatIsNoFileInThePlaceOfTheRecordIsAnError(t *testing.T) {
 			if _, _, err := Read(dir); err == nil {
 				t.Error("Read = nil, want an error")
 			}
-			if _, err := Set(dir, first); err == nil || !strings.Contains(err.Error(), Name) {
+			if err := Set(dir, first); err == nil || !strings.Contains(err.Error(), Name) {
 				t.Errorf("Set = %v, want an error that names the file", err)
 			}
 			if err := Try(dir, first); err == nil {
@@ -196,13 +196,13 @@ func TestARunThatCannotBeWrittenIsAnError(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, Name+".new"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if began, err := Set(dir, first); err == nil || began {
-		t.Errorf("Set = %t, %v, want an error", began, err)
+	if err := Set(dir, first); err == nil {
+		t.Error("Set = nil, want an error")
 	}
 	want(t, dir, Run{}, false)
 
 	gone := filepath.Join(dir, "none")
-	if _, err := Set(gone, first); err == nil {
+	if err := Set(gone, first); err == nil {
 		t.Error("Set = nil in a directory that is not there, want an error")
 	}
 	want(t, gone, Run{}, false)

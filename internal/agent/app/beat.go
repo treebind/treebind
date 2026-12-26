@@ -45,11 +45,8 @@ func (a *agent) beat(promise time.Duration) { a.beats.Beat(promise) }
 func (a *agent) working() { a.beats.Beat(heartbeat.Work) }
 
 // running is the hook of the Runner of Git (git.Options.Running): a command begins and may take its timeout,
-// and when it has ended the code that follows has its own promise.
-func (a *agent) running(timeout time.Duration) func() {
-	a.beat(timeout)
-	return a.working
-}
+// and when it has ended the code that follows has its own promise, or what is left of the one of a step that the command is in.
+func (a *agent) running(timeout time.Duration) func() { return a.beats.Begin(timeout) }
 
 // cushionFor makes the pages that are kept beside a step that looks at the files of a volume where a large directory needs them
 // (cushion.New), and returns nil for any other volume. A test replaces it.

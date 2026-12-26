@@ -121,6 +121,75 @@ func TestANewBeatReplacesThePromiseBeforeItWhateverItsLength(t *testing.T) {
 	}
 }
 
+// A Git command runs while the output of another is read, and the other goes on when it has ended.
+func TestAStepThatEndsWithinAnotherLeavesThePromiseOfTheOther(t *testing.T) {
+	c := newClock()
+	m := New(c.Now)
+	endOuter := m.Begin(30 * time.Minute)
+	c.advance(time.Minute)
+
+	endInner := m.Begin(2 * time.Minute)
+	c.advance(2*time.Minute + Grace)
+	if !m.Alive() {
+		t.Fatal("not alive at the end of the promise of the inner step and the grace")
+	}
+	c.advance(time.Nanosecond)
+	if m.Alive() {
+		t.Error("alive after the promise of the inner step: it is what the loop waits for, and is stuck")
+	}
+	endInner()
+
+	// The outer step has 30 minutes from its own start, of which 3 and a half have passed.
+	c.advance(27*time.Minute - time.Nanosecond)
+	if !m.Alive() {
+		t.Errorf("late by %v at the end of the promise of the outer step and the grace", m.Late())
+	}
+	c.advance(time.Nanosecond)
+	if m.Alive() {
+		t.Error("alive after the promise of the outer step")
+	}
+	endOuter()
+
+	c.advance(Work + Grace)
+	if !m.Alive() {
+		t.Error("the code after the steps does not have the time of code")
+	}
+	c.advance(time.Nanosecond)
+	if m.Alive() {
+		t.Error("the promise of a step holds after it has ended")
+	}
+}
+
+func TestTheCodeAfterAStepHasItsTimeWhenLessIsLeftOfTheOneAround(t *testing.T) {
+	c := newClock()
+	m := New(c.Now)
+	endOuter := m.Begin(time.Minute)
+	defer endOuter()
+
+	m.Begin(time.Hour)()
+
+	c.advance(Work + Grace)
+	if !m.Alive() {
+		t.Error("the code after the inner step does not have the time of code")
+	}
+}
+
+// The steps of a loop end in the order in which they began, last first, and a wait that follows has its own promise.
+func TestABeatAfterTheStepsHaveEndedIsTheOnlyPromise(t *testing.T) {
+	c := newClock()
+	m := New(c.Now)
+	outer, inner := m.Begin(time.Hour), m.Begin(time.Hour)
+	inner()
+	outer()
+	m.Beat(time.Second)
+
+	c.advance(time.Second + Grace + time.Nanosecond)
+
+	if m.Alive() {
+		t.Error("alive after the promise of the wait: that of a step that has ended was kept")
+	}
+}
+
 func TestAPromiseThatIsNotPositiveIsNoTime(t *testing.T) {
 	for _, promise := range []time.Duration{0, -time.Hour} {
 		c := newClock()

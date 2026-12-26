@@ -202,8 +202,9 @@ are in [ADR 0028](adr/0028-the-agent-stops-git-gently-and-removes-the-lock-files
 
 ## When an update was cut off in the middle of its files
 
-A Git that is killed while it applies an update leaves some of its files written. Before it applies an update, the
-agent writes a small file, `.treebind/updating`, with the commit the checkout is at and the commit the update goes
+An agent that is killed while it applies an update leaves some of the files new and the others as they were. Each of them is whole:
+the agent writes a file beside the one that it replaces, and gives it its name when it is whole. Before it applies an update, it
+writes a small file, `.treebind/updating`, with the commit the checkout is at and the commit the update goes
 to, and removes it when the update has been applied. A pull that finds it left puts the checkout back as it was before
 the update began, and then applies the update again, with every check a pull has. The `Pull` check says what it did:
 
@@ -211,15 +212,15 @@ the update began, and then applies the update again, with every check a pull has
 the update from 0123456789ab to fedcba987654 was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 1 removed
 ```
 
-It puts back a file that the update changed when the file is not there, or is the whole of the new file, or the start of
-it, which is what a write that was cut off leaves. It removes a file that the update added in the same cases. A file
-that is as it was is left. **A file that is anything else is yours and is left**, and the next pull is `Blocked` by it and
-names it, as for any local edit: revert it or remove it, and the next pull goes on. A file that the update deletes is left
-as it is. [ADR 0028](adr/0028-the-agent-stops-git-gently-and-removes-the-lock-files-that-a-stopped-git-leaves.md) has the
-rule for each state, the links, and the files too large to compare.
+It puts back a file that is as the update has it, or that the update removed, and removes one that the update added. A file
+that is as it was before is left. **A file that is anything else is yours and is left**, and the next pull is `Blocked` by it and
+names it, as for any local edit: revert it or remove it, and the next pull goes on. What the kill left beside a file, under a name
+like `.treebind-1a2b3c4d5e6f7a8b.tmp`, is removed. The reasons are in
+[ADR 0028](adr/0028-the-agent-stops-git-gently-and-removes-the-lock-files-that-a-stopped-git-leaves.md) and
+[ADR 0105](adr/0105-each-file-of-an-update-is-put-in-place-whole.md).
 
 Until a pull has put the update right, a `bidirectional` Treebind commits nothing. The files that the update wrote look
-like changes to the scan, and some may be half written, so they are not taken for yours: the check `Commit` is `Skipped`
+like changes to the scan, and they are not yours: the check `Commit` is `Skipped`
 with `NotChecked` and says that it waits for the update to be put right, and the files that are still changes after the
 pull, which are yours, are committed then. The first pull after a start that finds `.treebind/updating` comes at once, and
 not at the point of the interval that spreads the pulls, and it puts the update right before it asks the repository
@@ -244,13 +245,13 @@ touched: an edit stays an edit, as a change that is not staged.
 
 ## Room on the claim
 
-The agent asks what the claim has free before it writes, so that a claim that is about to be full does not leave a checkout half
-written. It keeps **4 MiB** and room for **256 files** free, beside what the step itself writes:
+The agent asks what the claim has free before it writes, so that a claim that is about to be full does not stop an update in the
+middle. It keeps **4 MiB** and room for **256 files** free, beside what the step itself writes:
 
 | Before | Beside the 4 MiB and 256 files |
 | :-- | :-- |
 | A fetch, at the first checkout, at a start or at a pull | Nothing: how much a fetch brings is not known before it |
-| The files of the first checkout, of an update or of a resolved conflict, or of two sides brought together with no conflict | The most that the files hold at any point as Git writes them, in the order of their paths, after it has removed the ones that go: a rename, or a file that is replaced by one of its size, needs nothing |
+| The files of the first checkout, of an update or of a resolved conflict, or of two sides brought together with no conflict | The most that the files hold at any point as the agent writes them. The ones that go are removed first. The others are written beside the ones that they replace, at most 256 files or 64 MiB at a time, or one file that is larger. So a rename needs nothing, and a file that is replaced needs the room of the new one for a moment |
 | A resolved conflict, or two sides brought together with no conflict | The reserve, and then, before its commit, what moves at its update: a file that your directory wins is not written |
 | A commit | One file for each content that Git does not have yet. A rename, a copy or a change of mode needs nothing, and the bytes are not asked for: Git compresses what it keeps |
 

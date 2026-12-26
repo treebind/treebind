@@ -18,9 +18,9 @@ limitations under the License.
 //
 // A pull asks the repository for the tip of the branch first, and fetches only when it is not the
 // commit that the checkout already knows, which is the cheap check that keeps many Treebinds from
-// hammering one Git host (R-19). It then applies the commits as a fast-forward, with Git's own
-// refusal to write over a file that has a local edit or an untracked file in the way, which is
-// what FR-2 asks for: nothing the application has changed and not yet committed is overwritten.
+// hammering one Git host (R-19). It then puts the files of the commits in place, each of them whole, and does
+// not when one of them has a local edit or an untracked file in the way (docs/adr/0105), which is what
+// FR-2 asks for: nothing the application has changed and not yet committed is overwritten.
 // Commits on both sides are resolved by the conflict policy of the Treebind when it has one, and are not touched
 // when it has none (docs/adr/0034).
 //
@@ -47,7 +47,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/diskspace"
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
-	"github.com/treebind/treebind/internal/agent/owed"
+	"github.com/treebind/treebind/internal/agent/place"
 	"github.com/treebind/treebind/internal/agent/subtree"
 )
 
@@ -86,8 +86,8 @@ const (
 
 // The reasons of an Error. Each distinct cause has its own.
 const (
-	// ReasonBlocked means the update changes a file that has a local edit, or that an untracked
-	// file is in the way of. Nothing was written, and the next pull tries again.
+	// ReasonBlocked means the update changes a file that has a local edit or was removed, or that
+	// something else is in the way of. It was not written over, and the next pull tries again.
 	ReasonBlocked = "Blocked"
 	// ReasonDiverged means the checkout and the repository each have commits that the other
 	// lacks, so the update is not a fast-forward, and the Puller has no conflict policy to say what wins, as
@@ -203,7 +203,7 @@ type Options struct {
 	// Git are the settings of the Runner: the git binary, ssh and the CA bundle. The directories
 	// and the look at the Git directory are taken from Layout.
 	Git git.Options
-	// FetchTimeout is how long a fetch may take. DefaultFetchTimeout when it is zero.
+	// FetchTimeout is how long a fetch may take, and each file of an update. DefaultFetchTimeout when it is zero.
 	FetchTimeout time.Duration
 
 	// Fence is called immediately before an update is applied, and the update is not applied when
@@ -234,9 +234,8 @@ type Options struct {
 	// before anything is written, and tells it when the checkout is at the commit. With none, nothing is bounded.
 	Gate breaker.Gate
 
-	// Drain is how long the merge that applies an update has to finish once the pull is told to stop. A
-	// merge that is stopped while it writes the files leaves them half written, with the index and the
-	// branch at the commit it came from, and the next update is refused for them (docs/adr/0028).
+	// Drain is how long an update that is being applied has to finish once the pull is told to stop. One that is stopped
+	// has put some of the files in place and not the others, which the next start undoes (docs/adr/0028).
 	// DefaultDrain when it is zero.
 	Drain time.Duration
 
@@ -676,17 +675,14 @@ func (p *Puller) checkCollisions(ctx context.Context, to string) *Error {
 
 // move says how the checkout is brought to a commit.
 type move struct {
-	// switching brings the checkout to a commit that is not a descendant of the one it is at, which a merge does not,
-	// with the checkout that a switch of branches is, and that Git refuses for the same files.
-	switching bool
 	// keep makes the ref that keeps the commit the checkout was at, as an update does. A resolution of commits of the checkout does
 	// not: they are kept by its own ref, or are in the history of what it makes.
 	keep bool
 }
 
 // apply brings the checkout, which is at from, or has no commit when from is empty, to the commit, with every check
-// that an update has: the state directory, the cap on deletions, the lock, the journal and Git's refusal to write
-// over a local edit.
+// that an update has: the state directory, the cap on deletions, the files that the application has changed, the lock and
+// the journal.
 func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, error) {
 	if refused := checkout.CheckReserved(ctx, p.git, p.o.Layout, p.o.Branch, to); refused != nil {
 		if refused.Reason == ReasonReservedPath {
@@ -702,10 +698,10 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	if err := p.checkDeletions(ctx, from, to); err != nil {
 		return Result{}, err
 	}
-	if err := p.checkRemoved(ctx, from, to); err != nil {
-		return Result{}, err
+	if err := p.placer(false).Check(ctx, from, to); err != nil {
+		return Result{}, p.notPlaced(err)
 	}
-	// An update that does not fit is not begun, so that the files are not left half written (R-30).
+	// An update that does not fit is not begun, so that it does not have to be undone (R-30).
 	writes, uncounted := checkout.Writes(ctx, p.git, p.o.Layout, from, to)
 	if err := p.room(p.o.Layout.WorkTree, writes, "the update was not applied", unchanged); err != nil {
 		return Result{}, err
@@ -727,14 +723,13 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	}
 
 	// An update does not begin once the agent was told to stop, and one that has begun is not cut off by
-	// the stop, but given Drain to finish (docs/adr/0028): a merge that is stopped while it writes the
-	// files leaves them half written.
+	// the stop, but given Drain to finish (docs/adr/0028): one that is stopped before its end is undone by the next start.
 	if err := ctx.Err(); err != nil {
 		return Result{}, p.fail(ReasonPullFailed, "the update was not applied, because the agent was told to stop: %v", err)
 	}
-	owes, notKept := p.owe(from)
-	// The journal says that the files of the update may be half written from here on, so that a start that finds
-	// it knows to put them back (docs/adr/0028). An update that cannot be recorded is not applied.
+	notKept := p.owe(from)
+	// The journal says that some files may be those of the update from here on, so that a start that finds it knows to
+	// put them back (docs/adr/0028). An update that cannot be recorded is not applied.
 	if err := p.writeJournal(from, to); err != nil {
 		return Result{}, p.fail(ReasonPullFailed, "the update was not applied, because its journal cannot be written in %s: %v",
 			p.o.Layout.StateDir, err)
@@ -742,31 +737,11 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	applying, applied := drained(ctx, p.o.Drain)
 	defer applied()
 
-	// --ff-only: Git applies the update, or writes nothing. It refuses when a file the update
-	// changes has a local edit, and when an untracked file is in the way, and leaves every other
-	// local edit as it is. --no-overwrite-ignore: Git writes over an untracked file that a .gitignore
-	// hides, unless it is told not to, and a file that the application keeps out of the repository,
-	// a .env or a local config, is the application's all the same.
-	args := []string{"merge", "--quiet", "--ff-only", "--no-overwrite-ignore", to}
-	if how.switching {
-		// A checkout of the branch at the commit, which writes the files the way a merge does, and is told the same:
-		// without --no-overwrite-ignore it writes over an ignored file that the application keeps, as reset does.
-		args = []string{"checkout", "--quiet", "--no-overwrite-ignore", "-B", p.o.Branch, to}
-	}
-	if _, err := p.git.RunTimeout(applying, p.o.FetchTimeout, args...); err != nil {
-		failure := p.mergeFailed(ctx, from, to, err)
-		if failure.Reason == ReasonBlocked {
-			// Git refused before it wrote a file. Any other failure may have left some written, and the journal stays
-			// for the repair to put them back, which the agent runs at once (Puller.Recover) and the next pull begins with.
-			_ = p.removeJournal()
-			if owes {
-				// Nothing changed, and an update that is refused at every interval is not to leave a run from an older commit. One that
-				// stays is of no harm: it is forgotten when the hooks are next to be told and no file differs.
-				_ = owed.Clear(p.o.Layout.StateDir)
-			}
-		} else {
-			failure.Cut = true
-		}
+	if err := p.place(applying, from, to); err != nil {
+		// Some of the files may be those of the update, and the journal stays for the repair to put them back, which the agent runs
+		// at once (Puller.Recover) and the next pull begins with.
+		failure := p.notPlaced(err)
+		failure.Cut = true
 		return Result{}, failure
 	}
 	var warnings []string
@@ -810,103 +785,40 @@ func drained(ctx context.Context, drain time.Duration) (context.Context, func())
 	}
 }
 
-// mergeFailed turns the failure of the fast-forward into its reason, and names the files that are
-// in the way when Git refused for them.
-func (p *Puller) mergeFailed(ctx context.Context, from, to string, err error) *Error {
-	if gitErr, ok := errors.AsType[*git.Error](err); ok && strings.Contains(gitErr.Stderr, "would be overwritten") {
-		blocked := p.inTheWay(ctx, from, to)
-		what := "a file that the update changes has a local edit or an untracked file is in its way"
-		if len(blocked) > 0 {
-			what = fmt.Sprintf("%d file(s) that the update changes have a local edit or an untracked file in the way, for example %s",
-				len(blocked), strings.Join(blocked[:min(len(blocked), maxNamed)], ", "))
-		}
-		return p.fail(ReasonBlocked, "the checkout was not updated, because %s. Treebind does not write over them; "+
-			"revert or remove them, or let them be committed, and the next pull goes on", what)
+// placer puts files in the synced directory. parts says that Git was writing them.
+func (p *Puller) placer(parts bool) *place.Files {
+	return place.New(place.Options{
+		Layout: p.o.Layout, Git: p.git, Timeout: p.o.FetchTimeout, IgnoreMode: p.o.Git.IgnoreFileMode, FoldsCase: p.o.FoldsCase, Parts: parts,
+	})
+}
+
+// place brings the files, the index and the branch from one commit to the other. The branch is last, so that a checkout that is at a
+// commit has its files.
+func (p *Puller) place(ctx context.Context, from, to string) error {
+	files := p.placer(false)
+	if err := files.Put(ctx, from, to); err != nil {
+		return err
+	}
+	if err := files.Index(ctx, to); err != nil {
+		return err
+	}
+	if from == "" {
+		// The branch has no commit, and Git checks that it still has none.
+		from = strings.Repeat("0", len(to))
+	}
+	_, err := p.git.Run(ctx, "update-ref", headsPrefix+p.o.Branch, to, from)
+	return err
+}
+
+// notPlaced is the failure of an update whose files could not be put in place. The files that the application has changed, made or
+// removed are the reason Blocked, and are named.
+func (p *Puller) notPlaced(err error) *Error {
+	if found, ok := errors.AsType[*place.InTheWay](err); ok {
+		return p.fail(ReasonBlocked, "the checkout was not updated, because %d file(s) that the update changes have a local edit, were "+
+			"removed, or have something else in their place: %s. Treebind does not write over them; let them be committed, or put "+
+			"them back as they were, and the next pull goes on", len(found.Paths), NameSome(found.Paths))
 	}
 	return p.fail(ReasonPullFailed, "the checkout in %s cannot be updated: %v", p.o.Layout.WorkTree, err)
-}
-
-// checkRemoved refuses an update that changes a file that is gone from the work tree. A removal is a local edit as much as a
-// change is, and Git's fast-forward and checkout write such a file again: the file would come back, and its removal would be
-// lost before it is committed. A file below a link that took the place of its directory is gone too, and Git would remove
-// the link of the application to write it.
-func (p *Puller) checkRemoved(ctx context.Context, from, to string) error {
-	if from == "" {
-		return nil
-	}
-	removed, err := p.git.List(ctx, "ls-files", "-z", "--deleted")
-	if errors.Is(err, git.ErrOutputLimit) {
-		return p.failUnlisted("so many files were removed from the directory")
-	}
-	if err != nil {
-		return p.fail(ReasonPullFailed, "the files that were removed from %s cannot be listed: %v", p.o.Layout.WorkTree, err)
-	}
-	if len(removed) == 0 {
-		return nil
-	}
-	// The files that the update adds or changes: one that it deletes is gone on both sides.
-	changed, err := p.git.List(ctx, "diff-tree", "-r", "-z", "--no-renames", "--diff-filter=d", "--name-only", from, to)
-	if errors.Is(err, git.ErrOutputLimit) {
-		return p.failUnlisted("the update changes so many files")
-	}
-	if err != nil {
-		return p.fail(ReasonPullFailed, "the files of the update cannot be listed: %v", err)
-	}
-	gone := make(map[string]bool, len(removed))
-	for _, name := range removed {
-		gone[name] = true
-	}
-	var blocked []string
-	for _, name := range changed {
-		if gone[name] {
-			blocked = append(blocked, name)
-		}
-	}
-	if len(blocked) == 0 {
-		return nil
-	}
-	return p.fail(ReasonBlocked, "the checkout was not updated, because %d file(s) that the update changes were removed from the "+
-		"directory, for example %s. Treebind does not write over them; let the removal be committed, or put the files back, and "+
-		"the next pull goes on", len(blocked), strings.Join(blocked[:min(len(blocked), maxNamed)], ", "))
-}
-
-// failUnlisted is the refusal of an update when the names of the files do not fit the output limit of Git, so that Treebind
-// cannot tell whether the update changes a file that the application removed. The cause is said, and the update is tried again
-// at the next interval, as for a file that is named.
-func (p *Puller) failUnlisted(cause string) *Error {
-	return p.fail(ReasonBlocked, "the checkout was not updated, because %s that Treebind cannot list them, and so cannot tell whether "+
-		"the update changes one that was removed. Treebind does not write over a file that was removed; let the removals be "+
-		"committed, or put the files back, and the next pull goes on"+checkout.ListHint, cause)
-}
-
-// inTheWay lists the files that the update changes and that have a local edit or are untracked, for
-// the message. It is not what decides: Git decided. It returns nothing when it cannot tell.
-func (p *Puller) inTheWay(ctx context.Context, from, to string) []string {
-	var changed []string
-	var err error
-	if from == "" {
-		changed, err = p.git.List(ctx, "ls-tree", "-r", "-z", "--name-only", to)
-	} else {
-		changed, err = p.git.List(ctx, "diff-tree", "-r", "-z", "--no-renames", "--name-only", from, to)
-	}
-	if err != nil {
-		return nil
-	}
-	local, err := p.git.List(ctx, "ls-files", "-z", "--modified", "--others")
-	if err != nil {
-		return nil
-	}
-	edited := make(map[string]bool, len(local))
-	for _, name := range local {
-		edited[name] = true
-	}
-	var blocked []string
-	for _, name := range changed {
-		if edited[name] {
-			blocked = append(blocked, name)
-		}
-	}
-	return blocked
 }
 
 // sides counts the commits that the checkout has and the commit it is compared with does not, and

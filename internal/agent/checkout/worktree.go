@@ -17,6 +17,7 @@ limitations under the License.
 package checkout
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,11 +25,26 @@ import (
 	"strings"
 
 	"github.com/treebind/treebind/internal/agent/config"
+	"github.com/treebind/treebind/internal/agent/place"
+	"github.com/treebind/treebind/internal/agent/statefile"
 )
 
-// markerName is the file in the state directory that says the agent began to write the
+// markerName is the file in the state directory that says the agent began to put the
 // files of a first checkout into a directory it found empty.
 const markerName = "cloning"
+
+// marker is what the marker says.
+type marker struct {
+	// commit is the one that the files are of.
+	commit string
+	// parts says that a release made it that had Git write the files, up to v0.1.0-beta.2, so that a kill can have left the start of one
+	// (place.Options.Parts).
+	parts bool
+}
+
+// wholeFiles is what a marker ends in when no file of its checkout is ever there in part. Releases end it in one line end. They read
+// the commit without either, so that one that comes after this agent finishes the checkout too.
+const wholeFiles = "\n\n"
 
 // commitID is what a marker holds: the id of a commit, SHA-1 or SHA-256.
 var commitID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
@@ -40,14 +56,14 @@ func (c *checkout) hasRepository() bool {
 }
 
 // workTreeEmpty reports whether the synced directory has nothing in it, not counting the
-// state directory when that is inside it.
+// state directory when that is inside it and what a kill has left of the agent's own.
 func (c *checkout) workTreeEmpty() (bool, error) {
 	entries, err := os.ReadDir(c.Layout.WorkTree)
 	if err != nil {
 		return false, err
 	}
 	for _, entry := range entries {
-		if c.Layout.GitDirInWorkTree && entry.Name() == config.StateDirName {
+		if c.Layout.GitDirInWorkTree && entry.Name() == config.StateDirName || place.IsAside(entry.Name()) {
 			continue
 		}
 		return false, nil
@@ -55,9 +71,13 @@ func (c *checkout) workTreeEmpty() (bool, error) {
 	return true, nil
 }
 
-// clearGitDir removes what is in the Git directory and the marker, and keeps the
-// directory, which was made private and is the agent's own.
+// clearGitDir removes the marker and what is in the Git directory, and keeps the
+// directory, which was made private and is the agent's own. The marker is the first to
+// go, because it says nothing without the commit that it names.
 func (c *checkout) clearGitDir() error {
+	if err := c.removeMarker(); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(c.Layout.GitDir)
 	if err != nil {
 		return err
@@ -72,44 +92,39 @@ func (c *checkout) clearGitDir() error {
 			return err
 		}
 	}
-	c.removeMarker()
 	c.removePathMarker()
 	return nil
 }
 
-// writeMarker records the commit that the first checkout is writing.
+// writeMarker records the commit whose files the first checkout is putting in the directory.
 func (c *checkout) writeMarker(commit string) error {
+	return statefile.Write(c.Layout.StateDir, markerName, []byte(commit+wholeFiles))
+}
+
+// readMarker returns what the marker says, and whether there is a usable one.
+func (c *checkout) readMarker() (marker, bool) {
+	root, err := os.OpenRoot(c.Layout.StateDir)
+	if err != nil {
+		return marker{}, false
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(markerName)
+	if err != nil {
+		return marker{}, false
+	}
+	commit := strings.TrimSpace(string(data))
+	return marker{commit: commit, parts: !strings.HasSuffix(string(data), wholeFiles)}, commitID.MatchString(commit)
+}
+
+// removeMarker removes the marker. One that is not there is as good as removed.
+func (c *checkout) removeMarker() error {
 	root, err := os.OpenRoot(c.Layout.StateDir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	return root.WriteFile(markerName, []byte(commit+"\n"), 0o600)
-}
-
-// readMarker returns the commit of the marker, and whether there is a usable one.
-func (c *checkout) readMarker() (string, bool) {
-	root, err := os.OpenRoot(c.Layout.StateDir)
-	if err != nil {
-		return "", false
+	if err := root.Remove(markerName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	defer func() { _ = root.Close() }()
-	data, err := root.ReadFile(markerName)
-	if err != nil {
-		return "", false
-	}
-	commit := strings.TrimSpace(string(data))
-	return commit, commitID.MatchString(commit)
-}
-
-// removeMarker removes the marker. One that is not there is as good as removed, and one
-// that cannot be removed does no harm: it only matters on a branch that has no commit,
-// and the next start tries again.
-func (c *checkout) removeMarker() {
-	root, err := os.OpenRoot(c.Layout.StateDir)
-	if err != nil {
-		return
-	}
-	defer func() { _ = root.Close() }()
-	_ = root.Remove(markerName)
+	return nil
 }

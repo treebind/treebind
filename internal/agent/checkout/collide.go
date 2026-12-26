@@ -40,8 +40,8 @@ func StartAgainHint(gitDir string) string {
 		"that Treebind does not commit, and the commits that were not pushed, so copy out first what you need", gitDir)
 }
 
-// CheckCollisions refuses a commit that has names that differ only in case, for a volume that folds case: Git would write one
-// of such files over the other, and the agent would take the result for an edit of the application and commit it
+// CheckCollisions refuses a commit that has names that differ only in case, for a volume that folds case: one of such files
+// would take the place of the other, and the agent would take the result for an edit of the application and commit it
 // (docs/adr/0079). It lists every file of the commit, and a commit whose files cannot be listed is not let through. It is for
 // the first checkout and for a commit that a pull is about to bring in, and nil when there is no such pair.
 func CheckCollisions(ctx context.Context, runner *git.Runner, commit string) *Error {

@@ -119,9 +119,9 @@ func TestPullGoesOnWhenTheUpdateRemovesTheFileThatTheApplicationRemoved(t *testi
 	})
 }
 
-// Git writes its answer to a limit, and the names of the files may not fit it. The pull then cannot tell whether the update
-// changes a file that was removed, and does not write what it cannot be sure of; it says why, and does not fail for good.
-func TestPullBlocksWhenTheNamesDoNotFitTheOutputLimit(t *testing.T) {
+// What a command of Git answers is held up to a limit, and the names of the files may not fit it. They are read as they come, so that the
+// pull can still tell which files are in its way, and names them.
+func TestPullNamesTheFilesInItsWayWhenTheNamesDoNotFitTheOutputLimit(t *testing.T) {
 	long := map[string]string{}
 	changed := map[string]string{}
 	names := make([]string, 0, 5)
@@ -131,39 +131,32 @@ func TestPullBlocksWhenTheNamesDoNotFitTheOutputLimit(t *testing.T) {
 		long[name] = "x\n"
 		changed[name] = "y\n"
 	}
-	for _, c := range []struct {
-		name    string
-		removed []string
-		want    string
-	}{
-		{"the files of the update", names[:1], "the update changes so many files"},
-		{"the files that were removed", names[:4], "so many files were removed"},
-	} {
-		// A synced directory below the claim only: with the whole claim, an earlier step of the pull lists the files of the update
-		// too, to refuse a path into the state directory, and a limit of this size stops that one first.
-		t.Run(c.name, func(t *testing.T) {
-			w := newWorldOf(t, subPath, long, func(o *Options) { o.Git.MaxOutput = 100 })
-			for _, name := range c.removed {
-				if err := os.Remove(filepath.Join(w.l.WorkTree, name)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			w.f.Publish(branchMain, changed)
+	// A synced directory below the claim only: with the whole claim, an earlier step of the pull lists the files of the update
+	// too, to refuse a path into the state directory, and a limit of this size stops that one first.
+	w := newWorldOf(t, subPath, long, func(o *Options) { o.Git.MaxOutput = 100 })
+	removed := names[:4]
+	for _, name := range removed {
+		if err := os.Remove(filepath.Join(w.l.WorkTree, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.f.Publish(branchMain, changed)
 
-			_, err := w.pull(t)
+	_, err := w.pull(t)
 
-			got := errorOf(t, err, ReasonBlocked)
-			if !strings.Contains(got.Message, c.want) || !strings.Contains(got.Message, "cannot list them") ||
-				strings.Count(got.Message, moreMemory) != 1 {
-				t.Errorf("message = %q, want that %q, that Treebind cannot list them, and once the setting that helps", got.Message, c.want)
-			}
-			if gittest.Exists(filepath.Join(w.l.WorkTree, c.removed[0])) {
-				t.Error("a file that the application removed is back")
-			}
-			if w.head() != w.tip {
-				t.Error("the checkout moved")
-			}
-		})
+	got := errorOf(t, err, ReasonBlocked)
+	for _, want := range []string{"4 file(s) that the update changes", names[0], names[1], names[2], "and 1 more"} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("message = %q, want it to say %q", got.Message, want)
+		}
+	}
+	for _, name := range removed {
+		if gittest.Exists(filepath.Join(w.l.WorkTree, name)) {
+			t.Errorf("%s, which the application removed, is back", name)
+		}
+	}
+	if w.head() != w.tip {
+		t.Error("the checkout moved")
 	}
 }
 

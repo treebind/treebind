@@ -26,15 +26,15 @@ import (
 	"github.com/treebind/treebind/internal/agent/gittest"
 )
 
-// The journal is written before the merge and removed after it (docs/adr/0028).
+// The journal is written before the files are put in place and removed after the branch is moved (docs/adr/0028).
 
-// beforeMerge is a stand-in for git that runs what the body says when it is asked to merge, and then is the real one.
-func beforeMerge(t *testing.T, body string) string {
+// beforeFiles is a stand-in for git that runs what the body says when it is asked for the contents of files, and then is the real one.
+func beforeFiles(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(gittest.TempDir(t), "git")
 	script := fmt.Sprintf(`#!/bin/sh
 for arg in "$@"; do
-  if [ "$arg" = merge ]; then
+  if [ "$arg" = --batch ]; then
     %s
   fi
 done
@@ -46,7 +46,7 @@ exec '%s' "$@"
 	return path
 }
 
-func TestTheJournalIsThereWhileTheMergeRunsAndIsGoneWhenItHasEnded(t *testing.T) {
+func TestTheJournalIsThereWhileTheFilesArePutInPlaceAndIsGoneWhenTheUpdateHasEnded(t *testing.T) {
 	eachLayout(t, func(t *testing.T, sub string) {
 		seen := filepath.Join(gittest.TempDir(t), "seen")
 		w := newWorld(t, sub)
@@ -54,7 +54,7 @@ func TestTheJournalIsThereWhileTheMergeRunsAndIsGoneWhenItHasEnded(t *testing.T)
 		journal := filepath.Join(w.l.StateDir, journalName)
 		// Copied with what a shell has built in, because the image of the agent has no cp.
 		w.puller = puller(t, w.f, w.l, func(o *Options) {
-			o.Git.Git = beforeMerge(t, fmt.Sprintf(`while IFS= read -r line; do printf '%%s\n' "$line"; done < '%s' > '%s'`, journal, seen))
+			o.Git.Git = beforeFiles(t, fmt.Sprintf(`while IFS= read -r line; do printf '%%s\n' "$line"; done < '%s' > '%s'`, journal, seen))
 		})
 		to := w.f.Publish(branchMain, map[string]string{fileA: aChanged})
 
@@ -65,7 +65,7 @@ func TestTheJournalIsThereWhileTheMergeRunsAndIsGoneWhenItHasEnded(t *testing.T)
 		}
 		data, readErr := os.ReadFile(seen)
 		if readErr != nil || !strings.Contains(string(data), `"from":"`+from+`"`) || !strings.Contains(string(data), `"to":"`+to+`"`) {
-			t.Errorf("the merge saw the journal %q, %v, want one with the commits of the update", data, readErr)
+			t.Errorf("the update had the journal %q, %v, want one with the commits of the update", data, readErr)
 		}
 		if journalPresent(w) {
 			t.Error("the journal is still there after the update was applied")
@@ -73,7 +73,26 @@ func TestTheJournalIsThereWhileTheMergeRunsAndIsGoneWhenItHasEnded(t *testing.T)
 	})
 }
 
-func TestTheJournalIsGoneWhenGitRefusedTheUpdateBeforeItWroteAFile(t *testing.T) {
+// Releases up to v0.1.0-beta.2 have the version first, take these three fields in any order and no other, and undo the update of the journal
+// after a downgrade. That it comes last here tells this agent that no file is there in part.
+func TestTheJournalHasTheFieldsOfTheReleasesAndItsVersionLast(t *testing.T) {
+	w := newWorld(t, subPath)
+	from, to := strings.Repeat("a", 40), strings.Repeat("b", 40)
+
+	if err := w.puller.writeJournal(from, to); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(w.l.StateDir, journalName))
+	if want := `{"from":"` + from + `","to":"` + to + `","version":1}` + "\n"; err != nil || string(data) != want {
+		t.Errorf("the journal is %q, %v, want %q", data, err, want)
+	}
+	if j, there, err := w.puller.readJournal(); err != nil || !there || j != (journal{From: from, To: to, Version: 1}) {
+		t.Errorf("read %+v, %t, %v, want what was written, with no file in part", j, there, err)
+	}
+}
+
+func TestAnUpdateThatIsBlockedLeavesNoJournal(t *testing.T) {
 	w := newWorld(t, subPath)
 	gittest.Write(t, w.l, fileA, edited)
 	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
@@ -82,15 +101,15 @@ func TestTheJournalIsGoneWhenGitRefusedTheUpdateBeforeItWroteAFile(t *testing.T)
 
 	wantReason(t, err, ReasonBlocked)
 	if journalPresent(w) {
-		t.Error("the journal is there after a merge that wrote nothing: the next pull would look for files that were never written")
+		t.Error("the journal is there after an update that wrote nothing: the next pull would look for files that were never written")
 	}
 }
 
-func TestTheJournalStaysWhenTheMergeFailedForAnyOtherReason(t *testing.T) {
-	// Git can fail in the middle of the files, for a full volume, and the files it wrote are half an update.
+func TestTheJournalStaysWhenTheFilesCouldNotBePutInPlace(t *testing.T) {
+	// An update can fail in the middle of the files, for a full volume, and the ones that are in place are a part of it.
 	w := newWorld(t, subPath)
 	w.puller = puller(t, w.f, w.l, func(o *Options) {
-		o.Git.Git = beforeMerge(t, `echo "error: unable to write file a.json" >&2; exit 1`)
+		o.Git.Git = beforeFiles(t, `echo "fatal: the objects cannot be read" >&2; exit 1`)
 	})
 	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
 
@@ -98,7 +117,7 @@ func TestTheJournalStaysWhenTheMergeFailedForAnyOtherReason(t *testing.T) {
 
 	wantReason(t, err, ReasonPullFailed)
 	if !journalPresent(w) {
-		t.Error("the journal was removed after a merge that failed: the files it wrote could not be put back")
+		t.Error("the journal was removed after an update that failed: the files that it wrote could not be put back")
 	}
 }
 

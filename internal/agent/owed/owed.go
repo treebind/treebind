@@ -81,18 +81,17 @@ func Read(stateDir string) (run Run, isOwed bool, err error) {
 
 func isID(id string) bool { return id == "" || objectID.MatchString(id) }
 
-// Set makes a run owed from the commit, or from nothing when from is empty, which is a checkout that has no commit, and says whether
-// it is owed only from now on. A run that is owed already stays as it is: the hooks missed what came after its start, and not only what
-// comes now. The caller holds the writer lock.
-func Set(stateDir, from string) (began bool, err error) {
+// Set makes a run owed from the commit, or from nothing when from is empty, which is a checkout that has no commit. A run that is owed
+// already stays as it is: the hooks missed what came after its start, and not only what comes now. The caller holds the writer lock.
+func Set(stateDir, from string) error {
 	_, isOwed, err := Read(stateDir)
 	if err == nil && !isOwed {
-		began, err = true, write(stateDir, Run{From: from})
+		err = write(stateDir, Run{From: from})
 	}
 	if err != nil {
-		return false, fmt.Errorf("%s cannot be kept: %w", Name, err)
+		return fmt.Errorf("%s cannot be kept: %w", Name, err)
 	}
-	return began, nil
+	return nil
 }
 
 // SetAll makes a run owed from nothing, for a first checkout, which writes every file. A run that is owed from a commit is one of a checkout

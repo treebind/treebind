@@ -75,13 +75,11 @@ const (
 
 // fullVolume is the Context of the full volume, which failureInjection calls.
 func fullVolume() {
-	// The update that the full volume cuts off leaves the half of the file, which the scans take for a change of the application from
-	// the first second after it, and the journal of the update, and the pull is what undoes the update. Before #232 was fixed, the
-	// volume being full was all that stopped the agent that ran from committing that half, and the agent that starts again scanned
-	// before its first pull, which comes after a phase that is drawn from the name of the Treebind (syncloop.Phase): a name whose phase
-	// was longer than the settle time would have had the half file committed, so this Context had a name with a short one. The agent
-	// now commits nothing while the journal is there, and its first pull after such a start does not wait for the phase
-	// (docs/adr/0028), and the phase of this name is longer than the settle time, so that the spec holds by that order.
+	// An update that a full volume cuts off leaves its journal and the files that it had put in place, which the scans take for a
+	// change of the application, and the pull is what undoes the update. The agent commits nothing while the journal is there, and
+	// its first pull after such a start does not wait for the phase that is drawn from the name of the Treebind (syncloop.Phase,
+	// docs/adr/0028). The phase of this name is longer than the settle time, so that the spec holds by that order and not by the
+	// luck of the name (#232).
 	target := failureTarget("full-claim")
 	var node string
 	BeforeAll(func() {

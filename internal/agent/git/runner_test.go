@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -467,7 +468,11 @@ func fakeGit(t *testing.T, root, body string, change ...func(*Options)) *Runner 
 		t.Fatal(err)
 	}
 	script := filepath.Join(root, "fakegit")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+	// No command begins while the file is open: one of a test beside this one would have it too, and it could not be run ("text file busy").
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(script, []byte("#!/bin/sh\n"+body+"\n"), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	o := Options{GitDir: filepath.Join(root, "gitdir"), WorkTree: work, Git: script, Timeout: time.Minute}
@@ -1252,6 +1257,117 @@ func TestTheLimitOfTheOutputGrowsWithTheMemoryLimitOfTheContainer(t *testing.T) 
 		if got := MemoryLimit(dir); got != tc.limit {
 			t.Errorf("MemoryLimit of %s = %d, want %d", tc.written, got, tc.limit)
 		}
+	}
+}
+
+// A reader that takes longer than Git, as one that looks at each file on a slow volume does, is given all of the output: also what
+// is left in the pipe when Git has ended, and however long it takes for it.
+func TestAReaderThatIsSlowerThanGitIsGivenAllOfTheOutput(t *testing.T) {
+	t.Parallel()
+	const count = 600
+	r := fakeGit(t, tempDir(t), "i=0; while [ $i -lt "+strconv.Itoa(count)+" ]; do printf '%0100d\\0' $i; i=$((i+1)); done")
+	calls := 0
+
+	err := r.Each(context.Background(), func(string) error {
+		if calls++; calls == 1 {
+			time.Sleep(StopGrace + time.Second)
+		}
+		return nil
+	}, "ls-files", "-z")
+
+	if err != nil || calls != count {
+		t.Errorf("Each gave %d records and %v, want the %d that Git wrote", calls, err, count)
+	}
+}
+
+// A process that Git started, and that no signal to its group reaches, holds the output open after the time is over. The call ends
+// all the same.
+func TestAnOutputThatIsHeldOpenDoesNotOutlastTheTimeOfTheCall(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("there is no setsid")
+	}
+	r := fakeGit(t, tempDir(t), "setsid sleep 60 & printf 'a\\0'")
+	started := time.Now()
+
+	err := r.EachTimeout(context.Background(), time.Second, func(string) error { return nil }, "ls-files", "-z")
+
+	if !errors.Is(err, ErrTimeout) {
+		t.Errorf("Each = %v, want its time to be over", err)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("the call took %s", took)
+	}
+}
+
+// Blobs gives the contents in the order of the ids, each one whole and none of the next, also when what takes one does not read all of it.
+func TestBlobsGivesTheContentsOneAfterTheOther(t *testing.T) {
+	r, work := eachRunner(t)
+	contents := []string{"one\n", "", "with a\x00 NUL and no end", strings.Repeat("0123456789abcdef", 20_000), "the end\n"}
+	ids := make([]string, 0, len(contents))
+	for i, content := range contents {
+		name := fmt.Sprintf("file-%d", i)
+		if err := os.WriteFile(filepath.Join(work, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := r.Run(context.Background(), "hash-object", "-w", "--", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, strings.TrimSpace(string(out.Stdout)))
+	}
+	take := func(got *[]string, most int64) func(int, int64, io.Reader) error {
+		return func(i int, size int64, content io.Reader) error {
+			if i != len(*got) || size != int64(len(contents[i])) {
+				t.Errorf("blob %d of %d bytes is said to be the %dth, of %d bytes", len(*got), len(contents[len(*got)]), i, size)
+			}
+			data, err := io.ReadAll(io.LimitReader(content, most))
+			*got = append(*got, string(data))
+			return err
+		}
+	}
+
+	var got []string
+	if err := r.Blobs(context.Background(), 0, ids, take(&got, 1<<20)); err != nil || !slices.Equal(got, contents) {
+		t.Errorf("Blobs gave %d contents and %v, want the %d in their order", len(got), err, len(contents))
+	}
+	var starts []string
+	if err := r.Blobs(context.Background(), 0, ids, take(&starts, 3)); err != nil || len(starts) != len(contents) || starts[4] != "the" {
+		t.Errorf("Blobs gave %q and %v to one that reads the start of each", starts, err)
+	}
+	if err := r.Blobs(context.Background(), 0, nil, take(&got, 1)); err != nil {
+		t.Errorf("Blobs of nothing = %v", err)
+	}
+
+	stop := errors.New("enough")
+	calls := 0
+	if err := r.Blobs(context.Background(), 0, ids, func(int, int64, io.Reader) error { calls++; return stop }); !errors.Is(err, stop) || calls != 1 {
+		t.Errorf("Blobs = %v after %d calls, want the error of the first", err, calls)
+	}
+	tree, err := r.Run(context.Background(), "write-tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, id := range map[string]string{"an id of nothing": strings.Repeat("0", 40), "a tree": strings.TrimSpace(string(tree.Stdout))} {
+		err := r.Blobs(context.Background(), 0, []string{ids[0], id}, func(int, int64, io.Reader) error { return nil })
+		if _, ok := errors.AsType[*Error](err); !ok || !strings.Contains(err.Error(), id) {
+			t.Errorf("Blobs of %s = %v, want an error of Git that names it", what, err)
+		}
+	}
+}
+
+// A file that Git gives for another id is not taken for the one that was asked for.
+func TestBlobsRefusesTheFileOfAnotherId(t *testing.T) {
+	asked, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	r := fakeGit(t, t.TempDir(), "cat >/dev/null; printf '"+other+" blob 4\\nevil\\n'")
+
+	err := r.Blobs(context.Background(), 0, []string{asked}, func(int, int64, io.Reader) error {
+		t.Error("the file was given")
+		return nil
+	})
+
+	if _, ok := errors.AsType[*Error](err); !ok || !strings.Contains(err.Error(), asked) {
+		t.Errorf("Blobs = %v, want an error of Git that names what was asked for", err)
 	}
 }
 

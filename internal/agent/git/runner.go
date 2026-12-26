@@ -27,6 +27,7 @@ limitations under the License.
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -172,8 +173,9 @@ type Options struct {
 	// stuck (docs/adr/0030): a command takes as long as its timeout says, and is not stuck before that. It
 	// is called before the Git directory is looked at, because a volume that does not answer holds that
 	// look too. A command that is not run, because its subcommand is not allowed, is not told. The function
-	// that it returns can be nil. What watches the agent holds one promise at a time, so it relies on the
-	// commands of the agent running one at a time (docs/adr/0024), as they do.
+	// that it returns can be nil. The commands of the agent run one at a time (docs/adr/0024), or one within
+	// another: a command can run while the output of another is read, and a step of the caller's can be told
+	// too (Runner.Step).
 	Running func(timeout time.Duration) (done func())
 
 	// Asked, when it is set, is called after each command that asks the repository, ls-remote, fetch or push, has
@@ -547,26 +549,54 @@ const maxRecord = 64 << 10
 // and calls each with every record as it comes. The output is not held, so a command that lists every file takes no
 // memory for its list, and it has no limit as a whole; a record that is longer than maxRecord stops the command. An
 // error of each stops the command too, and is returned. What each was given before an error is not the whole list.
+// each may take longer than Git, and may run other commands: the timeout is for each record that Git writes, and neither for the whole
+// list nor for what is done with it, so one of many files on a slow volume takes as long as it needs.
 func (r *Runner) Each(ctx context.Context, each func(record string) error, args ...string) error {
-	return r.eachOf(ctx, nil, each, args...)
+	return r.eachOf(ctx, 0, nil, each, args...)
 }
 
-// eachOf is Each for a command that reads what it is asked about on its standard input.
-func (r *Runner) eachOf(ctx context.Context, input io.Reader, each func(record string) error, args ...string) error {
+// EachTimeout is Each with a timeout of its own, in place of the Runner's, as RunTimeout has.
+func (r *Runner) EachTimeout(ctx context.Context, timeout time.Duration, each func(record string) error, args ...string) error {
+	return r.eachOf(ctx, timeout, nil, each, args...)
+}
+
+// eachOf is EachTimeout for a command that reads what it is asked about on its standard input.
+func (r *Runner) eachOf(ctx context.Context, timeout time.Duration, input io.Reader, each func(record string) error, args ...string) error {
 	if err := vet(args); err != nil {
 		return err
 	}
-	out := &boundedBuffer{max: maxRecord, each: each}
-	if _, err := r.runInto(ctx, 0, args, input, out); err != nil {
-		if out.err != nil {
-			return out.err
+	out := &boundedBuffer{max: maxRecord}
+	cut := false
+	out.read = func(output io.Reader) error {
+		records := bufio.NewScanner(output)
+		records.Buffer(nil, maxRecord+1)
+		records.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+			if end := bytes.IndexByte(data, 0); end >= 0 {
+				return end + 1, data[:end], nil
+			}
+			cut = atEOF && len(data) > 0
+			return 0, nil, nil
+		})
+		for records.Scan() {
+			out.pause()
+			if err := each(records.Text()); err != nil {
+				return err
+			}
+			out.goesOn()
 		}
+		if err := records.Err(); !errors.Is(err, bufio.ErrTooLong) {
+			return err
+		}
+		out.over = true
+		return ErrOutputLimit
+	}
+	if err := r.runReading(ctx, timeout, args, input, out); err != nil {
 		return err
 	}
-	if out.err == nil && out.buf.Len() > 0 {
+	if cut {
 		return &Error{Subcommand: args[0], Cause: errors.New("its output ends in the middle of a record")}
 	}
-	return out.err
+	return nil
 }
 
 // EachPair is Each for a command that writes two records for each file, as diff-tree and diff-index do with --raw -z: what
@@ -579,7 +609,7 @@ func (r *Runner) EachPair(ctx context.Context, each func(change, path string) er
 func (r *Runner) EachPairOf(ctx context.Context, input io.Reader, each func(change, path string) error, args ...string) error {
 	var change string
 	half := false
-	err := r.eachOf(ctx, input, func(record string) error {
+	err := r.eachOf(ctx, 0, input, func(record string) error {
 		if half = !half; half {
 			change = record
 			return nil
@@ -599,14 +629,81 @@ func (r *Runner) Stream(ctx context.Context, timeout time.Duration, out io.Write
 	if err := vet(args); err != nil {
 		return err
 	}
-	buffer := &boundedBuffer{to: out}
-	if _, err := r.runInto(ctx, timeout, args, nil, buffer); err != nil {
-		if buffer.err != nil {
-			return buffer.err
-		}
+	return r.runReading(ctx, timeout, args, nil, &boundedBuffer{read: func(output io.Reader) error {
+		_, err := io.Copy(out, output)
 		return err
+	}})
+}
+
+// Blobs calls take with each of the blobs that the ids name, in their order: which one it is, how long it is, and its content, as
+// Git writes it out. Nothing is held, so a blob of any size is taken, and one command reads them all. The timeout is one of its own,
+// as RunTimeout has, and is for each blob, with what take does with it. What take does not read is passed over. An error of take stops
+// the command, and is returned.
+func (r *Runner) Blobs(ctx context.Context, timeout time.Duration, ids []string,
+	take func(i int, size int64, content io.Reader) error) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	return buffer.err
+	args := []string{subcommandCatFile, "--batch", "--buffer"}
+	out := &boundedBuffer{}
+	out.read = func(output io.Reader) error {
+		in := bufio.NewReader(output)
+		for i, id := range ids {
+			// <id> SP blob SP <size>, then the content and a newline.
+			header, err := in.ReadString('\n')
+			if err != nil {
+				return io.ErrUnexpectedEOF
+			}
+			fields := strings.Fields(header)
+			if len(fields) != 3 || fields[0] != id || fields[1] != "blob" {
+				return &Error{Subcommand: args[0], Cause: fmt.Errorf("it has no file %s: it says %q", id, strings.TrimSpace(header))}
+			}
+			size, err := strconv.ParseInt(fields[2], 10, 64)
+			if err != nil {
+				return &Error{Subcommand: args[0], Cause: err}
+			}
+			content := &blobReader{in: in, left: size}
+			if err := take(i, size, content); err != nil {
+				return err
+			}
+			if _, err := io.Copy(io.Discard, content); err != nil {
+				return err
+			}
+			if _, err := in.ReadByte(); err != nil {
+				return io.ErrUnexpectedEOF
+			}
+			out.goesOn()
+		}
+		return nil
+	}
+	return r.runReading(ctx, timeout, args, strings.NewReader(strings.Join(ids, "\n")+"\n"), out)
+}
+
+// runReading is runInto for an output that is read as it comes. The error of the reader is returned as it is when it is what ended the
+// command.
+func (r *Runner) runReading(ctx context.Context, timeout time.Duration, args []string, stdin io.Reader, out *boundedBuffer) error {
+	_, err := r.runInto(ctx, timeout, args, stdin, out)
+	if out.err != nil && !out.over && (err == nil || !endsEarly(out.err)) {
+		return out.err
+	}
+	return err
+}
+
+// blobReader reads the content of one blob. An output that ends before it does is an error, and not the end of the blob.
+type blobReader struct {
+	in   io.Reader
+	left int64
+}
+
+func (b *blobReader) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		return 0, io.EOF
+	}
+	n, err := b.in.Read(p[:min(int64(len(p)), b.left)])
+	if b.left -= int64(n); b.left > 0 && errors.Is(err, io.EOF) {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
 }
 
 // vet refuses what the agent may not run.
@@ -874,12 +971,19 @@ func fromSource(err error) error {
 
 // askSource calls the source with the loop promised that it takes a while.
 func (r *Runner) askSource(ctx context.Context, ask func(context.Context) error) error {
+	defer r.Step(tokenWait)()
+	return ask(ctx)
+}
+
+// Step tells Options.Running that a step of the caller's begins that may take the timeout: one that runs commands, and reads and writes
+// files between them. It returns what says that the step has ended.
+func (r *Runner) Step(timeout time.Duration) (done func()) {
 	if r.running != nil {
-		if done := r.running(tokenWait); done != nil {
-			defer done()
+		if done := r.running(timeout); done != nil {
+			return done
 		}
 	}
-	return ask(ctx)
+	return func() {}
 }
 
 // runInto is run with what the command reads, which is nothing when it is nil, and the buffer that takes the standard output.
@@ -891,11 +995,8 @@ func (r *Runner) runInto(ctx context.Context, timeout time.Duration, args []stri
 	if len(args) > 0 {
 		sub = args[0]
 	}
-	if r.running != nil {
-		if done := r.running(timeout); done != nil {
-			defer done()
-		}
-	}
+	done := r.Step(timeout)
+	defer func() { done() }()
 	// While this runs, no lock file in the Git directory is known to be stale (RemoveStaleLocks).
 	defer begin(r.gitDir)()
 	format, err := r.Format()
@@ -903,10 +1004,10 @@ func (r *Runner) runInto(ctx context.Context, timeout time.Duration, args []stri
 		return Result{}, &Error{Subcommand: sub, Cause: err}
 	}
 
-	ctx, cancelTimeout := context.WithTimeoutCause(ctx, timeout, ErrTimeout)
-	defer cancelTimeout()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	limit := time.AfterFunc(timeout, func() { cancel(ErrTimeout) })
+	defer limit.Stop()
 
 	// A commit that would be signed is not made when the key cannot be used, and nothing is written.
 	if r.signing.KeyFile != "" && signs(sub) {
@@ -917,24 +1018,31 @@ func (r *Runner) runInto(ctx context.Context, timeout time.Duration, args []stri
 
 	stdout.overflow = func() { cancel(ErrOutputLimit) }
 	stdout.stop = func() { cancel(nil) }
+	stdout.pause = func() { limit.Stop() }
+	stdout.goesOn = func() {
+		limit.Reset(timeout)
+		done()
+		done = r.Step(timeout)
+	}
 	stderr := &tailBuffer{max: stderrLimit}
 
 	cmd := r.command(ctx, args)
 	if format == SHA256 {
 		cmd.Env = append(slices.Clip(cmd.Env), attributesFrom(format)) // the last one counts
 	}
-	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	// Without one Stdin is nil, which is the null device: nothing can be asked.
 	cmd.Stdin = stdin
 
 	// The kills for memory in the container so far, so that a command that one ended is told from one that failed by itself.
 	before, counted := r.cgroup.oomCounts()
-	err = cmd.Run()
-	result := Result{Stderr: r.withoutToken(Redact(stderr.String()))}
-	if stdout.each == nil {
-		result.Stdout = stdout.buf.Bytes()
+	if stdout.read == nil {
+		cmd.Stdout = stdout
+		err = cmd.Run()
+	} else {
+		err = stdout.runReading(ctx, cmd)
 	}
+	result := Result{Stdout: stdout.buf.Bytes(), Stderr: r.withoutToken(Redact(stderr.String()))}
 	if sub == subcommandPush {
 		// The reason that the host gave for each ref. What any other command writes there is Git's own.
 		result.Stdout = []byte(r.withoutToken(string(result.Stdout)))
@@ -1052,48 +1160,19 @@ type boundedBuffer struct {
 	buf      bytes.Buffer
 	over     bool
 	overflow func()
-	// each, when it is set, is given every record that a NUL ends, and max is the longest record and not the whole.
-	// err is what it returned, after which it is given no more and stop is called.
-	each func(string) error
+	// read, when it is set, is given the output as it comes, and nothing is kept. err is what it returned, after which stop is
+	// called.
+	read func(io.Reader) error
 	err  error
 	stop func()
-	// to, when it is set, is given all that is written, and there is no max. err is what it returned, after which it is given
-	// no more and stop is called.
-	to io.Writer
+	// goesOn is for read to call when it has done with a part of the output, and gives the command its whole time again. pause stops the
+	// time until then, while read does what is not Git's.
+	goesOn, pause func()
 }
 
 func (b *boundedBuffer) Write(p []byte) (int, error) {
-	if b.over || b.err != nil {
+	if b.over {
 		return len(p), nil
-	}
-	if b.to != nil {
-		if _, b.err = b.to.Write(p); b.err != nil {
-			b.stop()
-		}
-		return len(p), nil
-	}
-	if b.each != nil {
-		written := len(p)
-		for {
-			end := bytes.IndexByte(p, 0)
-			if end < 0 || int64(b.buf.Len()+end) > b.max {
-				break
-			}
-			b.buf.Write(p[:end])
-			p = p[end+1:]
-			if b.err = b.each(b.buf.String()); b.err != nil {
-				b.stop()
-				return written, nil
-			}
-			b.buf.Reset()
-		}
-		if int64(b.buf.Len()+len(p)) > b.max {
-			b.over = true
-			b.overflow()
-			return written, nil
-		}
-		b.buf.Write(p)
-		return written, nil
 	}
 	if int64(b.buf.Len()+len(p)) > b.max {
 		b.over = true
@@ -1101,6 +1180,34 @@ func (b *boundedBuffer) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	return b.buf.Write(p)
+}
+
+// runReading runs the command and gives its output to read. The output is read to its end before the command is waited for, which
+// closes the pipe: a reader that takes longer than Git is given all that Git wrote.
+func (b *boundedBuffer) runReading(ctx context.Context, cmd *exec.Cmd) error {
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Something that Git started and that is not in its group can hold the output open when Git was stopped.
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(StopGrace, func() { _ = pipe.Close() }) })()
+	if b.err = b.read(pipe); b.err != nil && !endsEarly(b.err) {
+		b.stop()
+	}
+	if err := cmd.Wait(); err != nil {
+		return err
+	}
+	// A command that had ended when it was stopped has worked, and its output may still be cut.
+	return ctx.Err()
+}
+
+// endsEarly reports whether the error of a reader is that the output ended before what it had to read, for which the end of Git says
+// why when Git did not work.
+func endsEarly(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, os.ErrClosed)
 }
 
 // tailBuffer keeps the last max bytes that are written to it.

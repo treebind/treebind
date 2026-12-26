@@ -114,13 +114,13 @@ exec '%s' "$@"
 	return trapped{binary: binary, dir: dir}
 }
 
-// moveOf is the subcommand that moves the checkout to the commit of a resolution.
-func moveOf(policy Policy) string {
-	if policy == FollowRemote {
-		return "checkout"
-	}
-	return "merge"
-}
+const (
+	// theFiles is an argument of the command that gives the contents of the files that a move writes, which is its first.
+	theFiles = "--batch"
+	// theBranch is an argument of the command that brings the branch to the commit, which is the last of a move, and the second
+	// command that has it: the first asks the repository for its tip.
+	theBranch = "refs/heads/main"
+)
 
 // cutScenario is a checkout and a repository whose resolution builds a commit with both policies: the application
 // changed a.json and made c.json, and the repository changed a.json and b.json.
@@ -245,10 +245,10 @@ func TestAKillAtAnyStepOfAResolutionIsPutRightAndResolvedByTheNextPull(t *testin
 		{"after the commit was made", "",
 			func(Policy) trap { return trap{sub: "commit-tree", nth: 1, after: true, dies: true} }, nil, Resolved},
 		{"before the move", "",
-			func(p Policy) trap { return trap{sub: moveOf(p), nth: 1, dies: true} },
+			func(Policy) trap { return trap{sub: theFiles, nth: 1, dies: true} },
 			map[Policy]string{FollowRemote: noteUn, FollowLocal: noteUn}, Resolved},
 		{"after the move, before the journal is removed", "",
-			func(p Policy) trap { return trap{sub: moveOf(p), nth: 1, after: true, dies: true} },
+			func(Policy) trap { return trap{sub: theBranch, nth: 2, after: true, dies: true} },
 			map[Policy]string{FollowRemote: "had finished", FollowLocal: "had finished"}, Ahead},
 	}
 	for _, step := range steps {
@@ -304,12 +304,7 @@ func TestAKillInTheMiddleOfTheFilesOfAResolutionIsUndoneAndTheNextPullResolves(t
 		t.Run(string(policy), func(t *testing.T) {
 			c := newCutScenario(t, policy)
 			remote := c.remoteRefs(t)
-			var held *gittest.HeldMerge
-			if policy == FollowRemote {
-				held = c.f.HoldCheckout(fileB)
-			} else {
-				held = c.f.HoldMerge(fileB)
-			}
+			held := c.f.HoldFiles(1)
 			killed := puller(t, c.f, c.l, resolving(policy), func(o *Options) { o.Git.Git = held.Binary })
 			done := make(chan error, 1)
 			go func() {
@@ -409,7 +404,7 @@ func TestARepositoryThatMovesAgainWhileTheCheckoutIsResolvedIsResolvedAgainAtThe
 			// to move the checkout.
 			second := c.f.Publish("spare", map[string]string{fileB: again})
 			publish := fmt.Sprintf(`'%s' --git-dir='%s' update-ref refs/heads/main %s`, gittest.Binary(t), c.f.Bare, second)
-			stand := makeTrap(t, trap{sub: moveOf(policy), nth: 1, run: publish})
+			stand := makeTrap(t, trap{sub: theFiles, nth: 1, run: publish})
 			c.puller = puller(t, c.f, c.l, resolving(policy), func(o *Options) { o.Git.Git = stand.binary })
 
 			got, err := c.pull(t)

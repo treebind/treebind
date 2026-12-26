@@ -105,8 +105,8 @@ func (r Resolution) Conflicted() bool {
 // resolve resolves the conflict of a checkout at head and a repository at tip, which each have commits that the other
 // lacks, by the policy (docs/adr/0034). It builds one commit, with the files of the side that wins and the files that
 // only the other side changed, and then moves the checkout to it with the update that a pull makes, so that the lock
-// is checked, the journal is written, the cap on deletions is applied and Git refuses to write over a local edit,
-// all as for an update.
+// is checked, the journal is written, the cap on deletions is applied and a local edit is not written over, all as for
+// an update.
 func (p *Puller) resolve(ctx context.Context, head, tip string, ours, theirs int) (Result, error) {
 	result, err := p.resolveConflict(ctx, head, tip, ours, theirs)
 	// Without a commit of the checkout it is an update (see bringsOwnBack), and no conflict.
@@ -208,9 +208,7 @@ func (p *Puller) resolveConflict(ctx context.Context, head, tip string, ours, th
 		target = res.Commit
 	}
 
-	// A move to the tip is to a commit that is not a descendant of the checkout's, with a checkout that is refused for the same
-	// things as a merge is. followLocal's commit is a descendant of the checkout's, and is a fast-forward.
-	result, err := p.apply(ctx, head, target, move{switching: toTip, keep: ours == 0})
+	result, err := p.apply(ctx, head, target, move{keep: ours == 0})
 	warning := p.tidyAfter(ctx, err, refs, kind)
 	if err != nil {
 		return Result{}, err
@@ -489,8 +487,7 @@ func (p *Puller) clashes(ctx context.Context, path string) (bool, error) {
 }
 
 // restoreIndex puts the index back to the commit the checkout is at. It does not touch the work tree, so what the
-// application changed stays a change of the application's, and the move that follows reads the state of the files
-// itself: a merge and a checkout both refresh the index before they decide that a file is edited.
+// application changed stays a change of the application's, and the move that follows looks at the files themselves.
 func (p *Puller) restoreIndex(ctx context.Context) error {
 	if _, err := p.git.Run(ctx, "read-tree", "HEAD"); err != nil {
 		return p.fail(ReasonPullFailed, "the index of the checkout in %s cannot be put back: %v", p.o.Layout.GitDir, err)

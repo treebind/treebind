@@ -21,9 +21,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/treebind/treebind/internal/agent/checkout"
 	"github.com/treebind/treebind/internal/agent/gittest"
@@ -642,6 +644,32 @@ func TestNewFillsInTheTimeoutOfAFetch(t *testing.T) {
 	}
 }
 
+// The files of an update can be as many as those of a first checkout, and have the same time.
+func TestTheCommandsForTheFilesOfAnUpdateHaveTheTimeOfAFetch(t *testing.T) {
+	w := newWorld(t, subPath)
+	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
+	const long = 7 * time.Minute
+	var timeouts []time.Duration
+	p := puller(t, w.f, w.l, func(o *Options) {
+		o.FetchTimeout = long
+		o.Git.Running = func(timeout time.Duration) func() {
+			timeouts = append(timeouts, timeout)
+			return func() {}
+		}
+	})
+
+	if _, err := p.Pull(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// The fetch; the look before anything is written, with the names and the places; the files, with the names of those that go, of those that
+	// come and the contents; and the index and its look at the files. The look and the files are each a step that has the time, and so has each
+	// command in it, which has it again after each part of its output: two for the file in each of the three lists of names, and its contents.
+	if had, want := len(slices.DeleteFunc(slices.Clone(timeouts), func(timeout time.Duration) bool { return timeout != long })), 1+3+4+2+3*2+1; had != want {
+		t.Errorf("%d of the commands had the time of a fetch, want %d: %v", had, want, timeouts)
+	}
+}
+
 func TestPullTakesTheBranchAndNotARefThatEndsLikeIt(t *testing.T) {
 	w := newWorld(t, subPath)
 	tip := w.f.Publish(branchMain, map[string]string{fileC: contentC})
@@ -747,5 +775,24 @@ func TestPullDoesNotWriteOverAFileOfTheApplicationThatAGitignoreHides(t *testing
 	}
 	if head := f.InCheckout(l, "rev-parse", "HEAD"); head == theirs {
 		t.Error("the checkout moved to a commit that holds a file of the application's")
+	}
+}
+
+// On a volume that takes a.json and A.json for one name, a file that gets its name in capitals, and is changed, is found under the new name
+// before it goes from the old one. A second name of the same file stands for that here, as far as the look before the first file is written.
+func TestAFileThatGetsItsNameInAnotherCaseIsNotInTheWay(t *testing.T) {
+	const capitals = "A.json"
+	for _, folds := range []bool{true, false} {
+		w := newWorld(t, subPath, func(o *Options) { o.FoldsCase = folds })
+		if err := os.Link(filepath.Join(w.l.WorkTree, fileA), filepath.Join(w.l.WorkTree, capitals)); err != nil {
+			t.Fatal(err)
+		}
+		w.f.Publish(branchMain, map[string]string{fileA: "", capitals: aChanged})
+
+		_, err := w.pull(t)
+
+		if refused := errorOf(t, err, ReasonBlocked); refused.Cut != folds {
+			t.Errorf("folds %v: the update began: %v (%s)", folds, refused.Cut, refused.Message)
+		}
 	}
 }

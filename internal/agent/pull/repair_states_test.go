@@ -24,26 +24,32 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/treebind/treebind/internal/agent/checkout"
+	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/gittest"
 	"github.com/treebind/treebind/internal/agent/layout"
 )
 
-// What is done about a file that a cut-off update changed, for each state that the file can be in. A write that is
-// cut off in the middle of a file cannot be made to happen on cue, even with a kill, because Git writes a file with
-// one write, so the state of a file that is the start of the new one is put in place by hand. The checkout, the
-// journal, the repair and the pull that follows are real, on a real repository.
+// What is done about a file that a cut-off update changed, for each state that the file can be in. An update of this agent leaves
+// a file whole, as it was or as the update has it (internal/agent/place). One of a release up to v0.1.0-beta.2 had Git write the
+// files in place, which leaves a part of one, and none for a moment, and an agent that starts after an upgrade finds its journal.
+// The states are put in place by hand. The checkout, the repair and the pull that follows are real, on a real repository.
 
 // The names of the states of a file, and what the note says of them.
 const (
-	stateAsItWas    = "as it was"
-	stateAsUpdate   = "as the update has it"
-	stateEmpty      = "empty"
-	stateNotThere   = "not there"
-	noteOnePutBack  = "1 file(s) put back"
-	noteLeft        = "are left as they are"
-	noteOneRemoved  = "1 removed"
-	newLonger       = "new, longer\n"
-	couldNotCompare = "could not be compared"
+	stateAsItWas   = "as it was"
+	stateStart     = "the start of the one the update has"
+	stateAsUpdate  = "as the update has it"
+	stateEmpty     = "empty"
+	stateNotThere  = "not there"
+	noteOnePutBack = "1 file(s) put back"
+	nonePutBack    = "0 file(s) put back"
+	noteLeft       = "are left as they are"
+	noteOneRemoved = "1 removed"
+	newLonger      = "new, longer\n"
+	// The subcommands that list what an update changes, and that give the contents of files.
+	listsChanges  = "diff-tree"
+	givesContents = "cat-file"
 )
 
 const (
@@ -52,20 +58,35 @@ const (
 	newDFile  = "d, a file that the update adds\n"
 	oldDFile  = "d, as the application had it\n"
 	elsewhere = "target.txt"
-	// A blob that a Runner with the small limit of the tests cannot hand over.
+	// A blob that is longer than what a Runner with the small limit of the tests holds of an output.
 	bigBlob  = 2048
 	bigLimit = 512
 )
 
+// ofARelease writes the journal of an update as releases up to v0.1.0-beta.2 did, whose Git wrote the files.
+func ofARelease(p *Puller, from, to string) error {
+	return os.WriteFile(filepath.Join(p.o.Layout.StateDir, journalName),
+		[]byte(`{"version":1,"from":"`+from+`","to":"`+to+"\"}\n"), 0o600)
+}
+
+// ofThisAgent writes it as the pull does.
+func ofThisAgent(p *Puller, from, to string) error { return p.writeJournal(from, to) }
+
 // plantedUpdate makes a checkout, publishes the update, fetches its commit as the pull that began it did, and writes the
-// journal that the pull wrote, so that the work tree can be put in a state by hand.
+// journal of a release that had Git write the files, so that the work tree can be put in a state by hand.
 func plantedUpdate(t *testing.T, files map[string]string, publish func(f *gittest.Fixture) string, change ...func(*Options)) *cut {
+	t.Helper()
+	return planted(t, ofARelease, files, publish, change...)
+}
+
+func planted(t *testing.T, journal func(p *Puller, from, to string) error, files map[string]string,
+	publish func(f *gittest.Fixture) string, change ...func(*Options)) *cut {
 	t.Helper()
 	w := newWorldOf(t, subPath, files, change...)
 	from := w.head()
 	to := publish(w.f)
 	w.f.InCheckout(w.l, "fetch", "--quiet", "--no-tags", "--", w.f.Bare, "+refs/heads/main:refs/remotes/origin/main")
-	if err := w.puller.writeJournal(from, to); err != nil {
+	if err := journal(w.puller, from, to); err != nil {
 		t.Fatal(err)
 	}
 	return &cut{world: w, from: from, to: to}
@@ -169,22 +190,50 @@ func TestAFileThatTheUpdateChangedIsPutBackWhenItIsTheAgentsOwnAndLeftWhenItIsNo
 			func(f *gittest.Fixture) string { return f.Publish(branchMain, map[string]string{fileA: longA}) })
 	}
 	runStateCases(t, fileA, setup, []stateCase{
-		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldA, noted: []string{"0 file(s) put back"},
+		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldA, noted: []string{nonePutBack},
 			notNoted: []string{noteLeft}},
 		{name: stateAsUpdate, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, longA) }, want: oldA,
 			noted: []string{noteOnePutBack}},
-		{name: "the start of the one the update has", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, prefixA) }, want: oldA,
+		{name: stateStart, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, prefixA) }, want: oldA,
 			noted: []string{noteOnePutBack}},
 		{name: stateEmpty, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, "") }, want: oldA, noted: []string{noteOnePutBack}},
 		{name: stateNotThere, plant: func(t *testing.T, l layout.Layout) { drop(t, l, fileA) }, want: oldA, noted: []string{noteOnePutBack}},
 		{name: "an edit of the application", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, edited) }, want: edited,
-			noted: []string{"0 file(s) put back", "1 file(s) are left as they are", fileA}, blocked: true},
+			noted: []string{nonePutBack, "1 file(s) are left as they are", fileA}, blocked: true},
 		{name: "the start of the one that was there", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, "a1") }, want: "a1",
 			noted: []string{noteLeft, fileA}, blocked: true},
 		{name: "longer than the one the update has", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, longA+"and more\n") },
 			want: longA + "and more\n", noted: []string{noteLeft, fileA}, blocked: true},
 		{name: "a link, where the commits have a file", plant: func(t *testing.T, l layout.Layout) { plantLink(t, l, fileA, elsewhere) },
-			want: "->" + elsewhere, noted: []string{noteLeft, fileA}, notNoted: []string{couldNotCompare}, blocked: true},
+			want: "->" + elsewhere, noted: []string{noteLeft, fileA}, blocked: true},
+	})
+}
+
+// This agent leaves no part of a file, and takes none away: a file that is one, or that is gone, is an edit of the application.
+func TestAFileThatThisAgentDoesNotLeaveIsTheApplications(t *testing.T) {
+	changed := func(t *testing.T) *cut {
+		return planted(t, ofThisAgent, map[string]string{fileA: oldA, fileB: oldB},
+			func(f *gittest.Fixture) string { return f.Publish(branchMain, map[string]string{fileA: longA}) })
+	}
+	runStateCases(t, fileA, changed, []stateCase{
+		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldA, noted: []string{nonePutBack},
+			notNoted: []string{noteLeft}},
+		{name: stateAsUpdate, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, longA) }, want: oldA,
+			noted: []string{noteOnePutBack}, notNoted: []string{noteLeft}},
+		{name: stateStart, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, prefixA) }, want: prefixA,
+			noted: []string{noteLeft, fileA}, blocked: true},
+		{name: stateEmpty, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, "") }, want: "", noted: []string{noteLeft, fileA}, blocked: true},
+		{name: stateNotThere, plant: func(t *testing.T, l layout.Layout) { drop(t, l, fileA) }, want: "", noted: []string{noteLeft, fileA}, blocked: true},
+	})
+	added := func(t *testing.T) *cut {
+		return planted(t, ofThisAgent, map[string]string{fileA: oldA},
+			func(f *gittest.Fixture) string { return f.Publish(branchMain, map[string]string{fileD: newDFile}) })
+	}
+	runStateCases(t, fileD, added, []stateCase{
+		{name: "added and " + stateAsUpdate, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, newDFile) }, want: "",
+			noted: []string{noteOneRemoved}},
+		{name: "the start of the one the update adds", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, newDFile[:10]) }, want: newDFile[:10],
+			noted: []string{noteLeft, fileD}, blocked: true},
 	})
 }
 
@@ -197,26 +246,28 @@ func TestAFileThatTheUpdateAddedIsRemovedWhenItIsTheAgentsOwnAndLeftWhenItIsNot(
 		{name: stateNotThere, plant: func(*testing.T, layout.Layout) {}, want: "", noted: []string{"0 file(s) put back, 0 removed"}},
 		{name: stateAsUpdate, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, newDFile) }, want: "",
 			noted: []string{"0 file(s) put back, 1 removed"}},
-		{name: "the start of the one the update has", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, newDFile[:10]) }, want: "",
+		{name: stateStart, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, newDFile[:10]) }, want: "",
 			noted: []string{noteOneRemoved}},
 		{name: stateEmpty, plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, "") }, want: "", noted: []string{noteOneRemoved}},
 		{name: "a file of the application", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileD, oldDFile) }, want: oldDFile,
 			noted: []string{"0 removed", noteLeft, fileD}, blocked: true},
 		{name: "a link, where the update adds a file", plant: func(t *testing.T, l layout.Layout) { plantLink(t, l, fileD, elsewhere) },
-			want: "->" + elsewhere, noted: []string{noteLeft, fileD}, notNoted: []string{couldNotCompare}, blocked: true},
+			want: "->" + elsewhere, noted: []string{noteLeft, fileD}, blocked: true},
 	})
 }
 
-func TestAFileThatTheUpdateDeletedIsLeftAsItIsAndTheNextPullDeletesIt(t *testing.T) {
+// Whoever removed it, the update would have. It is put back all the same, so that its removal is not taken for one of the application's
+// when the update is not the next that comes.
+func TestAFileThatTheUpdateDeletedIsPutBackAndTheNextPullDeletesIt(t *testing.T) {
 	setup := func(t *testing.T) *cut {
 		return plantedUpdate(t, map[string]string{fileA: oldA, fileE: oldE},
 			func(f *gittest.Fixture) string { return f.Publish(branchMain, map[string]string{fileE: ""}) })
 	}
 	runStateCases(t, fileE, setup, []stateCase{
 		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldE, notNoted: []string{fileE}},
-		{name: "already gone", plant: func(t *testing.T, l layout.Layout) { drop(t, l, fileE) }, want: "", notNoted: []string{fileE}},
+		{name: "already gone", plant: func(t *testing.T, l layout.Layout) { drop(t, l, fileE) }, want: oldE, noted: []string{noteOnePutBack}},
 		{name: "an edit of the application", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileE, edited) }, want: edited,
-			notNoted: []string{fileE}, blocked: true},
+			noted: []string{noteLeft, fileE}, blocked: true},
 	})
 }
 
@@ -236,8 +287,10 @@ func TestALinkThatTheUpdateAddedIsRemovedWhenItPointsWhereTheUpdateSaysAndLeftWh
 	})
 }
 
-func TestABlobThatTheRunnerCannotHandOverIsRecognisedWhenWholeAndNeverAsAStart(t *testing.T) {
-	big := strings.Repeat("x", bigBlob)
+// The file that the update writes is compared as Git writes it out, so one that is longer than what the Runner holds of the output of
+// a command is told from an edit as any other is.
+func TestAFileThatIsLongerThanTheRunnerHoldsIsRecognisedWholeAndAsAStart(t *testing.T) {
+	big := numbered(bigBlob)
 	setup := func(t *testing.T) *cut {
 		return plantedUpdate(t, map[string]string{fileA: oldA},
 			func(f *gittest.Fixture) string { return f.Publish(branchMain, map[string]string{fileA: big}) },
@@ -245,10 +298,23 @@ func TestABlobThatTheRunnerCannotHandOverIsRecognisedWhenWholeAndNeverAsAStart(t
 	}
 	runStateCases(t, fileA, setup, []stateCase{
 		{name: "whole", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, big) }, want: oldA, noted: []string{noteOnePutBack}},
-		{name: "the start of it", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, big[:1000]) }, want: big[:1000],
-			noted: []string{couldNotCompare + " and are left as they are", fileA}, blocked: true},
-		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldA, notNoted: []string{"could not be compared"}},
+		{name: "the start of it", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, big[:bigBlob-1]) }, want: oldA,
+			noted: []string{noteOnePutBack}, notNoted: []string{noteLeft}},
+		{name: "a file that differs from it at its end", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, big[:bigBlob-9]+"edited") },
+			want: big[:bigBlob-9] + "edited", noted: []string{noteLeft, fileA}, blocked: true},
+		{name: "longer than it", plant: func(t *testing.T, l layout.Layout) { put(t, l, fileA, big+"and more\n") }, want: big + "and more\n",
+			noted: []string{noteLeft, fileA}, blocked: true},
+		{name: stateAsItWas, plant: func(*testing.T, layout.Layout) {}, want: oldA, notNoted: []string{noteLeft}},
 	})
+}
+
+// numbered is a text of the length in which no part is as another, so that a part that is out of its place is told.
+func numbered(length int) string {
+	var text strings.Builder
+	for i := 0; text.Len() < length; i++ {
+		text.WriteString(strconv.Itoa(i) + "\n")
+	}
+	return text.String()[:length]
 }
 
 func TestFilesWithNamesThatAreNotPlainArePutBackToo(t *testing.T) {
@@ -277,40 +343,89 @@ func TestFilesWithNamesThatAreNotPlainArePutBackToo(t *testing.T) {
 	}
 }
 
-func TestAnUpdateThatChangesManyFilesPutsThemBackInSeveralCommands(t *testing.T) {
-	before, after := map[string]string{}, map[string]string{}
-	for i := range checkoutBatch + 20 {
-		name := "many/f" + strings.Repeat("0", 3-len(strconv.Itoa(i))) + strconv.Itoa(i) + ".json"
-		before[name], after[name] = "old\n", newLonger
+// The files of an update are read as Git lists them, so an update of more files than the Runner holds the list of is undone as any other.
+func TestAnUpdateWithAListOfFilesThatIsLongerThanTheRunnerHoldsIsUndone(t *testing.T) {
+	const files = 20
+	after := map[string]string{}
+	for i := range files {
+		after["many/f"+strconv.Itoa(i)+".json"] = newLonger
 	}
-	u := plantedUpdate(t, before, func(f *gittest.Fixture) string { return f.Publish(branchMain, after) })
-	for name, content := range after {
-		put(t, u.l, name, content)
-	}
+	for name, u := range map[string]*cut{
+		"of a checkout with a commit": plantedUpdate(t, map[string]string{fileA: oldA},
+			func(f *gittest.Fixture) string { return f.Publish(branchMain, after) },
+			func(o *Options) { o.Git.MaxOutput = bigLimit }),
+		"of a checkout with no commit": plantedFirstUpdate(t, after, func(o *Options) { o.Git.MaxOutput = bigLimit }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for file := range after {
+				put(t, u.l, file, newLonger[:4])
+			}
 
-	note, failure := u.puller.repair(context.Background(), u.head())
+			note, failure := u.puller.repair(context.Background(), u.from)
 
-	if failure != nil || !strings.Contains(note, strconv.Itoa(checkoutBatch+20)+" file(s) put back") || u.dirty(t) != "" {
-		t.Errorf("repair = %q, %v, status %q, want every file put back", note, failure, u.dirty(t))
+			if failure != nil || !strings.Contains(note, "0 file(s) put back, "+strconv.Itoa(files)+" removed") {
+				t.Fatalf("repair = %q, %v, want the %d files of the update removed", note, failure, files)
+			}
+			for file := range after {
+				if got := observed(u.l, file); got != "" {
+					t.Errorf("%s is %q after the repair, want it removed", file, got)
+				}
+			}
+			if journalPresent(u.world) {
+				t.Error("the journal is still there after the repair")
+			}
+		})
 	}
 }
 
-func TestAListOfFilesThatTheRunnerCannotHandOverPutsNothingBackAndSaysSo(t *testing.T) {
-	before, after := map[string]string{}, map[string]string{}
-	for _, name := range []string{fileA, fileB, fileC, fileD, fileE} {
-		before[name], after[name] = "old\n", newLonger
+// plantedFirstUpdate is plantedUpdate for the first commits of a repository that was empty when the checkout was made.
+func plantedFirstUpdate(t *testing.T, files map[string]string, change ...func(*Options)) *cut {
+	t.Helper()
+	f := gittest.New(t)
+	l := f.Layout(subPath)
+	made, err := checkout.Open(context.Background(), f.CheckoutOptions(l, branchMain))
+	if err != nil || made.Commit != "" {
+		t.Fatalf("checkout = %+v, %v, want one with no commit", made, err)
 	}
-	u := plantedUpdate(t, before, func(f *gittest.Fixture) string { return f.Publish(branchMain, after) },
-		func(o *Options) { o.Git.MaxOutput = bigLimit / 4 })
-	put(t, u.l, fileA, newLonger)
-
-	note, failure := u.puller.repair(context.Background(), u.head())
-
-	if failure != nil || !strings.Contains(note, "cannot be listed") || !strings.Contains(note, "none was put back") {
-		t.Fatalf("repair = %q, %v, want the files of the update said to be too many to list", note, failure)
+	to := f.Publish(branchMain, files)
+	f.InCheckout(l, "fetch", "--quiet", "--no-tags", "--", f.Bare, "+refs/heads/main:refs/remotes/origin/main")
+	w := &world{f: f, l: l, puller: puller(t, f, l, change...)}
+	if err := ofARelease(w.puller, "", to); err != nil {
+		t.Fatal(err)
 	}
-	if observed(u.l, fileA) != newLonger || journalPresent(u.world) {
-		t.Errorf("a.json = %q, journal present %v, want the file left, and the journal removed", observed(u.l, fileA), journalPresent(u.world))
+	return &cut{world: w, to: to}
+}
+
+// A repair whose Git fails has told nothing about the files of the update. The journal stays, so that nothing is committed of them,
+// and the next repair puts them right.
+func TestARepairWhoseGitFailsKeepsTheJournalAndTheNextOnePutsTheFilesRight(t *testing.T) {
+	for _, subcommand := range []string{listsChanges, givesContents} {
+		t.Run(subcommand, func(t *testing.T) {
+			u := plantedUpdate(t, map[string]string{fileA: oldA, fileB: oldB},
+				func(f *gittest.Fixture) string {
+					return f.Publish(branchMain, map[string]string{fileA: longA, fileD: newDFile})
+				})
+			put(t, u.l, fileA, prefixA)
+			put(t, u.l, fileD, newDFile[:10])
+			stopped := puller(t, u.f, u.l, func(o *Options) { o.Git.Git, o.Git.Cgroup = gittest.KilledForMemoryAt(t, subcommand, "", "") })
+
+			note, failure := stopped.repair(context.Background(), u.from)
+
+			if failure == nil || failure.Reason != ReasonPullFailed || !git.KilledForMemory(failure) {
+				t.Fatalf("repair = %q, %v, want it to fail with the kill of its Git", note, failure)
+			}
+			if !journalPresent(u.world) {
+				t.Error("the journal was removed by a repair that put nothing right")
+			}
+			if a, d := observed(u.l, fileA), observed(u.l, fileD); a != prefixA || d != newDFile[:10] {
+				t.Errorf("%s = %q and %s = %q, want both as they were", fileA, a, fileD, d)
+			}
+
+			if note, failure := u.puller.repair(context.Background(), u.from); failure != nil ||
+				!strings.Contains(note, "1 file(s) put back, 1 removed") || journalPresent(u.world) {
+				t.Errorf("the next repair = %q, %v, journal present %v, want the files put right", note, failure, journalPresent(u.world))
+			}
+		})
 	}
 }
 
@@ -325,7 +440,7 @@ func TestAFileOfTheApplicationWhereTheUpdateWantsADirectoryIsNotLookedInside(t *
 
 	note, failure := u.puller.repair(context.Background(), u.head())
 
-	if failure != nil || !strings.Contains(note, "0 file(s) put back, 0 removed") || strings.Contains(note, couldNotCompare) {
+	if failure != nil || !strings.Contains(note, "0 file(s) put back, 0 removed") || strings.Contains(note, noteLeft) {
 		t.Fatalf("repair = %q, %v, want nothing to put back and nothing that could not be looked at", note, failure)
 	}
 	if gittest.Read(t, u.l, "sub") != oldDFile || journalPresent(u.world) {

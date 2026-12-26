@@ -435,7 +435,7 @@ func TestPullKeepsTheCommitOnlyAfterTheFenceAndNotWhenTheFenceRefuses(t *testing
 	refused.wantRefs(t)
 }
 
-func TestPullKeepsOneRefForAnUpdateThatIsBlockedAndTriedAgain(t *testing.T) {
+func TestPullKeepsNoRefForAnUpdateThatIsBlockedAndOneWhenItGoesOn(t *testing.T) {
 	w := newWorld(t, subPath)
 	gittest.Write(t, w.l, fileA, edited)
 	tip := w.f.Publish(branchMain, map[string]string{fileA: aChanged})
@@ -443,14 +443,14 @@ func TestPullKeepsOneRefForAnUpdateThatIsBlockedAndTriedAgain(t *testing.T) {
 		_, err := w.pull(t)
 		wantReason(t, err, ReasonBlocked)
 	}
-	w.wantRefs(t, ref{firstRef, w.tip})
+	w.wantRefs(t)
 	// The person puts the file back, and the update goes on.
 	gittest.Write(t, w.l, fileA, contentA)
 
 	got, err := w.pull(t)
 
 	if err != nil || got.To != tip || got.Recovery != firstRef {
-		t.Fatalf("result = %+v, %v, want Advanced to %s, with the ref that was kept when the update was first tried", got, err, tip)
+		t.Fatalf("result = %+v, %v, want Advanced to %s, with a ref for the commit before", got, err, tip)
 	}
 	w.wantRefs(t, ref{firstRef, w.tip})
 }

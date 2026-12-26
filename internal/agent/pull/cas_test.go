@@ -23,18 +23,18 @@ import (
 	"github.com/treebind/treebind/internal/agent/gittest"
 )
 
-// The git merge --ff-only of the fast-forward of a pull moves the branch as a compare-and-swap (#106, docs/adr/0012): Git reads
-// the commit that the branch is at, writes the files of the update, and moves the branch only while it is still at that commit. A
+// The fast-forward of a pull moves the branch as a compare-and-swap (#106, docs/adr/0012): it knows the commit that the branch is
+// at, writes the files of the update, and Git moves the branch only while it is still at that commit. A
 // writer of the same checkout that moved the branch in between, such as one that was taken over after its last check of the lock
-// and woke in the middle of a pull, is not written over. The merge is held in the middle of the files, and the other writer's
+// and woke in the middle of a pull, is not written over. The update is held before its files, and the other writer's
 // commit is made then.
 //
-// The work tree is not guarded by the compare-and-swap: the merge has written files of the update before it finds that the
+// The work tree is not guarded by the compare-and-swap: the files of the update are in place before Git finds that the
 // branch moved. The failure is one of an update that was cut off, whose journal stays (docs/adr/0028), and what guards the files
 // is the lock that is checked before the update and the shortness of the step.
 func TestAFastForwardDoesNotWriteOverACommitThatAnotherWriterMadeWhileItWasApplied(t *testing.T) {
 	w := newWorld(t, subPath)
-	held := w.f.HoldMerge(fileB)
+	held := w.f.HoldFiles(1)
 	from := w.head()
 	to := w.f.Publish(branchMain, map[string]string{fileA: aChanged, fileB: bChanged})
 	p := puller(t, w.f, w.l, func(o *Options) { o.Git.Git = held.Binary })
@@ -56,8 +56,8 @@ func TestAFastForwardDoesNotWriteOverACommitThatAnotherWriterMadeWhileItWasAppli
 			w.head(), theirs, to)
 	}
 	if !failure.Cut || !journalPresent(w) || gittest.Read(t, w.l, fileA) != aChanged {
-		t.Errorf("cut = %v, journal present %v, %s = %q, want the update cut off with its journal kept, and %q written: the merge "+
-			"wrote files of the update before it found the branch moved", failure.Cut, journalPresent(w), fileA,
+		t.Errorf("cut = %v, journal present %v, %s = %q, want the update cut off with its journal kept, and %q written: the files "+
+			"are in place before Git finds the branch moved", failure.Cut, journalPresent(w), fileA,
 			gittest.Read(t, w.l, fileA), aChanged)
 	}
 }

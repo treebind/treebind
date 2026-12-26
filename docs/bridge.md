@@ -31,6 +31,7 @@ It never reads the repository and has no credential for the Git host.
 
 The bridge is a container of its own in the pod of the application. It needs these:
 
+- **A Treebind with `sync.direction: bidirectional`.** The bridge writes files, and with `pull` each one that it wrote would hold back the next update of it.
 - **The claim of the Treebind.** Mount the directory above the synced one, and not the whole claim, whose `.treebind` belongs to the agent. The bridge and the
   agent both write there, so give their pods a group in common ([what the volume needs](pod-security.md#what-the-volume-needs)).
 - **The settings,** as a ConfigMap, with the driver when it is one of your own, and **a token** of your choice in a Secret.
@@ -194,7 +195,9 @@ writes JSON to its output:
 - `body` is the object, as the application gives it. The bridge picks the fields itself.
 - `revision` is any text that is another one after every write. It is empty in `put` for an object that is to be made.
 - `edited` is `true` when the application holds an edit that is not published. It can be left out.
-- `now` is the object as the call left it. Leave it out when nothing was written.
+- `now` is the object as the call left it, also when somebody changed it right after that: what they did is in the next list. Leave it out when nothing was
+  written. What you leave out of its `body` goes to the file with the next pass, unless the file has changed by then: that is for a field that the application
+  keeps although the file no longer has it.
 - `error` says why the application does not have the change.
 
 **What it has to keep to.** The bridge cannot check these, and changes get lost when one is not kept:
@@ -204,13 +207,19 @@ writes JSON to its output:
    publishing it.
 3. What a call wrote is in every list after it.
 4. `put` and `remove` do not touch an object that is no longer at the revision they were given. They give an `error` for it.
-5. An object that is written keeps its ID, and is never gone for a moment: change it, and do not remove it and make it again.
+5. An object that is written keeps its ID, and is never gone for a moment: change it, and do not remove it and make it again. One that takes several calls
+   to make is not in the list before the last one, where that is possible. When the driver is stopped in between, the bridge then makes it anew.
 6. An object that is written keeps the fields that are not in `body`.
-7. Each object that it was given has a result. When the driver cannot tell what became of one, it leaves the result out, and the bridge looks again.
+7. Each object that it was given has a result. One at which the driver did not even begin, because the application went away, has an `error` and no `now`.
+   When the driver cannot tell what became of one, it leaves the result out, and the bridge looks again. Once a result is written, nothing more is done with
+   its object.
 8. The driver ends by itself. Give each of its requests a time limit, because the bridge does not end a driver that takes long.
 9. It leaves no process behind.
 
-**When it fails,** it ends with a code that is not 0, and nothing of its output is used. What it writes to its error output is in the log of the bridge, and
+**Write each result as soon as you are done with its object,** and not all of them at the end. The bridge puts it into its ledger a moment later, and then it counts,
+also when the driver fails or the pod stops. What became of the other objects the bridge has to find out by itself, and where it cannot it asks a person.
+
+**When it fails,** it ends with a code that is not 0. Nothing of a list is used then. What it writes to its error output is in the log of the bridge, and
 the last line is the reason that people see. Write no secret there.
 
 It has the environment of the container and no input besides the one above. The decisions behind this are in

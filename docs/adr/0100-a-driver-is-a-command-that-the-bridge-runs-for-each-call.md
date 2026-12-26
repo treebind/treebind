@@ -4,6 +4,8 @@
 - Date: 2026-12-24
 - Issue: #70
 - Builds on: [0097](0097-the-bridge-compares-an-application-and-a-directory-with-what-both-last-agreed-on.md), the bridge
+- Superseded in part by: [0113](0113-a-stop-leaves-one-workflow-in-doubt-and-what-n8n-keeps-goes-back-to-the-file.md), on 2026-12-26, with which the result
+  of a change counts as soon as it is written, whatever comes after it
 
 ## Context
 

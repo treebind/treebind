@@ -63,10 +63,11 @@ type history struct {
 	unwanted map[string]bool
 	// touched has the objects that somebody changed during the pass. unsure has those that the bridge wrote where nothing tells it, once it was cut
 	// off, that it did, with what it goes on from then: what was common before, and at the end what was there. calling has what a call was
-	// about to give the application, until the ledger says what became of it.
+	// about to give the application, until the ledger says what became of it, and unsaid those of which a call that goes on has said nothing yet.
 	touched map[string]bool
 	unsure  map[string][]string
 	calling []Change
+	unsaid  map[string]bool
 	// pull is what a pull is about to write, begun since the number of passes in age, and torn is what is in a file that it has half written.
 	pull map[string]int
 	torn map[string]string
@@ -115,6 +116,9 @@ func newHistory(t *testing.T, seed uint64, calm bool) *history {
 	if h.oneIn(3) {
 		h.world.app.form = own("x")
 	}
+	if h.world.app.form == nil && h.oneIn(3) {
+		h.world.app.keeps = "x"
+	}
 	h.world.app.drafting, h.full, h.quiet = h.oneIn(2), !calm && h.oneIn(4), h.oneIn(2)
 	h.forgets = h.oneIn(2)
 	h.toDisk = h.disk
@@ -124,7 +128,7 @@ func newHistory(t *testing.T, seed uint64, calm bool) *history {
 		h.app[id] = 0
 		h.putFile(id, h.made(id, fmt.Sprint("first ", i)))
 	}
-	h.say("%+v, a form of its own: %t", h.o, h.world.app.form != nil)
+	h.say("%+v, a form of its own: %t, a field that stays: %t", h.o, h.world.app.form != nil, h.world.app.keeps != "")
 	h.settle()
 	return h
 }
@@ -141,7 +145,7 @@ func (h *history) oneIn(n int) bool { return h.random.IntN(n) == 0 }
 // start is the start of a process.
 func (h *history) start() {
 	h.open(h.o)
-	h.bridge.s.App = (*actor)(h)
+	h.bridge.s.App, h.bridge.pause = (*actor)(h), 0
 	h.bridge.s.Canonical = func(id string, raw []byte) ([]byte, error) {
 		if h.forgets {
 			clear(h.bridge.known)
@@ -211,6 +215,9 @@ func (h *history) putApp(id string, n int) {
 		content := body(value)
 		if h.world.app.form != nil {
 			content = h.world.app.form(content)
+		}
+		if h.world.app.keeps != "" && h.oneIn(2) {
+			content = own(h.world.app.keeps)(content)
 		}
 		h.world.app.objects[id] = content
 	}
@@ -345,7 +352,8 @@ func (h *history) disk(f *os.File) error {
 			h.t.Fatal(err)
 		}
 		clear(h.unsure)
-		h.calling, h.unwritten = nil, false
+		h.calling = slices.DeleteFunc(slices.Clone(h.calling), func(c Change) bool { return !h.unsaid[c.ID] })
+		h.unwritten = false
 	default:
 		h.look()
 		clear(h.volatile)
@@ -390,55 +398,69 @@ func (h *history) givenUp() {
 	}
 }
 
-func (a *actor) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	return (*history)(a).call(ctx, changes, h2put)
+func (a *actor) Put(ctx context.Context, changes []Change, say Say) error {
+	return (*history)(a).call(ctx, changes, a.world.app.Put, say)
 }
 
-func (a *actor) Remove(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	return (*history)(a).call(ctx, changes, h2remove)
+func (a *actor) Remove(ctx context.Context, changes []Change, say Say) error {
+	return (*history)(a).call(ctx, changes, a.world.app.Remove, say)
 }
 
-func h2put(m *memory) caller    { return m.Put }
-func h2remove(m *memory) caller { return m.Remove }
-
-// call makes a call, and finds what it wrote into the application.
-func (h *history) call(ctx context.Context, changes []Change, to func(*memory) caller) (map[string]Reply, error) {
-	h.calling = changes
+// call makes a call, and finds what it wrote into the application. Something else can happen after each object, before the driver has said what became of
+// it and after that.
+func (h *history) call(ctx context.Context, changes []Change, to caller, say Say) error {
+	h.calling, h.unsaid = changes, map[string]bool{}
+	for _, c := range changes {
+		h.unsaid[c.ID] = true
+	}
 	h.point()
 	m := h.world.app
 	before, saved := maps.Clone(m.objects), maps.Clone(m.saved)
-	replies, err := to(m)(ctx, changes)
-	for _, c := range changes {
-		id := c.ID
-		if _, replied := replies[id]; !replied {
-			h.unheard(c)
+	err := to(ctx, changes, func(id string, r Reply) {
+		if m.saved[id] != saved[id] {
+			h.got(id, before[id])
 		}
-		if m.saved[id] == saved[id] {
-			continue
+		h.point()
+		if !h.mute {
+			delete(h.unsaid, id)
+			say(id, r)
+			h.point()
 		}
-		delete(h.draft, id)
-		if left, is := m.leftover[id]; is {
-			h.say("    the application gets %s, and cannot publish it: %q", id, left)
-			continue
-		}
-		value, part := h.parsed(m.objects[id])
-		h.say("    the application gets %s: %q, a part: %t", id, value, part)
-		if was, _ := h.parsed(before[id]); was == "" {
-			// It was not there, and has no revision that would say that it was made and removed again.
-			h.unsure[id] = append(slices.Clone(h.common[id]), "")
-		}
-		if value != h.value(h.app[id]) {
-			h.app[id] = h.latest(h.inFile[id], id, value)
-			h.inApp[id] = append(h.inApp[id], h.app[id])
-		}
-		h.common[id] = []string{value}
-	}
-	h.point()
+		before, saved = maps.Clone(m.objects), maps.Clone(m.saved)
+	})
 	if h.mute {
 		h.cutOff()
-		return nil, errors.New("the driver took too long")
+		err = errors.New("the driver took too long")
 	}
-	return replies, err
+	for _, c := range changes {
+		if h.unsaid[c.ID] {
+			h.unheard(c)
+		}
+	}
+	h.unsaid = nil
+	h.point()
+	return err
+}
+
+// got is for what a call wrote of an object.
+func (h *history) got(id, before string) {
+	m := h.world.app
+	delete(h.draft, id)
+	if left, is := m.leftover[id]; is {
+		h.say("    the application gets %s, and cannot publish it: %q", id, left)
+		return
+	}
+	value, part := h.parsed(m.objects[id])
+	h.say("    the application gets %s: %q, a part: %t", id, value, part)
+	if was, _ := h.parsed(before); was == "" {
+		// It was not there, and has no revision that would say that it was made and removed again.
+		h.unsure[id] = append(slices.Clone(h.common[id]), "")
+	}
+	if value != h.value(h.app[id]) {
+		h.app[id] = h.latest(h.inFile[id], id, value)
+		h.inApp[id] = append(h.inApp[id], h.app[id])
+	}
+	h.common[id] = []string{value}
 }
 
 // unheard is for a change of which the bridge does not hear what became of it.
@@ -490,7 +512,7 @@ func (h *history) point() {
 	}
 	h.look()
 	switch n := h.random.IntN(8); {
-	case n == 0 && (!h.calm || (h.world.app.form == nil && len(h.world.app.halfway) == 0)):
+	case n == 0 && (!h.calm || h.tells()):
 		h.say("    the process is killed")
 		die()
 	case h.calm:
@@ -501,6 +523,11 @@ func (h *history) point() {
 		h.say("    meanwhile")
 		h.agent()
 	}
+}
+
+// tells says that the application shows what a call wrote as it was given. Otherwise nobody knows after a call that was cut off whether it was done.
+func (h *history) tells() bool {
+	return h.world.app.form == nil && h.world.app.keeps == "" && len(h.world.app.halfway) == 0
 }
 
 // any gives an object, and sometimes a new one.
@@ -709,7 +736,7 @@ func (h *history) trouble() {
 	if h.oneIn(20) {
 		m.putting, m.removing = errors.New("the driver does not start"), errors.New("the driver does not start")
 	}
-	h.mute = h.oneIn(10) && (!h.calm || (m.form == nil && len(m.halfway) == 0))
+	h.mute = h.oneIn(10) && (!h.calm || h.tells())
 	h.say("  refused %v, halfway %v, silent %v, down %v, no driver %v, no reply %t", slices.Sorted(maps.Keys(m.refused)),
 		slices.Sorted(maps.Keys(m.halfway)), slices.Sorted(maps.Keys(m.silent)), m.listing, m.putting, h.mute)
 }
@@ -891,8 +918,9 @@ func (h *history) settle() {
 			h.fail("the application still has an edit of %s that a call left, and nothing says so", id)
 		}
 		if app == file && part == same {
-			// With no ledger the bridge cannot know that a form of the application's own is the same object.
-			if i >= 0 && (h.calm || h.world.app.form == nil) {
+			// With no ledger the bridge cannot know that a form of the application's own is the same object. And two people can have made the same but
+			// for the field that stays.
+			if i >= 0 && (h.calm || h.world.app.form == nil && h.world.app.keeps == "") {
 				h.fail("both sides have %s, and the last pass did %+v", id, r.Outcomes[i])
 			}
 			continue
@@ -943,15 +971,19 @@ func FuzzOnePersonAtATimeHasNoConflict(f *testing.F) {
 func onePersonAtATimeHasNoConflict(t *testing.T, seed uint64) {
 	h := newHistory(t, seed, true)
 	for range 10 {
+		work := h.agent
 		if h.oneIn(2) {
-			h.personInApp()
-		} else {
-			h.agent()
+			work = h.personInApp
 		}
+		work()
 		for range h.random.IntN(4) {
 			h.aPass()
 			if h.oneIn(4) {
 				h.start()
+			}
+			if h.oneIn(3) {
+				// The same person goes on, and does not wait until everything has come to rest.
+				work()
 			}
 		}
 		h.settle()

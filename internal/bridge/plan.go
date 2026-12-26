@@ -72,6 +72,9 @@ type Entry struct {
 	// Left is the revision at which a call that failed left the object in the application. For as long as it has that one nobody was at it since: an
 	// edit that is not published was made by the call and by no person. The call is still to be made again, also when both sides are the same.
 	Left string `json:"left,omitempty"`
+	// Ours is the revision at which a call left what it wrote in the application. For as long as the object has that one nobody was at it since. What the
+	// application shows beside that, as a field that it kept although the file no longer has it, goes to the file, and stands against no change of it.
+	Ours string `json:"ours,omitempty"`
 	// Held is why the object, which one side has no more, is not removed on the other. It stays until both have the object, or neither. Once a person
 	// took the side that has it no more it is Chosen, and holds nothing back.
 	Held Why `json:"held,omitempty"`
@@ -268,6 +271,9 @@ func (e Entry) seen(app Object, file Hash, settled bool) Entry {
 // unfinished says that the application still has what a call that failed left.
 func (e Entry) unfinished(app Object) bool { return e.Left != "" && app.Revision == e.Left }
 
+// untouched says that nobody was at the object in the application since a call wrote it.
+func (e Entry) untouched(app Object) bool { return e.Ours != "" && app.Revision == e.Ours }
+
 // onOneSide says that the object was new, and was written to the side that did not have it. Then nobody can have changed on that side what they had
 // from before, and the object is a new one whatever became of the write.
 func (e Entry) onOneSide(w Write) bool { return e.App == "" && w.From == "" && w.To != "" }
@@ -275,11 +281,15 @@ func (e Entry) onOneSide(w Write) bool { return e.App == "" && w.From == "" && w
 // both is the entry of an object that the two sides have in the same form.
 func both(h Hash) Entry { return Entry{App: h, File: h} }
 
-// inStep is the entry of an object whose file has the version. What a call left in the application beside the version that it has stays to be cleared.
+// inStep is the entry of an object whose file has the version. What a call left in the application beside the version that it has stays to be cleared, and
+// an object at which nobody was since a call stays one.
 func (e Entry) inStep(file Hash, app Object) Entry {
 	next := both(file)
 	if e.unfinished(app) {
 		next.Left = e.Left
+	}
+	if e.untouched(app) {
+		next.Ours = e.Ours
 	}
 	return next
 }
@@ -340,6 +350,9 @@ func (l Ledger) hold(had func(Entry) Hash, has, other func(id string) bool, none
 func decide(app Object, file Hash, e Entry, settled, whole bool, o Options) (Do, Why) {
 	unsure := e.Wrote != nil || e.Open || e.Part
 	appChanged, fileChanged := app.Hash != e.App || unsure, file != e.File || e.Left != "" || unsure
+	if fileChanged && e.untouched(app) {
+		appChanged = false
+	}
 	switch {
 	case !appChanged && !fileChanged:
 		return "", ""

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,11 +177,13 @@ treebind_bridge_objects_out_of_step{reason="unpublished_edit"} 0
 type silent struct{}
 
 func (silent) List(context.Context) ([]bridge.Listed, error) { return []bridge.Listed{{ID: "a"}}, nil }
-func (silent) Put(context.Context, []bridge.Change) (map[string]bridge.Reply, error) {
-	return map[string]bridge.Reply{"put": {}}, nil
+func (silent) Put(_ context.Context, _ []bridge.Change, say bridge.Say) error {
+	say("put", bridge.Reply{})
+	return nil
 }
-func (silent) Remove(context.Context, []bridge.Change) (map[string]bridge.Reply, error) {
-	return map[string]bridge.Reply{"remove": {}}, errors.New("no")
+func (silent) Remove(_ context.Context, _ []bridge.Change, say bridge.Say) error {
+	say("remove", bridge.Reply{})
+	return errors.New("no")
 }
 
 func TestTheCallsOfTheDriverAreMeasured(t *testing.T) {
@@ -189,11 +192,16 @@ func TestTheCallsOfTheDriverAreMeasured(t *testing.T) {
 	if got, err := app.List(t.Context()); err != nil || len(got) != 1 {
 		t.Errorf("the list is %v, %v", got, err)
 	}
-	if got, err := app.Put(t.Context(), nil); err != nil || len(got) != 1 {
-		t.Errorf("the replies are %v, %v", got, err)
+	var said []string
+	say := func(id string, _ bridge.Reply) { said = append(said, id) }
+	if err := app.Put(t.Context(), nil, say); err != nil {
+		t.Error(err)
 	}
-	if got, err := app.Remove(t.Context(), nil); err == nil || len(got) != 1 {
-		t.Errorf("the replies are %v, %v", got, err)
+	if err := app.Remove(t.Context(), nil, say); err == nil {
+		t.Error("want the error of the call")
+	}
+	if !slices.Equal(said, []string{"put", "remove"}) {
+		t.Errorf("what is said is %q", said)
 	}
 	want := `treebind_bridge_driver_duration_seconds_count{verb="list"} 1
 treebind_bridge_driver_duration_seconds_count{verb="put"} 1

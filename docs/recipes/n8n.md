@@ -190,8 +190,8 @@ kubectl -n demo create secret generic n8n-api-key --from-file=key=api-key
 rm api-key
 ```
 
-This key can do what the bridge needs and no more, in every plan of n8n. To archive a workflow it needs `workflow:delete`, with which it could also delete one
-for good. The bridge never does.
+This key can do what the bridge needs and no more, in every plan of n8n. It needs `workflow:delete` for the archive, in which every new workflow is until it is
+whole. With that the key could also delete a workflow for good, which the bridge never does.
 
 For an n8n that has an owner already, make the key in the editor, under *Settings*, *n8n API*. Make it as the owner, who sees every workflow: one that the
 key does not see looks to the bridge as if n8n did not have it. The editor offers a choice of scopes in an Enterprise plan, and in the others the key can do
@@ -408,16 +408,19 @@ in step
   The name, the settings and the tags have no draft: a change of them is live and committed at once.
 - **A workflow that is archived or deleted in n8n** loses its file. A file that is removed in Git does not remove its workflow, which is reported, unless the settings of
   the bridge have `removeObjects: true`. The bridge then archives the workflow and never deletes it. A file that comes back brings it back from the archive.
-- **Most settings of a workflow can be changed in a file, and not taken out.** The API of n8n forgets only the time zone and the error workflow. For another one
-  the bridge reports that n8n keeps it. Write the value that you want. A few settings, `binaryMode` for one, n8n takes from the editor alone: the log of the
-  bridge names them, and the next edit in n8n brings its own value back to Git.
+- **Most settings of a workflow can be changed in a file, and not taken out.** The API of n8n forgets only the time zone, the error workflow and,
+  where `EXECUTIONS_TIMEOUT` is not set, the time limit. Another one, such as `callerPolicy`, stays in n8n, and the bridge writes it back to the file, so that Git
+  says what n8n does. Write the value that you want.
+  A few settings, `binaryMode` for one, n8n takes from the editor alone: the next edit in n8n brings its own value back to Git. The log of the bridge names
+  both kinds.
 - **What stays in n8n:** the folder, the description, the pinned data, who owns the workflow, and its runs.
 - **An edit that is saved in the moment in which the bridge writes the same workflow** is written over. The log of the bridge says so in
   most cases, and the history of the workflow has the edit.
 - **Memory and time.** New workflows are made by a command of n8n that takes about 330 MB and some seconds for all of them. It imports none when one of the
   files is wrong, so the bridge then tries again with fewer, some seconds each time. All others are written over the API.
-- **When the pod stops while new workflows are made,** they can be in n8n and off, and the bridge reports that a call was cut off, because it cannot know what
-  became of it. `treebind-bridge take git <id>...` goes on with the files.
+- **When the pod stops while workflows are written,** the bridge goes on when it is back. New ones are in the archive of n8n until it is their turn,
+  less than a second for each one before them. The one that was just being written can be there in part, and the bridge then reports that a call was cut off:
+  `treebind-bridge take git <id>` goes on with the file.
 - **When you update n8n,** change the image of both containers. The two have to be the same version, because they use the same database.
 - **When you restore a backup of the database,** or start with an empty one, read [what the bridge does not know](../bridge.md#what-it-does-not-do) first.
 - **The port of the bridge** lets in whoever has the token, and the password and the token cross the network of the cluster in the clear. Let in only the pods

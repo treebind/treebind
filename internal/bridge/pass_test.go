@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -674,9 +675,8 @@ func TestAnObjectThatTheDriverSaysNothingOfIsNotDone(t *testing.T) {
 // wordless is an application whose driver does all of it and says nothing.
 type wordless struct{ *memory }
 
-func (m wordless) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	_, _ = m.memory.Put(ctx, changes)
-	return nil, nil
+func (m wordless) Put(ctx context.Context, changes []Change, _ Say) error {
+	return m.memory.Put(ctx, changes, nobody)
 }
 
 // What such a driver wrote is found at the next look, also when Git went on by then.
@@ -698,19 +698,11 @@ type odd struct {
 	change func(id string, r *Reply)
 }
 
-func (o *odd) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	replies, err := o.memory.Put(ctx, changes)
-	for id, r := range replies {
+func (o *odd) Put(ctx context.Context, changes []Change, say Say) error {
+	return o.memory.Put(ctx, changes, func(id string, r Reply) {
 		o.change(id, &r)
-		replies[id] = r
-	}
-	return replies, err
-}
-
-func (o *odd) Remove(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	now := Listed{ID: "b", Body: []byte(body("one")), Revision: "r"}
-	replies, err := o.memory.Remove(ctx, changes)
-	return map[string]Reply{"b": {Now: &now, Err: replies["b"].Err}}, err
+		say(id, r)
+	})
 }
 
 // A reply that cannot be right counts as a failure, and what became of the object is not known.
@@ -748,15 +740,14 @@ func TestAReplyThatCannotBeRightIsAnError(t *testing.T) {
 // archive is an application that puts an object away when it is to remove it, and still lists it.
 type archive struct{ *memory }
 
-func (m archive) Remove(_ context.Context, changes []Change) (map[string]Reply, error) {
-	replies := map[string]Reply{}
+func (m archive) Remove(_ context.Context, changes []Change, say Say) error {
 	for _, c := range changes {
 		m.objects[c.ID] = half(m.objects[c.ID])
 		m.saved[c.ID]++
 		now := m.listed(c.ID)
-		replies[c.ID] = Reply{Now: &now}
+		say(c.ID, Reply{Now: &now})
 	}
-	return replies, nil
+	return nil
 }
 
 func TestARemovalThatLeavesTheObjectThereIsMadeAgain(t *testing.T) {
@@ -806,6 +797,56 @@ func TestAProcessThatIsKilledDuringACall(t *testing.T) {
 	}
 }
 
+// doomed is an application whose bridge is killed when the driver has written an object and is about to say so, once it has said it of some others.
+type doomed struct {
+	*memory
+	heard int
+}
+
+func (d *doomed) Put(ctx context.Context, changes []Change, say Say) error {
+	return d.memory.Put(ctx, changes, func(id string, r Reply) {
+		if d.heard--; d.heard < 0 {
+			die()
+		}
+		say(id, r)
+	})
+}
+
+// The driver goes from one object to the next, and what it has said of one counts from then on. The application has a form of its own here, so that
+// nobody else can say that it has what the file has.
+func TestAStopInTheMiddleOfACallLeavesOneObjectInDoubt(t *testing.T) {
+	w := newWorld(t, Options{})
+	w.inStep("a", "b", "z")
+	w.app.form = own("x")
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		w.pull(id, body("git"))
+	}
+	w.bridge.s.App, w.bridge.pause = &doomed{memory: w.app, heard: 3}, 0
+	w.killed(Options{})
+	w.want(w.called(), "conflict d: "+string(CutOff), "import e")
+}
+
+// With many objects, or on a slow disk, it takes longer to write the ledger than to write an object.
+func TestTheLedgerTakesLittleOfTheTimeOfACall(t *testing.T) {
+	w := newWorld(t, Options{})
+	const objects = 50
+	for i := range objects {
+		w.pull(fmt.Sprint("w", i), body("git"))
+	}
+	writes := 0
+	w.bridge.toDisk = func(f *os.File) error {
+		if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+			writes++
+			time.Sleep(20 * time.Millisecond)
+		}
+		return toDisk(f)
+	}
+	w.called()
+	if writes > objects/5 {
+		t.Errorf("the ledger is written %d times for %d objects", writes, objects)
+	}
+}
+
 // What a call left behind when it was cut off can be a part of an object. It never goes to Git, and nothing is written over it unless Git wins.
 func TestWhatACallLeftIsNotTakenForTheWorkOfAPerson(t *testing.T) {
 	left := half(body("two"))
@@ -851,14 +892,14 @@ func TestWhatACallLeftIsNotTakenForTheWorkOfAPerson(t *testing.T) {
 // mute is an application that does what it is asked, and whose driver is killed before it can say so.
 type mute struct{ *memory }
 
-func (m mute) Put(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	_, _ = m.memory.Put(ctx, changes)
-	return nil, errors.New("the driver took too long")
+func (m mute) Put(ctx context.Context, changes []Change, _ Say) error {
+	_ = m.memory.Put(ctx, changes, nobody)
+	return errors.New("the driver took too long")
 }
 
-func (m mute) Remove(ctx context.Context, changes []Change) (map[string]Reply, error) {
-	_, _ = m.memory.Remove(ctx, changes)
-	return nil, errors.New("the driver took too long")
+func (m mute) Remove(ctx context.Context, changes []Change, _ Say) error {
+	_ = m.memory.Remove(ctx, changes, nobody)
+	return errors.New("the driver took too long")
 }
 
 func TestWhatACallDidIsSeenWhenItsReplyIsLost(t *testing.T) {
@@ -961,6 +1002,116 @@ func TestAnApplicationThatWritesAnObjectInAFormOfItsOwnSettles(t *testing.T) {
 	w.want(w.called())
 }
 
+// Some applications cannot let go of a field that Git took out. Git has to say that it is still there, and nobody should have to see to it: not in the
+// instance that keeps it, and not in another one that never had it.
+func TestAFieldThatTheApplicationKeepsGoesBackToTheFile(t *testing.T) {
+	one, two := newWorld(t, Options{}), newWorld(t, Options{})
+	one.app.keeps, two.app.keeps = "x", "x"
+	one.called()
+	two.called()
+	one.app.objects["a"] = oneWithField
+	one.want(one.called(), "export a")
+	one.want(one.called())
+	one.pull("a", body("two"))
+	one.want(one.called(), "import a")
+	one.want(one.called(), "export a")
+	one.want(one.called())
+	if !strings.Contains(one.file("a"), "two") || !strings.Contains(one.file("a"), `"x"`) {
+		t.Errorf("the file is %q, want what Git changed, and the field", one.file("a"))
+	}
+	two.pull("a", one.file("a"))
+	two.want(two.called(), "import a")
+	two.want(two.called())
+	if two.object("a") != one.object("a") {
+		t.Errorf("the applications have %q and %q, want the same", one.object("a"), two.object("a"))
+	}
+}
+
+// The field is in the application alone until the next pass, and that one writes a file which no pass has seen yet. What Git brings in that time is one
+// change, and not one on each side.
+func TestAPushBeforeTheKeptFieldIsInTheFileIsNoConflict(t *testing.T) {
+	type when struct {
+		winner  Winner
+		next    string
+		written bool
+	}
+	for _, winner := range []Winner{Nobody, GitWins, AppWins} {
+		for _, c := range []when{{winner, body("three"), false}, {winner, "", false}, {winner, body("three"), true}, {winner, "", true}} {
+			w := newWorld(t, Options{OnConflict: winner, RemoveObjects: true})
+			w.app.keeps = "x"
+			w.inStep("b")
+			w.app.objects["a"] = oneWithField
+			w.want(w.called(), "export a")
+			w.want(w.called())
+			w.pull("a", body("two"))
+			w.want(w.called(), "import a")
+			if c.written {
+				w.want(w.called(), "export a")
+			}
+			// The process that made the call is not the one that finds the next change.
+			w.open(Options{OnConflict: winner, RemoveObjects: true})
+			if c.next == "" {
+				w.unlink("a")
+				w.want(w.called(), "remove the object a")
+			} else {
+				w.pull("a", c.next)
+				w.want(w.called(), "import a")
+			}
+		}
+	}
+}
+
+// The driver leaves the field out of what it says of a call that failed halfway too. Nobody was at the object since, so the call is made again.
+func TestACallThatFailedBesideAKeptFieldIsMadeAgain(t *testing.T) {
+	for _, winner := range []Winner{Nobody, GitWins, AppWins} {
+		w := newWorld(t, Options{OnConflict: winner})
+		w.app.keeps = "x"
+		w.called()
+		w.app.objects["a"] = oneWithField
+		w.want(w.called(), "export a")
+		w.want(w.called())
+		w.app.halfway["a"] = errors.New(noCredential)
+		w.pull("a", body("two"))
+		w.want(w.called(), "import a: "+noCredential)
+		w.want(w.called(), "import a: "+noCredential)
+		delete(w.app.halfway, "a")
+		w.want(w.called(), "import a")
+		w.want(w.called(), "export a")
+		w.want(w.called())
+	}
+}
+
+// A driver can fail after its last result, as one that leaves a process behind. Then no object is in doubt, and somebody has to hear of it all the same.
+func TestACallThatFailsAfterItsLastResultIsReported(t *testing.T) {
+	w := newWorld(t, Options{RemoveObjects: true})
+	w.inStep("a", "b")
+	w.app.ending = errors.New("it left a process behind")
+	w.pull("a", body("two"))
+	w.unlink("b")
+	r, err := w.bridge.Pass(t.Context(), yes)
+	if err == nil || strings.Count(err.Error(), "it left a process behind") != 2 {
+		t.Errorf("the error of the pass is %v, want that of both calls", err)
+	}
+	w.want(r, "import a", "remove the object b")
+	w.app.ending = nil
+	w.want(w.called())
+}
+
+// Somebody who works on the object after the call makes a change of their own, whatever the application kept.
+func TestAnEditAfterAFieldWasKeptIsAConflictWithAPush(t *testing.T) {
+	w := newWorld(t, Options{})
+	w.app.keeps = "x"
+	w.called()
+	w.app.objects["a"] = oneWithField
+	w.want(w.called(), "export a")
+	w.want(w.called())
+	w.pull("a", body("two"))
+	w.want(w.called(), "import a")
+	w.app.objects["a"] = `{"v":"mine","x":true}`
+	w.pull("a", body("three"))
+	w.want(w.called(), "conflict a: changed on both sides")
+}
+
 // Two instances that each have a form of their own, as two versions of the application, and one repository between them.
 func TestTwoApplicationsWithFormsOfTheirOwnSettle(t *testing.T) {
 	one, two := newWorld(t, Options{}), newWorld(t, Options{})
@@ -975,7 +1126,7 @@ func TestTwoApplicationsWithFormsOfTheirOwnSettle(t *testing.T) {
 	}
 	one.called()
 	two.called()
-	one.app.objects["a"] = `{"v":"one","x":true}`
+	one.app.objects["a"] = oneWithField
 	commits := 0
 	for round := range 10 {
 		if round == 5 {

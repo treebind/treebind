@@ -18,15 +18,11 @@ package pull
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/treebind/treebind/internal/agent/checkout"
 	"github.com/treebind/treebind/internal/agent/git"
@@ -69,6 +65,9 @@ func (p *Puller) repair(ctx context.Context, head string) (string, *Error) {
 			return strings.Join(notes, "; "), failure
 		}
 	}
+	// The files that were put back, and an index that was made again, are not known to be the ones of the commit: a scan would read them
+	// each time. When it cannot be said, that is all that it costs.
+	_, _ = p.git.RunTimeout(ctx, p.o.FetchTimeout, "update-index", "-q", "--refresh")
 	return strings.Join(notes, "; "), nil
 }
 
@@ -189,75 +188,31 @@ type touch struct {
 	oldID, newID     string
 }
 
-// What is done about a file that the update changes, once what is there is known.
-type action int
-
-const (
-	leave action = iota
-	putBack
-	removeIt
-	// keep is a file that is neither as the update nor as the commit before has it, so it is the application's.
-	keep
-	// unclear is a file that could not be compared.
-	unclear
-)
-
-// undo puts the files that a cut-off update changed back as the commit before has them, as far as they are the
-// agent's own, and removes the journal. A file is the agent's own when it is as the commit before had it, as the commit
-// after has it, or the start of that, which is what a write that was cut off leaves.
+// undo puts the files that a cut-off update changed back as the commit before has them, as far as they are the agent's own: a file that
+// is neither as the update nor as the commit before has it is the application's, and is left. It removes the journal, unless a
+// file could not be put back.
 func (p *Puller) undo(ctx context.Context, j journal) (string, *Error) {
-	touched, err := p.touched(ctx, j)
+	// The objects of a commit that was fetched can be lost with the node. The files of it cannot be told from the application's then.
+	known, err := p.try(ctx, "rev-parse", "--verify", "--quiet", j.To+"^{commit}")
 	if err != nil {
-		note := fmt.Sprintf("the files of the update from %s to %s that was cut off cannot be listed (%v), so none was put back, "+
-			"and the next pull is Blocked by any file that it cannot write over", commitName(j.From), short(j.To), err)
-		return note, p.dropJournal()
+		return "", p.fail(ReasonPullFailed, "the checkout in %s cannot be read: %v", p.o.Layout.GitDir, err)
 	}
-	work, err := os.OpenRoot(p.o.Layout.WorkTree)
+	if known == "" {
+		return fmt.Sprintf("the update from %s to %s was cut off, and the commit is gone, so none of its files was put back, and the next "+
+			"pull is Blocked by any that it cannot write over", commitName(j.From), short(j.To)), p.dropJournal()
+	}
+	undone, err := p.placer(j.parts).Back(ctx, j.From, j.To)
 	if err != nil {
-		return "", p.fail(ReasonPullFailed, "the synced directory %s cannot be looked at: %v", p.o.Layout.WorkTree, err)
+		return "", p.fail(ReasonPullFailed, "the files of the update that was cut off cannot be put back: %v", err)
 	}
-	defer func() { _ = work.Close() }()
-
-	var restore, remove, kept, unsure []string
-	for _, t := range touched {
-		switch p.decide(ctx, work, t) {
-		case putBack:
-			restore = append(restore, t.path)
-		case removeIt:
-			remove = append(remove, t.path)
-		case keep:
-			kept = append(kept, t.path)
-		case unclear:
-			unsure = append(unsure, t.path)
-		case leave:
-		}
-	}
-	for batch := range chunks(restore, checkoutBatch) {
-		args := append([]string{"checkout-index", "-f", "-u", "--"}, batch...)
-		if _, err := p.git.Run(ctx, args...); err != nil {
-			return "", p.fail(ReasonPullFailed, "the files of the update that was cut off cannot be put back: %v", err)
-		}
-	}
-	for _, path := range remove {
-		if err := work.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", p.fail(ReasonPullFailed, "the file %s of the update that was cut off cannot be removed: %v", path, err)
-		}
-	}
-
 	note := fmt.Sprintf("the update from %s to %s was cut off, and was undone, and the next pull applies it again: %d file(s) put back, %d removed",
-		commitName(j.From), short(j.To), len(restore), len(remove))
-	if len(kept) > 0 {
+		commitName(j.From), short(j.To), undone.Restored, undone.Removed)
+	if len(undone.Kept) > 0 {
 		note += fmt.Sprintf("; %d file(s) are left as they are, because they are neither as the update nor as the commit before has them, "+
-			"and the next pull is Blocked by them: %s", len(kept), NameSome(kept))
-	}
-	if len(unsure) > 0 {
-		note += fmt.Sprintf("; %d file(s) could not be compared and are left as they are: %s", len(unsure), NameSome(unsure))
+			"and the next pull is Blocked by them: %s", len(undone.Kept), NameSome(undone.Kept))
 	}
 	return note, p.dropJournal()
 }
-
-// checkoutBatch is how many files one command puts back, so that the command line stays short.
-const checkoutBatch = 500
 
 // chunks splits the names into batches.
 func chunks[T any](names []T, size int) func(yield func([]T) bool) {
@@ -281,29 +236,6 @@ func NameSome(names []string) string {
 		text += fmt.Sprintf(" and %d more", more)
 	}
 	return text
-}
-
-// touched lists the files that the update changes: for a checkout that had a commit what differs between it and the
-// commit after, and for one that had none every file of the commit after.
-func (p *Puller) touched(ctx context.Context, j journal) ([]touch, error) {
-	if j.From == "" {
-		out, err := p.git.Run(ctx, "ls-tree", "-r", "-z", j.To)
-		if err != nil {
-			return nil, err
-		}
-		var files []touch
-		for entry := range strings.SplitSeq(string(out.Stdout), "\x00") {
-			// <mode> SP <type> SP <id> TAB <path>
-			meta, path, ok := strings.Cut(entry, "\t")
-			fields := strings.Fields(meta)
-			if !ok || len(fields) != 3 {
-				continue
-			}
-			files = append(files, touch{path: path, newMode: fields[0], newID: fields[2]})
-		}
-		return files, nil
-	}
-	return p.rawDiff(ctx, j.From, j.To)
 }
 
 // rawDiff lists what differs between two trees, a file at a time: a rename is a delete and an add. What Git writes for the list is
@@ -350,183 +282,4 @@ func noMode(mode string) string {
 		return ""
 	}
 	return mode
-}
-
-const (
-	modeLink    = "120000"
-	modeGitlink = "160000"
-)
-
-// decide says what to do about one file that the update changes, from what is in the work tree now.
-//
-// A file that the update added is removed when it is the whole of the file or the start of it, and is left when it is
-// anything else, which is a file of the application's. A file that the update changed is put back when it is not there,
-// or is the whole of the file that the update writes or the start of it, and is left alone when it is as it was, and
-// when it is anything else. A file that the update deleted is left as it is: it is gone, or it is as it was, and the next
-// pull deletes it. A link is the whole of a link or nothing: it is compared by what it points to, and a link where the
-// commits have a file is anything else.
-func (p *Puller) decide(ctx context.Context, work *os.Root, t touch) action {
-	if t.newMode == "" {
-		return leave
-	}
-	if t.oldMode == modeGitlink || t.newMode == modeGitlink {
-		return unclear
-	}
-	found, err := look(work, t.path)
-	if err != nil {
-		return unclear
-	}
-	if found.kind == absent {
-		if t.oldMode == "" {
-			return leave
-		}
-		return putBack
-	}
-	if found.kind == other {
-		return keep
-	}
-	asNew, err := found.is(t.newMode, t.newID)
-	if err != nil {
-		return unclear
-	}
-	if asNew {
-		return undoWritten(t)
-	}
-	if t.oldMode != "" {
-		asOld, err := found.is(t.oldMode, t.oldID)
-		if err != nil {
-			return unclear
-		}
-		if asOld {
-			return leave
-		}
-	}
-	switch p.startOf(ctx, found, t) {
-	case yes:
-		return undoWritten(t)
-	case cannotTell:
-		return unclear
-	case no:
-	}
-	return keep
-}
-
-// undoWritten is what is done about a file that the update has written, whole or in part: it is removed when the update
-// added it, and put back when the update changed it.
-func undoWritten(t touch) action {
-	if t.oldMode == "" {
-		return removeIt
-	}
-	return putBack
-}
-
-// kind is what is at a path in the work tree.
-type kind int
-
-const (
-	absent kind = iota
-	regular
-	link
-	other
-)
-
-// found is what the work tree has at a path.
-type found struct {
-	root *os.Root
-	path string
-	kind kind
-	size int64
-	// target is where a link points.
-	target string
-}
-
-// look says what is at the path, following no link.
-func look(root *os.Root, path string) (found, error) {
-	info, err := root.Lstat(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-		return found{kind: absent}, nil
-	case err != nil:
-		return found{}, err
-	}
-	f := found{root: root, path: path, size: info.Size()}
-	switch {
-	case info.Mode()&fs.ModeSymlink != 0:
-		f.kind = link
-		f.target, err = root.Readlink(path)
-		return f, err
-	case info.Mode().IsRegular():
-		f.kind = regular
-	default:
-		f.kind = other
-	}
-	return f, nil
-}
-
-// is reports whether what is there is the whole of the file that a commit has, with the mode and the id that
-// it names. It compares the id that Git would give the content, so that a file of any size is compared with nothing
-// held in memory and no command run.
-func (f found) is(mode, id string) (bool, error) {
-	sum := git.FormatOf(id).New()
-	if len(id) != hex.EncodedLen(sum.Size()) {
-		return false, errors.New("not the id of an object")
-	}
-	switch {
-	case mode == modeLink && f.kind == link:
-		_, _ = fmt.Fprintf(sum, "blob %d\x00%s", len(f.target), f.target)
-	case mode != modeLink && f.kind == regular:
-		file, err := f.root.Open(f.path)
-		if err != nil {
-			return false, err
-		}
-		defer func() { _ = file.Close() }()
-		_, _ = fmt.Fprintf(sum, "blob %d\x00", f.size)
-		if n, err := io.Copy(sum, io.LimitReader(file, f.size+1)); err != nil || n != f.size {
-			// It changed while it was read, or cannot be read: it is not what is compared with.
-			return false, err
-		}
-	default:
-		return false, nil
-	}
-	return hex.EncodeToString(sum.Sum(nil)) == id, nil
-}
-
-// what startOf can say.
-type answer int
-
-const (
-	no answer = iota
-	yes
-	cannotTell
-)
-
-// startOf reports whether what is there is the start of the file that the update writes, which is what a write that
-// was cut off leaves, and an empty file is the start of any. A link is made whole or not at all. The file that
-// the update writes has to be read to tell, and one that the Runner cannot hand over, because it is longer than what
-// a command may write, cannot be told: that is cannotTell.
-func (p *Puller) startOf(ctx context.Context, f found, t touch) answer {
-	if f.kind != regular || t.newMode == modeLink {
-		return no
-	}
-	out, err := p.git.Run(ctx, "cat-file", "blob", t.newID)
-	if err != nil {
-		return cannotTell
-	}
-	blob := out.Stdout
-	if f.size >= int64(len(blob)) {
-		return no
-	}
-	file, err := f.root.Open(f.path)
-	if err != nil {
-		return cannotTell
-	}
-	defer func() { _ = file.Close() }()
-	start := make([]byte, f.size)
-	if _, err := io.ReadFull(file, start); err != nil {
-		return cannotTell
-	}
-	if string(blob[:f.size]) == string(start) {
-		return yes
-	}
-	return no
 }

@@ -208,8 +208,8 @@ func TestThePullThatBringsTheFirstCommitOwesEveryFile(t *testing.T) {
 	w.wantOwed(t, "", tip, fileA, fileB, inside)
 }
 
-// Git wrote nothing, so there is nothing to tell, and a pull that is refused at every interval leaves nothing behind.
-func TestAPullThatGitRefusedOwesNothingNewAndKeepsWhatWasOwed(t *testing.T) {
+// Nothing was written, so there is nothing to tell, and a pull that is refused at every interval leaves nothing behind.
+func TestAPullThatIsBlockedOwesNothingNewAndKeepsWhatWasOwed(t *testing.T) {
 	w := newWorld(t, subPath, owing)
 	gittest.Write(t, w.l, fileA, edited)
 	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
@@ -230,25 +230,25 @@ func TestAPullThatGitRefusedOwesNothingNewAndKeepsWhatWasOwed(t *testing.T) {
 	w.wantOwed(t, w.tip, second.To, fileA)
 }
 
-// The merge was killed, and may have written some of its files. Nothing is told of them until the update is put right. Then the checkout is
+// A Git of the update was killed, and some of the files may be in place. Nothing is told of them until the update is put right. Then the checkout is
 // where it was, and the application may have started meanwhile and read what was there.
 func TestAnUpdateThatWasCutOffIsToldOnceItIsPutRight(t *testing.T) {
 	w := newWorld(t, subPath, owing)
 	w.f.Publish(branchMain, map[string]string{fileA: aChanged})
 	whole := w.puller
 	w.puller = puller(t, w.f, w.l, owing, func(o *Options) {
-		o.Git.Git, o.Git.Cgroup = gittest.KilledForMemoryAt(t, "merge", "", "")
+		o.Git.Git, o.Git.Cgroup = gittest.KilledForMemoryAt(t, givesContents, "", "")
 	})
 	if _, err := w.pull(t); err == nil {
-		t.Fatal("the merge was not killed")
+		t.Fatal("no Git of the update was killed")
 	}
 	w.puller = whole
 
 	if got, isOwed, err := w.puller.Owed(context.Background()); err == nil {
-		t.Errorf("Owed = %+v, %t, nil, want an error while the files may be half written", got, isOwed)
+		t.Errorf("Owed = %+v, %t, nil, want an error while some of the files may be those of the update", got, isOwed)
 	}
 	if w.puller.Waiting() {
-		t.Error("a run is waiting, want none that can be made while the files may be half written")
+		t.Error("a run is waiting, want none that can be made while some of the files may be those of the update")
 	}
 	if _, err := w.puller.Recover(context.Background()); err != nil {
 		t.Fatal(err)
@@ -264,10 +264,10 @@ func TestAnUpdateThatWasCutOffIsToldOnceItIsPutRight(t *testing.T) {
 func TestAChangeThatWasCutOffAndIsTakenBackIsOwed(t *testing.T) {
 	for name, stop := range map[string]func(t *testing.T) func(*Options){
 		"before it had finished": func(t *testing.T) func(*Options) {
-			return func(o *Options) { o.Git.Git, o.Git.Cgroup = gittest.KilledForMemoryAt(t, "merge", "", "") }
+			return func(o *Options) { o.Git.Git, o.Git.Cgroup = gittest.KilledForMemoryAt(t, givesContents, "", "") }
 		},
 		"after it had finished": func(t *testing.T) func(*Options) {
-			return func(o *Options) { o.Git.Git = killedAfter(t, "merge") }
+			return func(o *Options) { o.Git.Git = killedAfterTheBranch(t) }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -276,7 +276,7 @@ func TestAChangeThatWasCutOffAndIsTakenBackIsOwed(t *testing.T) {
 			whole := w.puller
 			w.puller = puller(t, w.f, w.l, owing, stop(t))
 			if _, err := w.pull(t); err == nil {
-				t.Fatal("the merge was not killed")
+				t.Fatal("no Git of the update was killed")
 			}
 			w.puller = whole
 			back := w.f.Publish(branchMain, map[string]string{fileA: contentA})
@@ -498,9 +498,9 @@ func TestAnUpdateThatFinishedInAPullThatFailedIsOwed(t *testing.T) {
 	w := newWorld(t, subPath, owing)
 	tip := w.f.Publish(branchMain, map[string]string{fileA: aChanged})
 	whole := w.puller
-	w.puller = puller(t, w.f, w.l, owing, func(o *Options) { o.Git.Git = killedAfter(t, "merge") })
+	w.puller = puller(t, w.f, w.l, owing, func(o *Options) { o.Git.Git = killedAfterTheBranch(t) })
 	if _, err := w.pull(t); err == nil {
-		t.Fatal("the merge was not killed")
+		t.Fatal("no Git of the update was killed")
 	}
 	w.puller = whole
 	if _, err := w.puller.Recover(context.Background()); err != nil {
@@ -513,12 +513,12 @@ func TestAnUpdateThatFinishedInAPullThatFailedIsOwed(t *testing.T) {
 	w.wantOwed(t, w.tip, tip, fileA)
 }
 
-// killedAfter is a Git that ends as one that was killed, once a command of the name has done its work.
-func killedAfter(t *testing.T, command string) string {
+// killedAfterTheBranch is a Git that ends as one that was killed, once it has brought the branch to the commit of an update.
+func killedAfterTheBranch(t *testing.T) string {
 	t.Helper()
 	name := filepath.Join(gittest.TempDir(t), "git")
-	script := fmt.Sprintf("#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = %s ]; then '%s' \"$@\"; kill -9 $$; fi\ndone\nexec '%s' \"$@\"\n",
-		command, gittest.Binary(t), gittest.Binary(t))
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *' update-ref refs/heads/main '*) '%s' \"$@\"; kill -9 $$ ;; esac\nexec '%s' \"$@\"\n",
+		gittest.Binary(t), gittest.Binary(t))
 	if err := os.WriteFile(name, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

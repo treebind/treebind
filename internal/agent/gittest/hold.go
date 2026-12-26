@@ -18,6 +18,8 @@ package gittest
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +30,7 @@ import (
 	"time"
 
 	"github.com/treebind/treebind/internal/agent/layout"
+	"github.com/treebind/treebind/internal/agent/place"
 )
 
 // Held is a Git command that a test started and that waits inside a write, holding the lock files
@@ -85,8 +88,17 @@ func (f *Fixture) script(path, body string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		f.T.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		f.T.Fatal(err)
+	WriteProgram(f.T, path, "#!/bin/sh\n"+body+"\n")
+}
+
+// WriteProgram writes a program that a test runs. No command begins while the file is open: one that does, in a test beside this one, has
+// the open file too until its own program runs, and the system does not run a file that is open for writing ("text file busy").
+func WriteProgram(t *testing.T, path, content string) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -150,11 +162,9 @@ func (h *Held) Kill() {
 	}
 }
 
-// HeldMerge is a stand-in for the git binary that holds the merge of an update, the checkout of a resolution or a commit in
-// the middle of its writes, and that a test kills there or lets go on. It runs the real Git, with a filter or a hook added to
-// the command that waits at the point that the test names. A Runner that is given Binary as its git runs it as it
-// runs any other, and what is added comes after the settings that take filters and hooks out.
-type HeldMerge struct {
+// HeldGit is a stand-in for the git binary that holds a command of an update, of a resolution or of a commit, and that a test
+// kills there or lets go on. A Runner that is given Binary as its git runs it as it runs any other.
+type HeldGit struct {
 	t *testing.T
 	// Binary is the path of the stand-in.
 	Binary string
@@ -163,48 +173,69 @@ type HeldMerge struct {
 	fifo   string
 }
 
-// HoldMerge returns a stand-in that holds every merge it runs in the middle of the files that it writes:
-// when the merge asks for the file, it has written the files before that one and not the ones after it,
-// and it holds the lock of the index.
-func (f *Fixture) HoldMerge(file string) *HeldMerge {
+func (f *Fixture) heldGit(dir string) *HeldGit {
 	f.T.Helper()
-	dir := filepath.Join(f.root, "hold-merge")
-	smudge := filepath.Join(dir, "smudge")
-	attributes := filepath.Join(dir, "attributes")
-	f.script(smudge, `if [ "$1" = "$HOLD_NAME" ]; then
-  echo waiting > "$HOLD_FLAG"
-  read nothing < "$HOLD_FIFO"
-fi
-while IFS= read -r line; do printf '%s\n' "$line"; done`)
-	if err := os.WriteFile(attributes, []byte("* filter=hold\n"), 0o644); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		f.T.Fatal(err)
 	}
-	return f.holdMerge("merge", dir, file, "core.attributesFile", attributes, "-c", "filter.hold.smudge="+smudge+" %f")
-}
-
-// HoldCheckout is HoldMerge for the checkout that moves a checkout to the commit of a resolution, which writes the files the same
-// way: it holds every checkout it runs in the middle of the files it writes.
-func (f *Fixture) HoldCheckout(file string) *HeldMerge {
-	f.T.Helper()
-	dir := filepath.Join(f.root, "hold-checkout")
-	smudge := filepath.Join(dir, "smudge")
-	attributes := filepath.Join(dir, "attributes")
-	f.script(smudge, `if [ "$1" = "$HOLD_NAME" ]; then
-  echo waiting > "$HOLD_FLAG"
-  read nothing < "$HOLD_FIFO"
-fi
-while IFS= read -r line; do printf '%s\n' "$line"; done`)
-	if err := os.WriteFile(attributes, []byte("* filter=hold\n"), 0o644); err != nil {
+	h := &HeldGit{t: f.T, Binary: filepath.Join(dir, "git"), flag: filepath.Join(dir, "flag"), pidOf: filepath.Join(dir, "pid"),
+		fifo: filepath.Join(dir, "fifo")}
+	for _, old := range []string{h.fifo, h.flag} {
+		_ = os.Remove(old)
+	}
+	if err := syscall.Mkfifo(h.fifo, 0o600); err != nil {
 		f.T.Fatal(err)
 	}
-	return f.holdMerge("checkout", dir, file, "core.attributesFile", attributes, "-c", "filter.hold.smudge="+smudge+" %f")
+	return h
 }
 
-// HoldMergeAtRef returns a stand-in that holds every merge it runs at the update of the ref, after it has
-// written the files and the index, and holds the locks of the refs.
-func (f *Fixture) HoldMergeAtRef(ref string) *HeldMerge {
+// HoldFiles returns a stand-in that holds the n-th command that gives the agent the contents of files, before it gives any. The agent has
+// removed the files that an update removes, has put the ones of the commands before in their place, which are place.GroupFiles
+// each, and has looked at what is in the place of these and written none of them.
+func (f *Fixture) HoldFiles(n int) *HeldGit {
 	f.T.Helper()
-	dir := filepath.Join(f.root, "hold-merge")
+	dir := filepath.Join(f.root, "hold-files")
+	h := f.heldGit(dir)
+	counter := filepath.Join(dir, "counter")
+	_ = os.Remove(counter)
+	f.script(h.Binary, `for arg in "$@"; do
+  if [ "$arg" = --batch ]; then
+    count=0
+    if [ -f '`+counter+`' ]; then read count < '`+counter+`'; fi
+    count=$((count + 1))
+    echo "$count" > '`+counter+`'
+    if [ "$count" = `+strconv.Itoa(n)+` ]; then
+      echo $$ > '`+h.pidOf+`'
+      echo waiting > '`+h.flag+`'
+      read nothing < '`+h.fifo+`'
+    fi
+  fi
+done
+exec '`+f.git+`' "$@"`)
+	return h
+}
+
+// SecondGroup returns the files of an update with as many new ones added before the file that it is the first that HoldFiles(2)
+// holds: all that come before it, in the order of their paths, are put in place first. The name of the file ends in an extension.
+func SecondGroup(files map[string]string, first string) map[string]string {
+	all, before := maps.Clone(files), 0
+	for name, content := range files {
+		if name < first && content != "" {
+			before++
+		}
+	}
+	for i := range place.GroupFiles - before {
+		// A digit comes before the letters that a file ends in.
+		all[fmt.Sprintf("%s.%03d", strings.TrimSuffix(first, filepath.Ext(first)), i)] = "one of many\n"
+	}
+	return all
+}
+
+// HoldBranch returns a stand-in that holds the command that brings the branch to the commit of an update, after its files and the
+// index, and that holds the locks of the ref.
+func (f *Fixture) HoldBranch(branch string) *HeldGit {
+	f.T.Helper()
+	dir := filepath.Join(f.root, "hold-branch")
 	f.script(filepath.Join(dir, "hooks", "reference-transaction"), `if [ "$1" = prepared ]; then
   while read old new name; do
     if [ "$name" = "$HOLD_NAME" ]; then
@@ -214,64 +245,52 @@ func (f *Fixture) HoldMergeAtRef(ref string) *HeldMerge {
   done
 fi
 exit 0`)
-	return f.holdMerge("merge", dir, ref, "core.hooksPath", filepath.Join(dir, "hooks"))
+	return f.holdHook("update-ref", dir, "refs/heads/"+branch)
 }
 
 // HoldCommit returns a stand-in that holds every commit it runs at its commit-msg hook: Git has read the commit that the branch
 // is at, which the new commit is made on, and has not moved the branch yet.
-func (f *Fixture) HoldCommit() *HeldMerge {
+func (f *Fixture) HoldCommit() *HeldGit {
 	f.T.Helper()
 	dir := filepath.Join(f.root, "hold-commit")
 	f.script(filepath.Join(dir, "hooks", "commit-msg"), `echo waiting > "$HOLD_FLAG"
 read nothing < "$HOLD_FIFO"
 exit 0`)
-	return f.holdMerge("commit", dir, "", "core.hooksPath", filepath.Join(dir, "hooks"))
+	return f.holdHook("commit", dir, "")
 }
 
-// holdMerge makes the stand-in for the subcommand. The arguments of the command are rewritten, with what a shell has built in:
-// the setting that takes something away, which is named, is given the file that has what is to be held, and
-// what follows it is put in front of the arguments.
-func (f *Fixture) holdMerge(subcommand, dir, name, setting, value string, more ...string) *HeldMerge {
-	h := &HeldMerge{t: f.T, Binary: filepath.Join(dir, "git"), flag: filepath.Join(dir, "flag"), pidOf: filepath.Join(dir, "pid")}
-	fifo := filepath.Join(dir, "fifo")
-	h.fifo = fifo
-	_ = os.Remove(fifo)
-	_ = os.Remove(h.flag)
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-		f.T.Fatal(err)
-	}
-	var extra strings.Builder
-	for _, arg := range more {
-		extra.WriteString(" '" + arg + "'")
-	}
-	f.script(h.Binary, `merging=
+// holdHook makes the stand-in for a subcommand that is held by a hook in the directory, which is given the name. The setting of the
+// Runner that takes hooks out is given the directory in its place, with what a shell has built in.
+func (f *Fixture) holdHook(subcommand, dir, name string) *HeldGit {
+	h := f.heldGit(dir)
+	f.script(h.Binary, `held=
 for arg in "$@"; do
-  if [ "$arg" = `+subcommand+` ]; then merging=yes; fi
+  if [ "$arg" = `+subcommand+` ]; then held=yes; fi
 done
-if [ -z "$merging" ]; then exec '`+f.git+`' "$@"; fi
+if [ -z "$held" ]; then exec '`+f.git+`' "$@"; fi
 echo $$ > '`+h.pidOf+`'
 count=$#
 seen=0
 while [ "$seen" -lt "$count" ]; do
   arg=$1
   shift
-  if [ "$arg" = `+setting+`=/dev/null ]; then arg=`+setting+`=`+value+`; fi
+  if [ "$arg" = core.hooksPath=/dev/null ]; then arg=core.hooksPath='`+filepath.Join(dir, "hooks")+`'; fi
   set -- "$@" "$arg"
   seen=$((seen + 1))
 done
-export HOLD_NAME='`+name+`' HOLD_FLAG='`+h.flag+`' HOLD_FIFO='`+fifo+`'
-exec '`+f.git+`'`+extra.String()+` "$@"`)
+export HOLD_NAME='`+name+`' HOLD_FLAG='`+h.flag+`' HOLD_FIFO='`+h.fifo+`'
+exec '`+f.git+`' "$@"`)
 	return h
 }
 
 // WaitHeld waits until the command is held.
-func (h *HeldMerge) WaitHeld() {
+func (h *HeldGit) WaitHeld() {
 	h.t.Helper()
 	waitHeld(h.t, h.flag, "no command was held")
 }
 
 // Release lets the held command go on from where it waits, as if it had never been held.
-func (h *HeldMerge) Release() {
+func (h *HeldGit) Release() {
 	h.t.Helper()
 	release(h.t, h.fifo)
 }
@@ -358,9 +377,9 @@ func release(t *testing.T, fifo string) {
 	}
 }
 
-// Kill kills the held merge and what it started with SIGKILL, as an out-of-memory kill does, so that it
+// Kill kills the held command and what it started with SIGKILL, as an out-of-memory kill does, so that it
 // leaves what it had written and the locks that it held.
-func (h *HeldMerge) Kill() {
+func (h *HeldGit) Kill() {
 	h.t.Helper()
 	data, err := os.ReadFile(h.pidOf)
 	if err != nil {

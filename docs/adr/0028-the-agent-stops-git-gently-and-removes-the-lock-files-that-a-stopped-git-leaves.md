@@ -40,6 +40,10 @@
 - Extended by: #50, on 2026-12-25, which removes also the `.keep` file of a fetch. Git keeps the pack of a fetch with it until the refs
   are written, and `git repack -a -d` leaves a pack that is kept, so each fetch that was killed in between took the room of its pack for
   ever. Git writes `fetch-pack`, the process and the host in it. A `.keep` file that begins in another way is somebody's, and stays
+- Superseded in part by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, after which a kill leaves only whole
+  files. An update that was cut off is undone by the ids of the files, and the table below, which also takes the start of a file for one of
+  the agent's, is kept for the journal of a release that let Git write the files. The merge that has `Drain` to finish is now the step
+  that puts the files in place
 
 ## Context
 

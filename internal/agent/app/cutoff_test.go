@@ -41,24 +41,26 @@ import (
 // or the repository (docs/adr/0028, #232).
 
 const (
-	// jsonAdded is a file that the update adds, between jsonA and jsonB in the order in which Git writes the files, and jsonApp a
+	// jsonAdded is a file that the update adds, between jsonA and jsonB in the order in which the files are written, and jsonApp a
 	// file that the application writes after the update was cut off.
 	jsonAdded = "ab.json"
 	jsonApp   = "app.json"
-	// updatedB is what the update makes of jsonB, and halfB the start of it, which is what a write that was cut off leaves.
+	// updatedB is what the update makes of jsonB.
 	updatedB = "b, updated\n"
-	halfB    = "b, upd"
 	// updatedC is what the update makes of jsonC.
 	updatedC = "c, updated\n"
+	// undone is what the undoing of the update says: jsonA is put back, and the others of the first group are removed.
+	undone = "was cut off, and was undone, and the next pull applies it again: 1 file(s) put back, 255 removed"
 	// cutInterval is the interval of the loops of these tests: a pull that fails waits one and a half of it for the next, and the
 	// settle time and the scans come many times in that.
 	cutInterval = time.Minute
 )
 
 var (
-	// cutBase is what the repository holds before the update, and cutUpdate what the update makes of it.
+	// cutBase is what the repository holds before the update, and cutUpdate what the update makes of it, with as many other files that
+	// jsonB is the first of a second group, which is put in place after the first.
 	cutBase   = map[string]string{jsonA: "a\n", jsonB: "b\n", jsonC: "c\n"}
-	cutUpdate = map[string]string{jsonA: updatedA, jsonAdded: "ab\n", jsonB: updatedB, jsonC: updatedC}
+	cutUpdate = gittest.SecondGroup(map[string]string{jsonA: updatedA, jsonAdded: "ab\n", jsonB: updatedB, jsonC: updatedC}, jsonB)
 )
 
 // gatedWall is a clock of a loop with scans that the test moves: each wait of the loop is a gate that the test passes, and the time
@@ -126,10 +128,8 @@ func (c *gatedWall) passUntil(t *testing.T, what string, g wallGate, done func()
 
 // cutOffBeforeStart makes the checkout at the files of cutBase, as an agent that ran before did, and applies the update of
 // cutUpdate with a Git that is killed in the middle of the files, at jsonB, as a kernel that is short of memory does. It returns the
-// layout, the commit the checkout is at and the commit the update went to. What the update leaves is jsonA and jsonAdded written
-// whole, jsonB not there and jsonC as it was, the journal and the lock of the index; jsonB is then given the start of its new
-// content by hand, because Git writes a file with one write and the state of a file that is the start of the new one cannot be had
-// on cue.
+// layout, the commit the checkout is at and the commit the update went to. What the update leaves is jsonA and jsonAdded as it has
+// them, jsonB and jsonC as they were, and the journal.
 func cutOffBeforeStart(t *testing.T, f *gittest.Fixture) (where layout.Layout, before, tip string) {
 	t.Helper()
 	before = f.Publish(testBranch, cutBase)
@@ -137,7 +137,7 @@ func cutOffBeforeStart(t *testing.T, f *gittest.Fixture) (where layout.Layout, b
 	if _, err := checkout.Open(context.Background(), f.CheckoutOptions(where, testBranch)); err != nil {
 		t.Fatal(err)
 	}
-	held := f.HoldMerge(jsonB)
+	held := f.HoldFiles(2)
 	tip = f.Publish(testBranch, cutUpdate)
 	options := pull.Options{Layout: where, URL: f.URL, Branch: testBranch, Git: f.GitOptions()}
 	options.Git.Git = held.Binary
@@ -153,23 +153,22 @@ func cutOffBeforeStart(t *testing.T, f *gittest.Fixture) (where layout.Layout, b
 	held.WaitHeld()
 	held.Kill()
 	if err := <-done; err == nil {
-		t.Fatal("the pull of the merge that was killed did not fail")
+		t.Fatal("the pull whose Git was killed did not fail")
 	}
 	expectCutOff(t, where)
 	return where, before, tip
 }
 
-// expectCutOff checks that an update of cutUpdate was cut off where the tests hold it, and writes the start of jsonB.
+// expectCutOff checks that an update of cutUpdate was cut off where the tests hold it.
 func expectCutOff(t *testing.T, where layout.Layout) {
 	t.Helper()
 	if gittest.Read(t, where, jsonA) != updatedA || gittest.Read(t, where, jsonAdded) != "ab\n" ||
-		gittest.Exists(filepath.Join(where.WorkTree, jsonB)) || gittest.Read(t, where, jsonC) != "c\n" {
-		t.Fatal("the update was not cut off in the middle of the files: the test does not hold the merge where it means to")
+		gittest.Read(t, where, jsonB) != "b\n" || gittest.Read(t, where, jsonC) != "c\n" {
+		t.Fatal("the update was not cut off in the middle of the files: the test does not hold it where it means to")
 	}
 	if cut, err := pull.UpdateCutOff(where); err != nil || !cut {
-		t.Fatalf("UpdateCutOff = %v, %v after the merge was killed, want the journal there", cut, err)
+		t.Fatalf("UpdateCutOff = %v, %v after its Git was killed, want the journal there", cut, err)
 	}
-	gittest.Write(t, where, jsonB, halfB)
 }
 
 // expectWhole checks that every file is what the update made of it.
@@ -266,7 +265,7 @@ func TestAStartThatFindsAnUpdateCutOffPullsBeforeItScansAndCommitsOnlyWhatTheApp
 	g := clock.wait(t)
 	got, _ := pullCheck(t, r)
 	for _, want := range []string{
-		"advanced the checkout", "was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 1 removed",
+		"advanced the checkout", undone,
 	} {
 		if got.Outcome != outcomePassed || !strings.Contains(got.Message, want) {
 			t.Errorf("pull = %+v, want it passed, with %q said", got, want)
@@ -285,7 +284,7 @@ func TestAStartThatFindsAnUpdateCutOffPullsBeforeItScansAndCommitsOnlyWhatTheApp
 	expectOnlyTheApplicationsFileCommitted(t, f, where, tip)
 }
 
-// cutOnce is a puller whose first pull has its merge held in the middle of the files, for the test to kill, and whose pulls after
+// cutOnce is a puller whose first pull is held in the middle of the files, for the test to kill, and whose pulls after
 // it are the real ones. It says on began that its first pull began.
 type cutOnce struct {
 	first, rest Puller
@@ -318,7 +317,7 @@ func TestAnUpdateThatFailsWhileTheAgentRunsIsPutRightAtOnceAndTheCommitsDoNotWai
 	if _, err := checkout.Open(context.Background(), f.CheckoutOptions(where, testBranch)); err != nil {
 		t.Fatal(err)
 	}
-	held := f.HoldMerge(jsonB)
+	held := f.HoldFiles(2)
 	tip := f.Publish(testBranch, cutUpdate)
 	clock := newGatedWall()
 	began := make(chan struct{}, 1)
@@ -361,7 +360,7 @@ func TestAnUpdateThatFailsWhileTheAgentRunsIsPutRightAtOnceAndTheCommitsDoNotWai
 	// was, and the journal is gone, which is what the commit step waits for.
 	got, _ := pullCheck(t, r)
 	if got.Outcome != outcomeFailed || got.Reason != pull.ReasonPullFailed ||
-		!strings.Contains(got.Message, "was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 1 removed") {
+		!strings.Contains(got.Message, undone) {
 		t.Fatalf("pull = %+v, want it failed, with the update undone at once", got)
 	}
 	if cut, err := pull.UpdateCutOff(where); err != nil || cut {
@@ -417,7 +416,7 @@ func TestAStartThatFindsAnUpdateCutOffAndCannotReachTheRepositoryCommitsNoneOfTh
 	// The pull puts the update right before it asks the repository, and fails for the repository.
 	got, _ := pullCheck(t, r)
 	if got.Outcome != outcomeFailed || got.Reason != pull.ReasonFetchFailed ||
-		!strings.Contains(got.Message, "was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 1 removed") {
+		!strings.Contains(got.Message, undone) {
 		t.Fatalf("pull = %+v, want FetchFailed, with the update undone", got)
 	}
 	for name, want := range cutBase {

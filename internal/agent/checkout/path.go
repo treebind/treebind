@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/treebind/treebind/internal/agent/statefile"
 	"github.com/treebind/treebind/internal/agent/subtree"
 )
 
@@ -44,19 +45,9 @@ const (
 // makes (docs/adr/0019), and it is not in a commit, because a repository that has no commit has no snapshot to say it in.
 const pathMarkerName = "repository-path"
 
-// writePathMarker records the directory the checkout is made for. It is written aside and renamed, so that the file is whole or
-// not there.
+// writePathMarker records the directory the checkout is made for.
 func (c *checkout) writePathMarker() error {
-	root, err := os.OpenRoot(c.Layout.StateDir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	aside := pathMarkerName + ".tmp"
-	if err := root.WriteFile(aside, []byte(strconv.Quote(c.Path)+"\n"), 0o600); err != nil {
-		return err
-	}
-	return root.Rename(aside, pathMarkerName)
+	return statefile.Write(c.Layout.StateDir, pathMarkerName, []byte(strconv.Quote(c.Path)+"\n"))
 }
 
 // madeFor returns the directory the checkout was made for, and an empty string for the whole repository, which is no marker.

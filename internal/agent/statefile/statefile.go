@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"syscall"
 )
 
 // MaxSize is more than any such file holds: a few ids and the words around them.
@@ -77,31 +78,42 @@ func Remove(stateDir, name string) error {
 	return root.Remove(name)
 }
 
-// Write puts the file in its place whole.
+// Write puts a file of the state directory in the place of the one before it. It is there whole or not at all, and it is on the disk
+// when Write returns: it is for a start that is not the end of this process, as after a machine that lost its power, and says what
+// that start has to look for in what was written after it.
 func Write(stateDir, name string, data []byte) error {
 	root, err := os.OpenRoot(stateDir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	temporary := name + ".new"
-	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	aside := name + ".new"
+	if err = writeSynced(root, aside, data); err == nil {
+		err = root.Rename(aside, name)
+	}
+	if err != nil {
+		_ = root.Remove(aside)
+		return err
+	}
+	self, err := root.Open(".")
 	if err != nil {
 		return err
 	}
-	_, err = file.Write(data)
-	if err == nil {
-		// It is for a start that is not the end of this process, as after a machine that lost its power.
+	defer func() { _ = self.Close() }()
+	// A volume that cannot bring a directory to the disk says so with EINVAL.
+	if err := self.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
+		return err
+	}
+	return nil
+}
+
+func writeSynced(root *os.Root, name string, data []byte) error {
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = file.Write(data); err == nil {
 		err = file.Sync()
 	}
-	if closed := file.Close(); err == nil {
-		err = closed
-	}
-	if err == nil {
-		err = root.Rename(temporary, name)
-	}
-	if err != nil {
-		_ = root.Remove(temporary)
-	}
-	return err
+	return errors.Join(err, file.Close())
 }

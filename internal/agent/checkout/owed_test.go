@@ -87,7 +87,7 @@ func TestAFirstCheckoutOwesItsFilesWhateverTheOneBeforeItWasOwed(t *testing.T) {
 	f := newFixture(t)
 	tip := f.publish(branchMain, tracked)
 	l := f.layout(subPath)
-	if _, err := owed.Set(l.StateDir, tip); err != nil {
+	if err := owed.Set(l.StateDir, tip); err != nil {
 		t.Fatal(err)
 	}
 

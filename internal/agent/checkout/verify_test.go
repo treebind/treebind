@@ -176,7 +176,7 @@ func TestAnUnfinishedCheckoutDoesNotGoOnWhenItsKeyIsNoLongerListed(t *testing.T)
 	wantFiles(t, l, map[string]string{})
 }
 
-// A refusal of an unfinished checkout leaves what the marker says is the agent's: its own half-written files are in the directory,
+// A refusal of an unfinished checkout leaves what the marker says is the agent's: some of its files are in the directory,
 // and the next start finishes the checkout once the key is listed again. Taking the marker and the Git directory back would leave
 // a directory that holds files that the agent did not put there, as far as the next start can tell.
 func TestAnUnfinishedCheckoutThatIsRefusedKeepsItsMarkerAndFinishesWhenTheKeyIsListedAgain(t *testing.T) {
@@ -190,8 +190,8 @@ func TestAnUnfinishedCheckoutThatIsRefusedKeepsItsMarkerAndFinishesWhenTheKeyIsL
 		t.Fatal("the checkout that was to stop did not")
 	}
 	beforeCheckout = nil
-	// The checkout had begun to write a file, and what is there is not all of it.
-	write(t, l, fileA, "half of a fi")
+	// The checkout had put one of its files in place.
+	write(t, l, fileA, contentA)
 
 	_, err := Open(t.Context(), verifying(f.options(l, branchMain), other.allowed))
 

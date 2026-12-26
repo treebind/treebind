@@ -26,13 +26,14 @@ import (
 	"github.com/treebind/treebind/internal/agent/diskspace"
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
+	"github.com/treebind/treebind/internal/agent/place"
 )
 
-// Writes is what bringing the files of the work tree to the commit to writes, at most: the most room that the files need at any
-// moment, and the files that are new, less the ones that are removed. from is the commit that the files are of, or empty for all the
-// files of to. Git first removes the files that an update removes, and then writes the others one after the other, in the order of
-// their paths, each in place of the one it replaces. So a removal gives its room to all of them, and a file that shrinks only to
-// the ones after it: a rename needs no room, while a file that grows before one that shrinks needs what it grows by.
+// Writes is what bringing the files of the work tree to the commit to writes, at most: the most room, and the most files more, that it
+// needs at any moment. from is the commit that the files are of, or empty for all the files of to. The files that an update removes go
+// first and give their room to the others, so a rename needs none. The others come in groups, in the order of their paths, and a group is
+// written beside the files that it replaces before it takes their places (docs/adr/0105): it needs the room of all of its files, and
+// gives that of the ones before to the group after it.
 //
 // It counts on the side of too little (docs/adr/0051): a file by its size, which it takes at least on a file system that does not
 // compress, and a file that is removed by the blocks that it takes, at least the whole blocks of its size, but for one that has
@@ -41,7 +42,9 @@ import (
 // counts as nothing, and the reserve is then all that the step asks for: what could not be counted is the second value, in words
 // for the step to say, and is empty when all was.
 func Writes(ctx context.Context, runner *git.Runner, l layout.Layout, from, to string) (diskspace.Need, string) {
-	var freed, files int64
+	// now is what the files take more than before the step, and group what the files take that wait to be put in place, with what the ones
+	// give back that they replace.
+	var now, most, group, freed diskspace.Need
 	var paths []string
 	lstat, done := l.LstatWorkTree()
 	defer done()
@@ -56,8 +59,8 @@ func Writes(ctx context.Context, runner *git.Runner, l layout.Layout, from, to s
 				paths = append(paths, name)
 				continue
 			}
-			if bytes, inode, there := given(lstat, name); there {
-				freed, files = freed+bytes, files-inode
+			if there := given(lstat, name); there.is {
+				now.Bytes, now.Files = now.Bytes-there.bytes, now.Files-there.inodes
 			}
 		}
 		if len(paths) == 0 {
@@ -69,21 +72,25 @@ func Writes(ctx context.Context, runner *git.Runner, l layout.Layout, from, to s
 		return diskspace.Need{}, uncounted(err)
 	}
 	slices.SortFunc(entries, func(a, b treeEntry) int { return strings.Compare(a.path, b.path) })
-	now, most := -freed, int64(0)
 	for _, entry := range entries {
-		grows := entry.size
-		if entry.mode == modeLink {
+		there := given(lstat, entry.path)
+		if from == "" && there.is && there.size == entry.size {
+			// A first checkout that is finished has put it in place already, and does not write it again.
+			continue
+		}
+		if entry.mode != modeLink {
 			// A link that is short is kept in its inode, and a longer one is counted as nothing too, which is the side of too little.
-			grows = 0
+			group.Bytes += entry.size
 		}
-		bytes, inode, there := given(lstat, entry.path)
-		if !there {
-			inode = 0
+		group.Files++
+		freed.Bytes, freed.Files = freed.Bytes+there.bytes, freed.Files+there.inodes
+		most.Bytes, most.Files = max(most.Bytes, now.Bytes+group.Bytes), max(most.Files, now.Files+group.Files)
+		if group.Files == place.GroupFiles || group.Bytes >= place.GroupBytes {
+			now.Bytes, now.Files = now.Bytes+group.Bytes-freed.Bytes, now.Files+group.Files-freed.Files
+			group, freed = diskspace.Need{}, diskspace.Need{}
 		}
-		now, files = now+grows-bytes, files+1-inode
-		most = max(most, now)
 	}
-	return diskspace.Need{Bytes: most, Files: max(files, 0)}, ""
+	return most, ""
 }
 
 // uncounted says that the room of the files was not counted, for the message of the step.
@@ -145,17 +152,26 @@ func batches(paths []string) [][]string {
 // modeLink is the mode of a symbolic link in a tree.
 const modeLink = "120000"
 
-// given is the room and the inode that what the work tree has at the path gives back when Git removes it, and false when it has
-// nothing there that is not a directory: a directory that a file replaces is removed with the files below it, which the update
-// removes too. A file that has another name gives nothing back.
-func given(lstat func(name string) (fs.FileInfo, error), name string) (bytes, inode int64, there bool) {
-	// A path that cannot be looked at, as one behind a link out of the directory, has nothing there that gives anything back.
+// replaced is what the work tree has at the path of a file of a commit.
+type replaced struct {
+	// is says that something is there that is not a directory: a directory that a file replaces is removed with the files below it, which
+	// the update removes too.
+	is   bool
+	size int64
+	// bytes and inodes are what its removal gives back, which is nothing for a file that has another name.
+	bytes, inodes int64
+}
+
+// given is what the work tree has at the path. A path that cannot be looked at, as one behind a link out of the directory, has nothing
+// there that gives anything back.
+func given(lstat func(name string) (fs.FileInfo, error), name string) replaced {
 	info, err := lstat(name)
 	if err != nil || info.IsDir() {
-		return 0, 0, false
+		return replaced{}
 	}
+	there := replaced{is: true, size: info.Size()}
 	if bytes, sole := diskspace.Freed(info); sole {
-		return bytes, 1, true
+		there.bytes, there.inodes = bytes, 1
 	}
-	return 0, 0, true
+	return there
 }

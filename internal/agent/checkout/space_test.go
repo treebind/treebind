@@ -19,6 +19,7 @@ package checkout
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,11 @@ import (
 	"github.com/treebind/treebind/internal/agent/diskspace"
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
+	"github.com/treebind/treebind/internal/agent/place"
 )
+
+// fileBig is the largest file of a commit.
+const fileBig = "big.bin"
 
 // withRoom is a Probe of a volume that has the reserve and the bytes more, whichever it says when it is asked.
 func withRoom(more *int64) diskspace.Probe {
@@ -48,7 +53,7 @@ func TestTheFirstCheckoutWaitsForRoom(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			f.publish(branchMain, map[string]string{"big.bin": strings.Repeat("x", 1<<20)})
+			f.publish(branchMain, map[string]string{fileBig: strings.Repeat("x", 1<<20)})
 			l := f.layout(subPath)
 			more := short.room
 			o := f.options(l, branchMain)
@@ -67,7 +72,7 @@ func TestTheFirstCheckoutWaitsForRoom(t *testing.T) {
 			if !short.nothing && !strings.Contains(got.Message, "No file of the synced directory was written") {
 				t.Errorf("message = %q", got.Message)
 			}
-			if exists(filepath.Join(l.WorkTree, "big.bin")) {
+			if exists(filepath.Join(l.WorkTree, fileBig)) {
 				t.Error("a file was written")
 			}
 			// Only a try that asked the repository for its objects makes the next one wait longer.
@@ -77,7 +82,7 @@ func TestTheFirstCheckoutWaitsForRoom(t *testing.T) {
 
 			more = 2 << 20
 			made, err := Open(context.Background(), o)
-			if err != nil || made.Outcome != Cloned || !exists(filepath.Join(l.WorkTree, "big.bin")) {
+			if err != nil || made.Outcome != Cloned || !exists(filepath.Join(l.WorkTree, fileBig)) {
 				t.Fatalf("with room again: %+v, %v", made, err)
 			}
 		})
@@ -200,7 +205,7 @@ func TestAFirstCheckoutThatFetchedAndFindsNoRoomAfterItSaysSo(t *testing.T) {
 	}{
 		"for the index of an adoption":  {"read-tree", true, true},
 		"for the branch of an adoption": {"update-ref", true, true},
-		"for the files, after the mark": {"checkout", false, false},
+		"for the files, after the mark": {giveContents, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -228,6 +233,57 @@ func TestAFirstCheckoutThatFetchedAndFindsNoRoomAfterItSaysSo(t *testing.T) {
 				t.Fatalf("with room again: %+v, %v", made, err)
 			}
 		})
+	}
+}
+
+// What an unfinished checkout has put in place is not written again, and needs no room.
+func TestAFirstCheckoutThatIsFinishedNeedsNoRoomForTheFilesThatAreThere(t *testing.T) {
+	f := newFixture(t)
+	tip := f.publish(branchMain, map[string]string{fileBig: strings.Repeat("x", 3<<20), "other.bin": strings.Repeat("y", 1<<20)})
+	l := f.layout(subPath)
+	o := f.options(l, branchMain)
+	cutOff(t, o)
+	write(t, l, fileBig, strings.Repeat("x", 3<<20))
+	more := int64(1<<20 - 1)
+	o.Free = withRoom(&more)
+
+	_, err := Open(context.Background(), o)
+
+	wantReason(t, err, ReasonInsufficientSpace)
+	more++
+	if got, err := Open(context.Background(), o); err != nil || got.Commit != tip {
+		t.Errorf("with the room of the file that is not there: %+v, %v", got, err)
+	}
+}
+
+// The files of a group stand beside the ones that they replace until the group is whole, so it needs the room of all of them, and gives that of
+// the ones before to the group after it.
+func TestAnUpdateNeedsTheRoomOfOneGroupBesideTheFilesThatItReplaces(t *testing.T) {
+	const size = 8 << 10
+	f := newFixture(t)
+	content := func(letter string, n int) map[string]string {
+		files := map[string]string{}
+		for i := range n {
+			files[fmt.Sprintf("d%d/f%03d", i%3, i)] = strings.Repeat(letter, size)
+		}
+		return files
+	}
+	to := f.publish(branchMain, content("b", place.GroupFiles+44))
+	from := f.publish(branchMain, content("a", place.GroupFiles+44))
+	l := f.layout(subPath)
+	o := f.options(l, branchMain)
+	if _, err := Open(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	runner, err := git.New(RunnerOptions(l, o.Git))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	need, uncounted := Writes(context.Background(), runner, l, from, to)
+
+	if want := (diskspace.Need{Bytes: place.GroupFiles * size, Files: place.GroupFiles}); need != want || uncounted != "" {
+		t.Errorf("Writes = %+v, %q, want the room of one group, %+v", need, uncounted, want)
 	}
 }
 
@@ -262,7 +318,7 @@ func TestWhatAFileBehindALinkToADirectoryOutsideTheClaimWouldGiveBackIsNotCounte
 		t.Fatal(err)
 	}
 	away := t.TempDir()
-	for dir, name := range map[string]string{l.WorkTree: "here.bin", away: "big.bin"} {
+	for dir, name := range map[string]string{l.WorkTree: "here.bin", away: fileBig} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Repeat("x", 1<<16)), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -274,10 +330,10 @@ func TestWhatAFileBehindALinkToADirectoryOutsideTheClaimWouldGiveBackIsNotCounte
 	lstat, done := l.LstatWorkTree()
 	defer done()
 
-	if bytes, inode, there := given(lstat, "here.bin"); bytes < 1<<16 || inode != 1 || !there {
-		t.Errorf("a file of the claim gives back %d bytes and %d inode, there = %t", bytes, inode, there)
+	if there := given(lstat, "here.bin"); there.bytes < 1<<16 || there.inodes != 1 || !there.is {
+		t.Errorf("a file of the claim gives back %+v", there)
 	}
-	if bytes, inode, there := given(lstat, "out/big.bin"); bytes != 0 || inode != 0 || there {
-		t.Errorf("a file behind a link out of the claim gives back %d bytes and %d inode, there = %t, want nothing", bytes, inode, there)
+	if there := given(lstat, "out/"+fileBig); there != (replaced{}) {
+		t.Errorf("a file behind a link out of the claim gives back %+v, want nothing", there)
 	}
 }

@@ -43,12 +43,13 @@ import (
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
 	"github.com/treebind/treebind/internal/agent/owed"
+	"github.com/treebind/treebind/internal/agent/place"
 	"github.com/treebind/treebind/internal/agent/pushed"
 	"github.com/treebind/treebind/internal/agent/statefile"
 	"github.com/treebind/treebind/internal/agent/subtree"
 )
 
-// DefaultFetchTimeout is how long the first fetch and the checkout may take. A large
+// DefaultFetchTimeout is how long the first fetch may take, and each file of the checkout. A large
 // repository over a slow link needs far longer than the Runner's own timeout.
 const DefaultFetchTimeout = 30 * time.Minute
 
@@ -314,7 +315,7 @@ type Options struct {
 	// WorkTree and AllowGitDirInWorkTree are taken from Layout, and VerifyGitDir is always
 	// set.
 	Git git.Options
-	// FetchTimeout is how long the first fetch and the checkout may take.
+	// FetchTimeout is how long the first fetch may take, and each file of the checkout.
 	// DefaultFetchTimeout when it is zero.
 	FetchTimeout time.Duration
 	// Free says what the volume has free, which is asked before a fetch and before the files are written. diskspace.Of when
@@ -351,7 +352,7 @@ type Result struct {
 // Test hook, replaced only by tests.
 //
 // beforeCheckout is called after the marker is written and before the first file is, which
-// is where a crash would leave the directory half written.
+// is where a crash would leave the directory with some of the files.
 var beforeCheckout func() error
 
 // Open makes the checkout, or opens the one that is there, and returns what it did. A
@@ -473,8 +474,14 @@ func (c *checkout) existing(ctx context.Context, remote remoteState) (Result, er
 	// HEAD has no commit: a first checkout that did not finish, or one that was refused.
 	// The marker says whether the files in the directory are the agent's own.
 	if head == headsPrefix+c.branch {
-		if sha, ok := c.readMarker(); ok {
-			return c.resume(ctx, sha, remote)
+		if begun, ok := c.readMarker(); ok {
+			ours, err := c.isOfTheBranch(ctx, begun.commit, remote)
+			if err != nil {
+				return Result{}, err
+			}
+			if ours {
+				return c.resume(ctx, begun)
+			}
 		}
 	}
 	// Only what the agent made is cleared, and a repository that has not a commit may still
@@ -549,6 +556,10 @@ func (c *checkout) first(ctx context.Context, remote remoteState) (Result, error
 	if err != nil {
 		return Result{}, fail(ReasonCheckoutFailed, "the synced directory %s cannot be read: %v", c.Layout.WorkTree, err)
 	}
+	// A marker that is still there is of a checkout whose Git directory is gone, as after a person emptied it.
+	if err := c.removeMarker(); err != nil {
+		return Result{}, fail(ReasonCheckoutFailed, "the state directory %s cannot be written to: %v", c.Layout.StateDir, err)
+	}
 	if err := c.makeGitDir(ctx, remote); err != nil {
 		return Result{}, err
 	}
@@ -615,7 +626,10 @@ func (c *checkout) first(ctx context.Context, remote remoteState) (Result, error
 			err.Fetched = true
 			return Result{}, c.refuse(err)
 		}
-		result, err = c.populate(ctx, tip)
+		if err := c.writeMarker(tip); err != nil {
+			return Result{}, fail(ReasonCheckoutFailed, "the state directory %s cannot be written to: %v", c.Layout.StateDir, err)
+		}
+		result, err = c.populate(ctx, marker{commit: tip})
 	} else {
 		result, err = c.adopt(ctx, tip)
 	}
@@ -630,26 +644,44 @@ func (c *checkout) first(ctx context.Context, remote remoteState) (Result, error
 	return result, err
 }
 
-// populate writes the files of the commit into the directory and makes the branch. The
-// marker is written first and removed last, and the branch is made by the checkout
-// itself, after the files, so a branch with a commit means a checkout that finished.
-func (c *checkout) populate(ctx context.Context, tip string) (Result, error) {
-	if err := c.writeMarker(tip); err != nil {
-		return Result{}, fail(ReasonCheckoutFailed, "the state directory %s cannot be written to: %v", c.Layout.StateDir, err)
-	}
+// populate puts the files of the commit in the directory and makes the branch. The marker is
+// there before the first file and is removed last, and the branch is made after the files, so
+// a branch with a commit means a checkout that finished. The directory was empty when the
+// checkout began, and an application may have written to it since: a file that is not as the
+// commit has it is not written over (docs/adr/0105).
+func (c *checkout) populate(ctx context.Context, begun marker) (Result, error) {
 	c.owe()
 	if beforeCheckout != nil {
 		if err := beforeCheckout(); err != nil {
 			return Result{}, fail(ReasonCheckoutFailed, "%v", err)
 		}
 	}
-	// --force: the files in the directory are the agent's own, from an unfinished attempt,
-	// or there are none. -b and not -B: the branch has no commit here, and a branch that has
-	// one is not to be moved.
-	if _, err := c.git.RunTimeout(ctx, c.FetchTimeout, "checkout", "--quiet", "--force", "-b", c.branch, tip); err != nil {
+	files := place.New(place.Options{Layout: c.Layout, Git: c.git, Timeout: c.FetchTimeout, IgnoreMode: c.Git.IgnoreFileMode, Parts: begun.parts})
+	// Everything that is in the way is named before the first file is written.
+	err := files.Check(ctx, "", begun.commit)
+	if err == nil {
+		err = files.Put(ctx, "", begun.commit)
+	}
+	if inTheWay, ok := errors.AsType[*place.InTheWay](err); ok {
+		// The marker stays, so that the next try does not take the files that are there for somebody else's.
+		return Result{}, fail(ReasonDirectoryNotEmpty,
+			"%s does not match the branch %s: %s. Treebind does not write over data it did not put there. Move the files out of the "+
+				"directory, or make them as the branch has them, and the next try goes on",
+			c.Layout.WorkTree, c.branch, describeFiles(inTheWay.Paths))
+	}
+	if err != nil {
 		return Result{}, fail(ReasonCheckoutFailed, "the files cannot be written to %s: %v", c.Layout.WorkTree, err)
 	}
-	c.removeMarker()
+	if err := files.Index(ctx, begun.commit); err != nil {
+		return Result{}, fail(ReasonCheckoutFailed, "the files in %s cannot be listed: %v", c.Layout.WorkTree, err)
+	}
+	// The branch has no commit here, and one that has is not to be moved.
+	none := strings.Repeat("0", len(begun.commit))
+	if _, err := c.git.Run(ctx, "update-ref", headsPrefix+c.branch, begun.commit, none); err != nil {
+		return Result{}, fail(ReasonCheckoutFailed, "the branch %s cannot be made: %v", c.branch, err)
+	}
+	// One that stays does no harm: the branch has a commit, and the next start tries again.
+	_ = c.removeMarker()
 	return c.result(ctx, Cloned)
 }
 
@@ -663,7 +695,7 @@ func (c *checkout) adopt(ctx context.Context, tip string) (Result, error) {
 		return Result{}, fail(ReasonCheckoutFailed, "the files in %s cannot be compared: %v", c.Layout.WorkTree, err)
 	}
 	// --modified reports the files that are deleted too.
-	args := []string{"ls-files", "-z", "--modified", "--others"}
+	args := []string{"ls-files", "-z", "--modified", "--others", "--exclude=" + place.Aside}
 	if c.Layout.GitDirInWorkTree {
 		// The state directory is the agent's, not part of what is compared.
 		args = append(args, "--exclude=/"+config.StateDirName)
@@ -702,7 +734,7 @@ func (c *checkout) owe() {
 // of the same repository, whatever address it is reached at, from one of another, which
 // a sync that follows the remote could otherwise overwrite local work with.
 func (c *checkout) reopen(ctx context.Context, remote remoteState) (Result, error) {
-	c.removeMarker()
+	_ = c.removeMarker()
 	if err := c.checkHeld(ctx, "HEAD"); err != nil {
 		return Result{}, err
 	}
@@ -738,47 +770,65 @@ func (c *checkout) mismatch() *Error {
 		c.Layout.GitDir, c.branch, c.Layout.GitDir)
 }
 
-// resume finishes a first checkout that stopped half way, which the marker says the agent
-// started in a directory that was empty.
-func (c *checkout) resume(ctx context.Context, sha string, remote remoteState) (Result, error) {
-	_, present, err := c.try(ctx, "rev-parse", "--verify", "--quiet", sha+"^{commit}")
+// isOfTheBranch says whether the commit of a marker is there, and is one of the branch and the directory that the Treebind names now. The
+// marker says nothing of what is in the directory otherwise, and the checkout is judged afresh.
+func (c *checkout) isOfTheBranch(ctx context.Context, commit string, remote remoteState) (bool, error) {
+	if remote.tip == "" || c.checkPath() != nil {
+		return false, nil
+	}
+	_, present, err := c.try(ctx, "rev-parse", "--verify", "--quiet", commit+"^{commit}")
 	if err != nil {
-		return Result{}, fail(ReasonCheckoutFailed, "the checkout in %s cannot be read: %v", c.Layout.GitDir, err)
+		return false, fail(ReasonCheckoutFailed, "the checkout in %s cannot be read: %v", c.Layout.GitDir, err)
 	}
 	if !present {
-		// The commit the marker names is gone, for example because the objects were lost. The
-		// files are still the agent's own, so check out what the branch is at now.
-		if remote.tip == "" {
-			return Result{}, fail(ReasonCheckoutFailed,
-				"the unfinished checkout in %s names a commit that is gone, and the repository has none to put in its place",
-				c.Layout.GitDir)
-		}
-		tip, err := c.fetch(ctx, remote.tip, false)
-		if err != nil {
-			return Result{}, err
-		}
-		if err := c.checkReserved(ctx, tip); err != nil {
-			return Result{}, c.refuse(err)
-		}
-		sha = tip
+		return false, nil
 	}
+	// The commit was fetched as the tip of the branch, or is the snapshot of it. Nothing is asked for when that is still the tip.
+	fetched := remotePrefix + c.branch
+	if c.projector != nil {
+		fetched = subtree.RealRef(c.branch)
+	}
+	held, _, err := c.try(ctx, "rev-parse", "--verify", "--quiet", fetched+"^{commit}")
+	if err != nil {
+		return false, fail(ReasonCheckoutFailed, "the checkout in %s cannot be read: %v", c.Layout.GitDir, err)
+	}
+	if held == remote.tip {
+		return true, nil
+	}
+	_, err = c.fetch(ctx, remote.tip, true)
+	if other, ok := errors.AsType[*Error](err); ok && other.Reason == ReasonRepositoryMismatch {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, related, err := c.try(ctx, "merge-base", commit, remotePrefix+c.branch)
+	if err != nil {
+		return false, fail(ReasonCheckoutFailed, "the checkout in %s cannot be compared with the repository: %v", c.Layout.GitDir, err)
+	}
+	return related, nil
+}
+
+// resume finishes a first checkout that stopped half way, which the marker says the agent
+// began in a directory that was empty.
+func (c *checkout) resume(ctx context.Context, begun marker) (Result, error) {
 	// Asked again: the file of signers is read at every start, and one that no longer lists the key of the commit stops the checkout
 	// before it writes more. Nothing is taken back: files of the unfinished checkout may be there, and the marker and the Git
 	// directory are what tell the next start that they are the agent's, so that it finishes the checkout once the key is listed again.
-	if err := c.checkSigned(ctx, sha); err != nil {
+	if err := c.checkSigned(ctx, begun.commit); err != nil {
 		return Result{}, err
 	}
-	if err := c.checkHeld(ctx, sha); err != nil {
+	if err := c.checkHeld(ctx, begun.commit); err != nil {
 		return Result{}, err
 	}
-	if err := c.roomForFiles(ctx, sha); err != nil {
+	if err := c.roomForFiles(ctx, begun.commit); err != nil {
 		return Result{}, err
 	}
 	// A crash leaves the lock of the index. Only one agent writes here (NFR-1).
 	if err := os.Remove(filepath.Join(c.Layout.GitDir, "index.lock")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Result{}, fail(ReasonCheckoutFailed, "the lock of the unfinished checkout cannot be removed: %v", err)
 	}
-	return c.populate(ctx, sha)
+	return c.populate(ctx, begun)
 }
 
 // checkSigned verifies the commit of the repository that a checkout at commit brings in: the commit itself for the whole

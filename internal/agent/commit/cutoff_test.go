@@ -40,21 +40,18 @@ const (
 	fileAdded = "added.txt"
 	// fileApp is a file that the application writes while the update waits to be put right.
 	fileApp = "app.txt"
-	// updatedB is what the update makes of fileB, and halfB the start of it, which is what a write that was cut off leaves.
-	updatedB = "b, updated\n"
-	halfB    = "b, upd"
 )
 
-// update is what the update makes of the files.
-var update = map[string]string{fileA: "a, updated\n", fileAdded: "added\n", fileB: updatedB, fileC: "c, updated\n"}
+// update is what the update makes of the files. It has as many others that fileB is the first of a second group, which is put in place
+// after the first.
+var update = gittest.SecondGroup(map[string]string{fileA: "a, updated\n", fileAdded: "added\n", fileB: "b, updated\n", fileC: "c, updated\n"}, fileB)
 
 // cutOff applies an update of the files with a Git that is killed in the middle of them, at fileB, as a kernel that is short of
-// memory does, and returns the commit that it went to. What the update leaves is fileA and fileAdded written whole, fileB not there
-// and fileC as it was; fileB is then given the start of its new content by hand, as the tests of the pull do, because Git writes a
-// file with one write and the state of a file that is the start of the new one cannot be had on cue.
+// memory does, and returns the commit that it went to. What the update leaves is fileA and fileAdded as it has them, and fileB
+// and fileC as they were.
 func (w *world) cutOff() string {
 	w.t.Helper()
-	held := w.f.HoldMerge(fileB)
+	held := w.f.HoldFiles(2)
 	tip := w.f.Publish(branchMain, update)
 	options := pull.Options{Layout: w.l, URL: w.f.URL, Branch: branchMain, Git: w.f.GitOptions()}
 	options.Git.Git = held.Binary
@@ -70,15 +67,14 @@ func (w *world) cutOff() string {
 	held.WaitHeld()
 	held.Kill()
 	if err := <-done; err == nil {
-		w.t.Fatal("the pull of the merge that was killed did not fail")
+		w.t.Fatal("the pull whose Git was killed did not fail")
 	}
-	if gittest.Read(w.t, w.l, fileA) != update[fileA] || gittest.Exists(w.path(fileB)) || gittest.Read(w.t, w.l, fileC) != "c\n" {
-		w.t.Fatal("the update was not cut off in the middle of the files: the test does not hold the merge where it means to")
+	if gittest.Read(w.t, w.l, fileA) != update[fileA] || gittest.Read(w.t, w.l, fileB) != "b\n" || gittest.Read(w.t, w.l, fileC) != "c\n" {
+		w.t.Fatal("the update was not cut off in the middle of the files: the test does not hold it where it means to")
 	}
 	if cut, err := pull.UpdateCutOff(w.l); err != nil || !cut {
-		w.t.Fatalf("UpdateCutOff = %v, %v after the merge was killed, want the journal there", cut, err)
+		w.t.Fatalf("UpdateCutOff = %v, %v after its Git was killed, want the journal there", cut, err)
 	}
-	w.write(fileB, halfB)
 	return tip
 }
 
@@ -121,12 +117,10 @@ func TestNothingIsCommittedWhileAnUpdateThatWasCutOffIsNotPutRightAndTheApplicat
 	// The application writes a file of its own while the update waits to be put right.
 	w.write(fileApp, "the application's\n")
 
-	// What the scan lists is the files that the update wrote, the half one among them, beside the application's. The lock of the
-	// index that the killed Git left is gone, as the agent removes it before a commit, so that nothing but the journal is in the way.
-	w.clearLocks()
+	// What the scan lists is the files that the update wrote, beside the application's.
 	listed := w.changes()
-	if got, want := pathsOf(listed), []string{fileA, fileAdded, fileApp, fileB}; !slices.Equal(got, want) {
-		t.Fatalf("the scan lists %q, want %q: the update's files are what it takes for changes", got, want)
+	if got := pathsOf(listed); !slices.Contains(got, fileA) || !slices.Contains(got, fileAdded) || !slices.Contains(got, fileApp) {
+		t.Fatalf("the scan lists %q, want the update's files and the application's: they are what it takes for changes", got)
 	}
 	got, err := w.committer.Commit(context.Background(), listed)
 	if err != nil || !reflect.DeepEqual(got, Result{Outcome: Deferred}) {
@@ -148,8 +142,8 @@ func TestNothingIsCommittedWhileAnUpdateThatWasCutOffIsNotPutRightAndTheApplicat
 	// The pull puts the update right: it undoes it, applies it again, and the files are whole.
 	pulled := w.repairs()
 	if pulled.Outcome != pull.Advanced || pulled.To != tip ||
-		!strings.Contains(pulled.Repaired, "was cut off, and was undone, and the next pull applies it again: 2 file(s) put back, 1 removed") {
-		t.Fatalf("pull = %+v, want the update undone, 2 files put back and 1 removed, and applied", pulled)
+		!strings.Contains(pulled.Repaired, "was cut off, and was undone, and the next pull applies it again: 1 file(s) put back, 255 removed") {
+		t.Fatalf("pull = %+v, want the update undone, 1 file put back and 255 removed, and applied", pulled)
 	}
 	for name, want := range update {
 		if got := gittest.Read(t, w.l, name); got != want {

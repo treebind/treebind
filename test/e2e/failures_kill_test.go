@@ -52,10 +52,10 @@ const (
 	// updateJournal is there from just before the files of an update are written until just after (internal/agent/pull).
 	updateJournal = agentStateDir + "/updating"
 
-	// burstFiles small files are written in burstDir at once. On a laptop Git stages 3000 of them in about 0.4 seconds and writes
-	// them in a fast-forward in about 0.15 seconds, and on kind there the watch looked every 4 to 7 microseconds. With their
-	// objects they take about 25 MB of the volume. Their names are numbers of one width from burstFirst, so that the order of the
-	// names, in which Git writes them, is the order of the numbers.
+	// burstFiles small files are written in burstDir at once. On a laptop Git stages 3000 of them in about 0.4 seconds, and the
+	// agent puts them in place in groups of 256, each after a wait for the disk. On kind there the watch looked every 4 to 7
+	// microseconds. With their objects they take about 25 MB of the volume. Their names are numbers of one width from burstFirst,
+	// so that the order of the names, in which the agent puts them in place, is the order of the numbers.
 	burstFiles = 3000
 	burstFirst = 10000
 	burstDir   = "burst"
@@ -108,8 +108,8 @@ func killMidStep() {
 		// The first scan of a start comes at once, and the first pull after a phase that is drawn from the name of the Treebind
 		// (syncloop.Phase); it is the pull that undoes an update that was cut off. Before #232 was fixed, a phase longer than the
 		// settle time let the scan find the files that the update had written and commit them as the application's first: on kind,
-		// with this name and its phase of 3.9s, the new agent committed the 12 files that the update had written, the last of them
-		// half, and its pull resolved a conflict by followRemote and removed the journal without undoing anything. The agent now
+		// with this name and its phase of 3.9s, the new agent committed the 12 files that the update had written, and its pull
+		// resolved a conflict by followRemote and removed the journal without undoing anything. The agent now
 		// commits nothing while the journal of the update is there, and its first pull after such a start does not wait for the
 		// phase (docs/adr/0028). The spec checks that the phase of the name is longer than the settle time, so that it holds by
 		// that order and not by the luck of the name, and that nothing was committed before the update was undone.
@@ -160,8 +160,8 @@ func killInStaging(t syncTarget) {
 	t.expectRestarts(before, 1)
 }
 
-// killInUpdate kills the agent, from the node, while the fast-forward of a pull writes a burst of files that was pushed from Git,
-// with the first of them written and the last not yet, and checks that the container comes back once in the same pod, that the
+// killInUpdate kills the agent, from the node, while the update of a pull puts a burst of files in place that was pushed from Git,
+// with the first of them there and the last not yet, and checks that the container comes back once in the same pod, that the
 // new agent commits nothing before it undoes the update that was cut off and applies it again, and that each file in the pod of
 // the application is whole.
 func killInUpdate(t syncTarget) {
@@ -191,7 +191,7 @@ func killInUpdate(t syncTarget) {
 	Expect(undone).NotTo(BeNil(), "the new agent did not say that it undid an update that was cut off")
 	removed, err := strconv.Atoi(logs[undone[2]:undone[3]])
 	Expect(err).NotTo(HaveOccurred())
-	// The files that the update had written, and the one it was writing, were the agent's own, and were removed.
+	// The files that the update had put in place were the agent's own, and were removed.
 	Expect(removed).To(BeNumerically(">", 0), "the update that was cut off had written no file")
 	Expect(removed).To(BeNumerically("<", burstFiles), "the update that was cut off had written every file")
 

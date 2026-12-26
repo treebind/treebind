@@ -54,8 +54,10 @@ const (
 type Monitor struct {
 	now func() time.Time
 
-	mu       sync.Mutex
-	due      time.Time
+	mu  sync.Mutex
+	due time.Time
+	// steps is when each of the steps is due that are under way, the outer one first.
+	steps    []time.Time
 	finished bool
 }
 
@@ -77,6 +79,28 @@ func (m *Monitor) Beat(promise time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.due = m.now().Add(max(promise, 0))
+}
+
+// Begin is the beat of a step that takes up to promise, and returns what says that the step has ended: the code that follows it has Work.
+// A step can begin within another, as a Git command does that runs while the output of another is read. What is left of the promise of the
+// outer one holds again then, when that is more.
+func (m *Monitor) Begin(promise time.Duration) (ended func()) {
+	m.Beat(promise)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	around := len(m.steps)
+	m.steps = append(m.steps, m.due)
+	return func() {
+		m.Beat(Work)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.steps = m.steps[:min(around, len(m.steps))]
+		for _, due := range m.steps {
+			if due.After(m.due) {
+				m.due = due
+			}
+		}
+	}
 }
 
 // Finish says that the loop has nothing more to do and has not stopped: a Treebind whose settings no wait

@@ -5,6 +5,7 @@ seconds when it is not set, it asks the repository for the tip of the branch, an
 commit it brings it into your directory. The decisions behind it are in
 [ADR 0020](adr/0020-the-agent-pulls-by-fast-forward-and-never-writes-over-a-local-edit.md) and
 [ADR 0024](adr/0024-the-agent-pulls-on-a-schedule-that-spreads-the-load-and-waits-longer-while-the-repository-fails.md),
+how it writes the files is in [ADR 0105](adr/0105-each-file-of-an-update-is-put-in-place-whole.md),
 and what it does before it removes files is in [ADR 0026](adr/0026-the-agent-refuses-an-update-that-removes-many-files-and-keeps-the-commit-it-came-from.md).
 
 The result is the check `Pull` in the agent's report, and a line in its log when what it says changes:
@@ -18,8 +19,13 @@ kubectl describe treebind <name>
 
 - **It never writes over your application's edits.** An update that would change a file that has a local edit
   or that the application removed, or that would put a file where the application made one of its own, is not applied at
-  all. A file that the application replaced by a link, in the place of its directory, is a removal of the files below it. A file that a
-  `.gitignore` hides is the application's too. Every other local edit stays as it is.
+  all, unless the application did the same as the update. A file that the application replaced by a link, in the place of its directory, is a removal of the files below it. A file that a
+  `.gitignore` hides is the application's too. Every other local edit stays as it is. The agent looks at each file again right before
+  it replaces it, so this holds for what your application writes while an update is applied, too: the update is undone then.
+- **Your application never reads a part of a file.** The agent writes each file beside the one that it replaces, under a name like
+  `.treebind-1a2b3c4d5e6f7a8b.tmp`, and gives it its name when it is whole, in one step. A program that keeps a file open has the old one
+  until it opens the file again, and one that watches the directory sees a rename (`IN_MOVED_TO` of inotify). The files of an update are
+  replaced one after the other and not all at once.
 - **It applies a fast-forward, and resolves a conflict by the policy.** When the repository and your directory each have
   commits that the other lacks, a `bidirectional` Treebind brings them together with `spec.sync.conflictPolicy` (see
   [conflicts](conflicts.md)): `followRemote`, the default, makes the repository win, and `followLocal` makes your directory
@@ -31,9 +37,9 @@ kubectl describe treebind <name>
   applied, and the check says `TooManyDeletions`. See [the deletion guard](deletion-guard.md).
 - **It keeps where your directory was before an update.** The commit it was at is kept under
   `refs/treebind/recovery/<n>`, so that removed files can be got back. The same page says how.
-- **It undoes an update that was cut off.** A Git that is killed in the middle of the files of an update leaves some of
-  them written. The pull that follows puts back the ones that are the agent's own, says so in the check, and applies the
-  update again. A file that is yours is left, and the pull is `Blocked` by it. Until then nothing is committed, and the
+- **It undoes an update that was cut off.** An agent that is killed in the middle of the files of an update leaves some of
+  them new and the others as they were. The pull that follows puts back the ones that are the agent's own, says so in the check, and
+  applies the update again. A file that is yours is left, and the pull is `Blocked` by it. Until then nothing is committed, and the
   first pull after a start that finds such an update comes at once. It makes the index again when it cannot be read.
   See [the Git directory](git-directory.md).
 - **It does not cut off an update that is writing files.** When the agent is told to stop, the update that is

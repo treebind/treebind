@@ -28,15 +28,16 @@ import (
 	"regexp"
 
 	"github.com/treebind/treebind/internal/agent/layout"
+	"github.com/treebind/treebind/internal/agent/statefile"
 )
 
 // journalName is the file in the state directory that says the agent began to apply an update, and has
-// not said that it is done. It is written before the merge and removed after it, so that a start that
-// finds it knows that the files the update changes may be half written (docs/adr/0028).
+// not said that it is done. It is written before the first file and removed after the last, so that a start that
+// finds it knows that some files may be those of the update and others not (docs/adr/0028).
 const journalName = "updating"
 
 // UpdateCutOff says whether the journal of an update is in the state directory of the layout: a pull began to apply an
-// update and did not end it, so that the files that the update changes may be half written, and are the agent's to put
+// update and did not end it, so that some of the files that it changes are those of the update, and are the agent's to put
 // back and not the application's to commit. Only the repair puts them right and removes the journal (docs/adr/0028): the
 // pull begins with it, and the agent runs it at once after a pull that failed (Puller.Recover). The commit step commits
 // nothing while the journal is there, and the first pull of a start that finds it does not wait for its phase. It looks with one stat and reads nothing: a journal that cannot be used is
@@ -64,42 +65,29 @@ var commitID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // journal is the update that was begun: the commit the checkout was at, which is empty when it had none,
 // and the commit it was going to.
+//
+// The order of the fields tells who wrote it. Releases up to v0.1.0-beta.2 have the version first, and had Git write the files, which
+// it does in place, so that a kill leaves a part of one. This agent has it last. A field of its own would say it better, and is
+// one that those releases do not take: after a downgrade they would ignore the journal, and commit half of the update.
 type journal struct {
-	Version int    `json:"version"`
 	From    string `json:"from"`
 	To      string `json:"to"`
+	Version int    `json:"version"`
+
+	// parts says that Git was writing the files.
+	parts bool
 }
 
-// writeJournal records the update that is about to be applied. It is written to a file of its own and
-// renamed into place, so that it is there whole or not at all.
+// versionFirst is how a journal begins that says that Git was writing the files.
+var versionFirst = []byte(`{"version":`)
+
+// writeJournal records the update that is about to be applied.
 func (p *Puller) writeJournal(from, to string) error {
 	data, err := json.Marshal(journal{Version: journalVersion, From: from, To: to})
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(p.o.Layout.StateDir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	const temporary = journalName + ".new"
-	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(append(data, '\n'))
-	if err == nil {
-		// The journal says what a start that is not the end of this process has to look for.
-		err = file.Sync()
-	}
-	if closed := file.Close(); err == nil {
-		err = closed
-	}
-	if err != nil {
-		_ = root.Remove(temporary)
-		return err
-	}
-	return root.Rename(temporary, journalName)
+	return statefile.Write(p.o.Layout.StateDir, journalName, append(data, '\n'))
 }
 
 // readJournal looks for the journal with one stat, and reads it when it is there. present is false when
@@ -144,6 +132,7 @@ func (p *Puller) readJournal() (j journal, present bool, problem error) {
 	case j.From == j.To:
 		return journal{}, true, errors.New("it names one commit for both ends of the update")
 	}
+	j.parts = bytes.HasPrefix(data, versionFirst)
 	return j, true, nil
 }
 

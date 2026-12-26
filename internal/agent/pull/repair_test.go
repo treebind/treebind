@@ -31,8 +31,8 @@ import (
 )
 
 // An update that was killed in the middle of the files is put back, and the next pull applies it (docs/adr/0028).
-// The kill is a real one: the merge of the pull is held by a filter or a hook while it writes, and is killed
-// with SIGKILL, so that it leaves what an out-of-memory kill or a lost node leaves.
+// The kill is a real one: a Git of the pull is held between two groups of files, or at the branch, and is killed
+// with SIGKILL, as the kernel does for memory.
 
 const (
 	oldA   = "a1\n"
@@ -44,14 +44,20 @@ const (
 	newC   = "c2\n"
 	newD   = "d2\n"
 	noteUn = "was cut off, and was undone"
+	// What the undoing of an update that was cut off at fileB says: fileA and fileE are put back, and the others of the first group,
+	// which are new, are removed.
+	putBackHere = "2 file(s) put back, 255 removed"
 )
 
 // before is the repository before the update, and after is what the update does: it changes a, b and c, adds d, and
-// removes e.
+// removes e. It has as many other files that b is the first of a second group, which is put in place after a.
 var (
 	before = map[string]string{fileA: oldA, fileB: oldB, fileC: oldC, fileE: oldE}
-	update = map[string]string{fileA: newA, fileB: newB, fileC: newC, fileD: newD, fileE: ""}
+	update = gittest.SecondGroup(map[string]string{fileA: newA, fileB: newB, fileC: newC, fileD: newD, fileE: ""}, fileB)
 )
+
+// atFileB holds the update when a is in its place and b is not.
+func atFileB(f *gittest.Fixture) *gittest.HeldGit { return f.HoldFiles(2) }
 
 // cut is a checkout whose update was cut off, and the agent that starts again after it.
 type cut struct {
@@ -61,10 +67,10 @@ type cut struct {
 	killed error
 }
 
-// cutOff makes a checkout, publishes the update, applies it with a merge that hold keeps in the middle, kills the
-// merge, and returns a world whose Puller is a new one, as a restart makes. The locks that the killed Git left are
+// cutOff makes a checkout, publishes the update, applies it with a Git that hold keeps in the middle, kills that, and
+// returns a world whose Puller is a new one, as a restart makes. The locks that the killed Git left are
 // removed, as the agent removes them before a pull.
-func cutOff(t *testing.T, sub string, hold func(f *gittest.Fixture) *gittest.HeldMerge) *cut {
+func cutOff(t *testing.T, sub string, hold func(f *gittest.Fixture) *gittest.HeldGit) *cut {
 	t.Helper()
 	w := newWorldOf(t, sub, before)
 	held := hold(w.f)
@@ -81,7 +87,7 @@ func cutOff(t *testing.T, sub string, hold func(f *gittest.Fixture) *gittest.Hel
 	held.Kill()
 	killedErr := <-done
 	if killedErr == nil {
-		t.Fatal("the pull of the merge that was killed did not fail")
+		t.Fatal("the pull whose Git was killed did not fail")
 	}
 	if _, err := git.RemoveStaleLocks(w.l.GitDir); err != nil {
 		t.Fatal(err)
@@ -121,10 +127,10 @@ func journalPresent(w *world) bool {
 
 func TestAnUpdateThatWasKilledInTheMiddleOfTheFilesIsUndoneAndTheNextPullAppliesIt(t *testing.T) {
 	eachLayout(t, func(t *testing.T, sub string) {
-		c := cutOff(t, sub, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMerge(fileB) })
-		// What the kill left: a is written, b is gone, c is not reached, d is not there yet, and e is deleted.
-		if got, want := c.files(t), map[string]string{fileA: newA, fileC: oldC}; !sameFiles(got, want) {
-			t.Fatalf("the cut-off update left %v, want %v: the test does not hold the merge where it means to", got, want)
+		c := cutOff(t, sub, atFileB)
+		// What the kill left: a is in its place, b and c are as they were, d is not there yet, and e is deleted.
+		if got, want := c.files(t), map[string]string{fileA: newA, fileB: oldB, fileC: oldC}; !sameFiles(got, want) {
+			t.Fatalf("the cut-off update left %v, want %v: the test does not hold it where it means to", got, want)
 		}
 		if !journalPresent(c.world) {
 			t.Fatal("the journal of the update is not there after the kill")
@@ -135,11 +141,11 @@ func TestAnUpdateThatWasKilledInTheMiddleOfTheFilesIsUndoneAndTheNextPullApplies
 		if failure != nil {
 			t.Fatal(failure)
 		}
-		if !strings.Contains(note, noteUn) || !strings.Contains(note, "2 file(s) put back, 0 removed") {
-			t.Errorf("repair says %q, want the update undone, with 2 files put back and none removed", note)
+		if !strings.Contains(note, noteUn) || !strings.Contains(note, putBackHere) {
+			t.Errorf("repair says %q, want the update undone, with %s", note, putBackHere)
 		}
-		if got, want := c.files(t), map[string]string{fileA: oldA, fileB: oldB, fileC: oldC}; !sameFiles(got, want) {
-			t.Errorf("after the repair the files are %v, want %v: the update is undone, and what it deletes is left", got, want)
+		if got := c.files(t); !sameFiles(got, before) || c.dirty(t) != "" {
+			t.Errorf("after the repair the files are %v and the status is %q, want %v and a clean checkout", got, c.dirty(t), before)
 		}
 		if c.head() != c.from || journalPresent(c.world) {
 			t.Errorf("HEAD = %s, journal present %v, want the commit before and no journal: a repair applies no update", c.head(), journalPresent(c.world))
@@ -157,10 +163,9 @@ func TestAnUpdateThatWasKilledInTheMiddleOfTheFilesIsUndoneAndTheNextPullApplies
 }
 
 func TestAnUpdateThatWasKilledAfterItsFilesAndItsIndexIsUndoneToo(t *testing.T) {
-	// The merge was killed at the update of the branch: every file and the index are the update's, and HEAD is the
-	// commit before. The files are put back by the same rule, and the index is reset first, so that they are put
-	// back as the commit before has them.
-	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMergeAtRef("refs/heads/main") })
+	// The update of the branch was killed: every file and the index are the update's, and HEAD is the commit before. The
+	// index is reset first, and the files are put back by the same rule.
+	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldGit { return f.HoldBranch(branchMain) })
 	if got := c.dirty(t); !strings.Contains(got, "M  a.json") {
 		t.Fatalf("status = %q, want the update staged", got)
 	}
@@ -170,26 +175,13 @@ func TestAnUpdateThatWasKilledAfterItsFilesAndItsIndexIsUndoneToo(t *testing.T) 
 	if err != nil || got.Outcome != Advanced || got.To != c.to {
 		t.Fatalf("pull = %+v, %v, want the update applied", got, err)
 	}
-	for _, want := range []string{"the index had files staged", noteUn, "3 file(s) put back, 1 removed"} {
+	for _, want := range []string{"the index had files staged", noteUn, "4 file(s) put back, 256 removed"} {
 		if !strings.Contains(got.Repaired, want) {
 			t.Errorf("repaired = %q, want it to say %q", got.Repaired, want)
 		}
 	}
 	if want := map[string]string{fileA: newA, fileB: newB, fileC: newC, fileD: newD}; !sameFiles(c.files(t), want) || c.dirty(t) != "" {
 		t.Errorf("files = %v, status %q, want the files of the update, and a clean checkout", c.files(t), c.dirty(t))
-	}
-}
-
-func TestAnUpdateThatWasKilledBeforeItWroteAFileHasNothingToPutBack(t *testing.T) {
-	c := cutOff(t, subPath, func(f *gittest.Fixture) *gittest.HeldMerge { return f.HoldMergeAtRef("ORIG_HEAD") })
-
-	got, err := c.pull(t)
-
-	if err != nil || got.Outcome != Advanced {
-		t.Fatalf("pull = %+v, %v, want the update applied", got, err)
-	}
-	if !strings.Contains(got.Repaired, "0 file(s) put back, 0 removed") || journalPresent(c.world) {
-		t.Errorf("repaired = %q, journal present %v, want an update that had changed no file, and no journal", got.Repaired, journalPresent(c.world))
 	}
 }
 
@@ -201,8 +193,8 @@ func TestTheFirstUpdateOfACheckoutWithNoCommitIsUndoneToo(t *testing.T) {
 	if made, err := checkoutOpen(t, f, l); err != nil || made != "" {
 		t.Fatalf("checkout = %q, %v, want one with no commit", made, err)
 	}
-	held := f.HoldMerge(fileB)
-	to := f.Publish(branchMain, map[string]string{fileA: oldA, fileB: oldB, fileC: oldC})
+	held := atFileB(f)
+	to := f.Publish(branchMain, gittest.SecondGroup(map[string]string{fileA: oldA, fileB: oldB, fileC: oldC}, fileB))
 	killed := puller(t, f, l, func(o *Options) { o.Git.Git = held.Binary })
 	done := make(chan error, 1)
 	go func() {
@@ -212,14 +204,14 @@ func TestTheFirstUpdateOfACheckoutWithNoCommitIsUndoneToo(t *testing.T) {
 	held.WaitHeld()
 	held.Kill()
 	if err := <-done; err == nil {
-		t.Fatal("the pull of the merge that was killed did not fail")
+		t.Fatal("the pull whose Git was killed did not fail")
 	}
 	if _, err := git.RemoveStaleLocks(l.GitDir); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{f: f, l: l, puller: puller(t, f, l)}
 	if !gittest.Exists(filepath.Join(l.WorkTree, fileA)) {
-		t.Fatal("the cut-off update wrote no file: the test does not hold the merge where it means to")
+		t.Fatal("the cut-off update wrote no file: the test does not hold it where it means to")
 	}
 
 	got, err := w.pull(t)
@@ -242,7 +234,7 @@ func TestAJournalOfAnUpdateThatFinishedIsRemovedAndNothingIsTouched(t *testing.T
 	if got, err := w.pull(t); err != nil || got.Outcome != Advanced {
 		t.Fatalf("pull = %+v, %v", got, err)
 	}
-	// The pull ended after the merge and before the journal was removed.
+	// The pull ended after the branch was moved and before the journal was removed.
 	if err := w.puller.writeJournal(from, to); err != nil {
 		t.Fatal(err)
 	}
@@ -350,35 +342,4 @@ func checkoutOpen(t *testing.T, f *gittest.Fixture, l layout.Layout) (string, er
 	t.Helper()
 	made, err := checkout.Open(context.Background(), f.CheckoutOptions(l, branchMain))
 	return made.Commit, err
-}
-
-// What is compared with is the id of an object, of either format, and anything else is a mistake and not a file that differs.
-func TestAFileIsComparedOnlyWithTheIDOfAnObject(t *testing.T) {
-	root, err := os.OpenRoot(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-	if err := root.WriteFile(fileA, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	at, err := look(root, fileA)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for id, want := range map[string]bool{
-		"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391":                         true, // the empty file, as Git names it
-		"473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813": true,
-		strings.Repeat("0", 40):                                            false,
-	} {
-		if same, err := at.is("100644", id); err != nil || same != want {
-			t.Errorf("the empty file is %s: %t, %v, want %t", id, same, err, want)
-		}
-	}
-	for _, id := range []string{"", "e69de29", strings.Repeat("0", 41)} {
-		if same, err := at.is("100644", id); err == nil || same {
-			t.Errorf("the empty file is %q: %t, %v, want an error", id, same, err)
-		}
-	}
 }

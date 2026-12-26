@@ -161,8 +161,8 @@ func lockFailed(err error) *preflight.Result {
 // agent: nothing is written without it (NFR-1). That includes a loss that the release finds, when the agent was told
 // to stop first.
 func (a *agent) keepLock(held *lock.Lock) {
-	// The heartbeat goes on after the agent was told to stop, while what it writes with is stopping: the merge of an
-	// update drains for up to WorkGrace, and it writes under the lock, so another agent has to see the lock renewed
+	// The heartbeat goes on after the agent was told to stop, while what it writes with is stopping: an update that has
+	// begun drains for up to WorkGrace, and it writes under the lock, so another agent has to see the lock renewed
 	// until then. The heartbeat ends once the work has ended, or when Run has returned without waiting for it, and the
 	// lock is then left to run out.
 	keeping, stopKeeping := context.WithCancel(context.Background())

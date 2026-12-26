@@ -92,50 +92,68 @@ func TestOpenReopensACheckoutWhenTheRepositoryHasNoCommitsNow(t *testing.T) {
 	}
 }
 
-func TestOpenChecksOutTheTipWhenTheMarkerNamesACommitThatIsGone(t *testing.T) {
-	f := newFixture(t)
-	tip := f.publish(branchMain, tracked)
-	l := f.layout(subPath)
-	beforeCheckout = func() error { return errors.New("the pod was killed") }
-	t.Cleanup(func() { beforeCheckout = nil })
-	if _, err := open(t, f, l, branchMain); err == nil {
-		t.Fatal("the simulated crash did not stop the checkout")
-	}
-	beforeCheckout = nil
-	if err := os.WriteFile(filepath.Join(l.StateDir, markerName), []byte(notAnObject+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	write(t, l, fileA, contentA)
+// The marker says nothing without the commit that it names: the files that are there are judged as those of any directory are.
+func TestOpenJudgesTheDirectoryAfreshWhenTheMarkerNamesACommitThatIsGone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		left    map[string]string
+		outcome Outcome
+	}{
+		"with nothing in it":              {outcome: Cloned},
+		"with the files of the tip":       {left: tracked, outcome: Adopted},
+		"with a part of the files":        {left: map[string]string{fileA: contentA}},
+		"with a file that is not the tip": {left: map[string]string{fileA: "as the commit that is gone had it\n", fileB: contentB}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			tip := f.publish(branchMain, tracked)
+			l := f.layout(subPath)
+			cutOff(t, f.options(l, branchMain))
+			if err := os.WriteFile(filepath.Join(l.StateDir, markerName), []byte(notAnObject+wholeFiles), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range tc.left {
+				write(t, l, name, content)
+			}
 
-	got, err := open(t, f, l, branchMain)
+			got, err := open(t, f, l, branchMain)
 
-	// The files are still the agent's own, so the checkout is finished with what the branch
-	// is at now.
-	if err != nil || got.Outcome != Cloned || got.Commit != tip {
-		t.Fatalf("result = %+v, %v, want Cloned at %s", got, err, tip)
+			if tc.outcome == "" {
+				wantReason(t, err, ReasonDirectoryNotEmpty)
+				wantFiles(t, l, tc.left)
+				return
+			}
+			if err != nil || got.Outcome != tc.outcome || got.Commit != tip {
+				t.Fatalf("result = %+v, %v, want %s at %s", got, err, tc.outcome, tip)
+			}
+			wantFiles(t, l, tracked)
+		})
 	}
-	wantFiles(t, l, tracked)
 }
 
-func TestOpenSaysWhenTheMarkerNamesACommitThatIsGoneAndTheRepositoryHasNone(t *testing.T) {
-	f := newFixture(t)
-	f.publish(branchMain, tracked)
-	l := f.layout(subPath)
-	beforeCheckout = func() error { return errors.New("the pod was killed") }
-	t.Cleanup(func() { beforeCheckout = nil })
-	if _, err := open(t, f, l, branchMain); err == nil {
-		t.Fatal("the simulated crash did not stop the checkout")
-	}
-	beforeCheckout = nil
-	if err := os.WriteFile(filepath.Join(l.StateDir, markerName), []byte(notAnObject+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	options := f.options(l, branchMain)
-	options.URL = newFixture(t).url
+// A repository with no commit has nothing to finish a checkout with, whether the commit of the marker is there or not.
+func TestOpenJudgesTheDirectoryAfreshWhenTheRepositoryHasNoCommitForTheMarker(t *testing.T) {
+	for name, gone := range map[string]bool{"of a commit that is there": false, "of a commit that is gone": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.publish(branchMain, tracked)
+			l := f.layout(subPath)
+			options := f.options(l, branchMain)
+			cutOff(t, options)
+			if gone {
+				if err := os.WriteFile(filepath.Join(l.StateDir, markerName), []byte(notAnObject+wholeFiles), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			options.URL = newFixture(t).url
 
-	_, err := Open(context.Background(), options)
+			got, err := Open(context.Background(), options)
 
-	wantReason(t, err, ReasonCheckoutFailed)
+			if err != nil || got.Commit != "" || marked(l) {
+				t.Fatalf("result = %+v, %v, marker there %v, want a checkout with no commit", got, err, marked(l))
+			}
+			wantFiles(t, l, nil)
+		})
+	}
 }
 
 func TestOpenTakesAMarkerThatIsNotACommitForNoMarker(t *testing.T) {
@@ -414,17 +432,21 @@ func TestReadMarkerTakesTheIdOfACommitAndNothingElse(t *testing.T) {
 	tests := []struct {
 		name, content string
 		want          bool
+		// whole says that the marker is one of an agent that puts whole files in place.
+		whole bool
 	}{
-		{"a SHA-1 id", sha1 + "\n", true},
-		{"a SHA-256 id", sha256 + "\n", true},
-		{"an id without the newline", sha1, true},
-		{"an id with spaces around it", "  " + sha1 + " \n", true},
-		{"one character too short", sha1[1:], false},
-		{"one character too long", sha1 + "a", false},
-		{"between the two lengths", strings.Repeat("a", 50), false},
-		{"capitals", strings.ToUpper(sha1), false},
-		{"a ref", remotePrefix + branchMain, false},
-		{"nothing", "", false},
+		{"a SHA-1 id", sha1 + "\n\n", true, true},
+		{"a SHA-256 id", sha256 + "\n\n", true, true},
+		{"a SHA-1 id of a release", sha1 + "\n", true, false},
+		{"a SHA-256 id of a release", sha256 + "\n", true, false},
+		{"an id without the newline", sha1, true, false},
+		{"an id with spaces around it", "  " + sha1 + " \n", true, false},
+		{"one character too short", sha1[1:], false, false},
+		{"one character too long", sha1 + "a", false, false},
+		{"between the two lengths", strings.Repeat("a", 50), false, false},
+		{"capitals", strings.ToUpper(sha1), false, false},
+		{"a ref", remotePrefix + branchMain, false, false},
+		{"nothing", "", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -434,8 +456,8 @@ func TestReadMarkerTakesTheIdOfACommitAndNothingElse(t *testing.T) {
 
 			got, ok := c.readMarker()
 
-			if ok != tt.want || (ok && got != strings.TrimSpace(tt.content)) {
-				t.Errorf("readMarker() = %q, %v, want ok = %v", got, ok, tt.want)
+			if ok != tt.want || (ok && (got.commit != strings.TrimSpace(tt.content) || got.parts == tt.whole)) {
+				t.Errorf("readMarker() = %+v, %v, want ok = %v, and parts = %v", got, ok, tt.want, !tt.whole)
 			}
 		})
 	}
@@ -444,7 +466,7 @@ func TestReadMarkerTakesTheIdOfACommitAndNothingElse(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got, ok := c.readMarker(); ok {
-			t.Errorf("readMarker() = %q, true, want no marker", got)
+			t.Errorf("readMarker() = %+v, true, want no marker", got)
 		}
 	})
 }

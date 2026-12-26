@@ -3,6 +3,9 @@
 - Status: accepted
 - Date: 2026-11-14
 - Issue: #33
+- Superseded in part by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, which applies the update without
+  `merge --ff-only`: the agent puts the files in place itself, each of them whole, and looks at what is there twice, the second time right
+  before a file is replaced. What is refused, and that nothing is written then, is as below
 
 ## Context
 

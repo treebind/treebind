@@ -856,11 +856,9 @@ func TestAnUpdateThatFinishedInAPullThatFailedIsTold(t *testing.T) {
 	dir := gittest.TempDir(t)
 	once, program := filepath.Join(dir, "once"), filepath.Join(dir, "git")
 	script := fmt.Sprintf(`#!/bin/sh
-for arg in "$@"; do
-  if [ "$arg" = merge ] && [ ! -e '%s' ]; then : > '%s'; '%s' "$@"; kill -9 $$; fi
-done
+case " $* " in *' update-ref refs/heads/%s '*) if [ ! -e '%s' ]; then : > '%s'; '%s' "$@"; kill -9 $$; fi ;; esac
 exec '%s' "$@"
-`, once, once, gittest.Binary(t), gittest.Binary(t))
+`, testBranch, once, once, gittest.Binary(t), gittest.Binary(t))
 	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -899,7 +897,7 @@ func TestTheHooksOfAStartAreDueAtOnceButForAnUpdateThatWasCutOff(t *testing.T) {
 func TestAnAgentThatStartsAfterAnUpdateThatWasCutOffPullsBeforeItTells(t *testing.T) {
 	f := gittest.New(t)
 	where, before, tip := cutOffBeforeStart(t, f)
-	if _, err := owed.Set(where.StateDir, before); err != nil {
+	if err := owed.Set(where.StateDir, before); err != nil {
 		t.Fatal(err)
 	}
 	clock := newGatedWall()

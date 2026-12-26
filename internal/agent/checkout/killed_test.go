@@ -42,7 +42,7 @@ func TestACheckoutThatFetchedAndWasKilledForMemoryIsMarkedAsFetchedForNothing(t 
 		"in the fetch of a checkout that is opened":     {killed: "fetch", born: true, fetched: true},
 		"in the comparison of a directory it can adopt": {killed: "read-tree", adopted: true, fetched: true, taken: true},
 		// The next try writes the files of the commit that is there, and fetches nothing.
-		"in the writing of the files of a first checkout": {killed: "checkout"},
+		"in the writing of the files of a first checkout": {killed: "--batch"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := gittest.New(t)

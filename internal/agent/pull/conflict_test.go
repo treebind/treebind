@@ -27,6 +27,7 @@ import (
 
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/gittest"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 // A checkout and a repository that each gained commits are resolved by the conflict policy of the Treebind
@@ -904,5 +905,57 @@ func TestAResolutionIsAConflictOnlyWhenItOverrodeAFileOrLeftOneOut(t *testing.T)
 				t.Errorf("Conflicted() of %+v = %v, want %v", tt.resolution, got, tt.want)
 			}
 		})
+	}
+}
+
+// SQLite reads a log with the database that it was written for, so the files of one database come from one side.
+func TestAResolutionTakesADatabaseAndTheFilesBesideItFromOneSide(t *testing.T) {
+	const name, log = "app.db", "app.db-wal"
+	for _, tc := range []struct {
+		what                string
+		header              string
+		remote, local       string
+		overridden, carried int
+	}{
+		{"the repository has a new database and the volume a new log", sqlite.Header, name, log, 1, 0},
+		{"the repository has a new log and the volume a new database", sqlite.Header, log, name, 1, 0},
+		{"the files only have the names", "no database ", name, log, 0, 1},
+	} {
+		for _, policy := range []Policy{FollowRemote, FollowLocal} {
+			t.Run(tc.what+", "+string(policy), func(t *testing.T) {
+				t.Parallel()
+				w := newWorld(t, subPath, resolving(policy))
+				w.f.Publish(branchMain, map[string]string{name: tc.header + "one\n", log: "log one\n"})
+				if got, err := w.pull(t); err != nil || got.Outcome != Advanced {
+					t.Fatalf("result = %+v, %v, want Advanced", got, err)
+				}
+				content := func(file, side string) string {
+					if file == name {
+						return tc.header + side + "\n"
+					}
+					return "log " + side + "\n"
+				}
+				w.local(t, map[string]string{tc.local: content(tc.local, "volume")})
+				w.f.Publish(branchMain, map[string]string{tc.remote: content(tc.remote, "repository")})
+
+				got, err := w.pull(t)
+
+				if err != nil || got.Outcome != Resolved || got.Resolution.Overridden != tc.overridden {
+					t.Fatalf("result = %+v, %v, want Resolved with %d overridden", got, err, tc.overridden)
+				}
+				want := map[string]string{name: content(name, "one"), log: content(log, "one")}
+				if policy == FollowRemote || tc.carried > 0 {
+					want[tc.remote] = content(tc.remote, "repository")
+				}
+				if policy == FollowLocal || tc.carried > 0 {
+					want[tc.local] = content(tc.local, "volume")
+				}
+				for file, text := range want {
+					if committed, _ := w.inTree(w.head(), file); committed+"\n" != text {
+						t.Errorf("the commit has %q for %s, want %q", committed, file, text)
+					}
+				}
+			})
+		}
 	}
 }

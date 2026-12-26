@@ -45,6 +45,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
 	"github.com/treebind/treebind/internal/agent/paths"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 // ReasonScanFailed is the reason of a scan that could not be done. A Git directory that holds more than
@@ -104,14 +105,7 @@ type Result struct {
 	Left map[paths.Reason]int
 	// InUse are the databases whose changes are not committed because they are in use, sorted by path. They are the
 	// ones of which a file is listed, the database or one beside it.
-	InUse []Database
-}
-
-// Database is a SQLite database that is in use.
-type Database struct {
-	// Path is the database file, and Beside the file that says it is in use. Both are relative to the synced
-	// directory, with slashes.
-	Path, Beside string
+	InUse []sqlite.Database
 }
 
 // Error is a scan that could not be done.
@@ -362,7 +356,7 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 		}
 		// A removal is a change whatever the file was: nothing of it is read.
 		if kind != Deleted && seen.Mode.IsRegular() && seen.Present {
-			reason, database, err := LookDatabase(root, path)
+			reason, database, err := sqlite.Look(root, path)
 			if err != nil {
 				return Result{}, s.fail("%s cannot be looked at: %v", path, err)
 			}
@@ -378,7 +372,7 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 	}
 	slices.SortFunc(result.Changes, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
 	for _, database := range slices.Sorted(maps.Keys(inUse)) {
-		result.InUse = append(result.InUse, Database{Path: database, Beside: inUse[database]})
+		result.InUse = append(result.InUse, sqlite.Database{Path: database, Beside: inUse[database]})
 	}
 	return result, nil
 }

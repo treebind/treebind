@@ -158,6 +158,7 @@ func (a *agent) pullLoop(ctx context.Context, p *progress, done checkedOut) {
 			// What a resolution made is pushed at the next scan, and not after the interval of a push that was refused.
 			l.resolved = s.pushSoon
 			l.agreedAt = s.nothingWaits
+			l.options.Leave = s.stays
 		}
 	}
 	if a.Hooks.Has(hook.AfterPull) {
@@ -496,6 +497,7 @@ func pullResult(result pull.Result, err error) (preflight.Result, bool) {
 	default:
 		message = fmt.Sprintf("the checkout is at the tip of the branch %s (%s)", result.Branch, shownOf(result.ToSource, result.To))
 	}
+	message += withoutNote(result)
 	if result.Repaired != "" {
 		message += "; " + result.Repaired
 	}
@@ -602,7 +604,17 @@ func conflictResult(result pull.Result) preflight.Result {
 		fmt.Fprintf(&b, "; %d file(s) could not be put on the winner's version and are only in the commits of %s: %s",
 			len(res.Dropped), lostIn, pull.NameSome(res.Dropped))
 	}
+	b.WriteString(withoutNote(result))
 	return preflight.Result{Check: CheckConflict, Outcome: preflight.Passed, Reason: pull.ReasonConflictResolved, Message: shortened(b.String())}
+}
+
+// withoutNote names the files that a pull went on without, and is empty when there are none.
+func withoutNote(result pull.Result) string {
+	if len(result.Left) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; it went on without %d file(s) that the application does not stop writing or that are not committed: %s. They "+
+		"stay as they are on the volume", len(result.Left), pull.NameSome(result.Left))
 }
 
 // newBreaker makes the breaker that bounds the commits of the agent in an hour, which counts in the state directory of the

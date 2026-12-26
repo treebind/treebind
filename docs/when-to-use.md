@@ -37,7 +37,7 @@ Before you point Treebind at a real directory:
   and [files with a new token or private key that it recognises](local-changes.md#it-leaves-out-a-file-that-holds-a-new-secret).
   `secrets.yaml` is not one of those names, and a plain password is not recognised.
 - **Leave databases out.** Treebind holds back a [SQLite](https://www.sqlite.org/) database
-  [only while it is in use](local-changes.md#sqlite-databases), and a pull writes one without looking whether it is.
+  [only while it is in use](local-changes.md#sqlite-databases), and does not recognise any other kind of database.
 - **Plan for a reload.** An application may not see the files that a pull changed until it is told to read them again.
   Treebind can [make one HTTP call to it](reload-hook.md) after such a pull, and does not restart it. If the application
   saves its old version over the new files first, Treebind commits that, or, with `direction: pull`, holds back the next update of

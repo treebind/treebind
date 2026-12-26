@@ -24,6 +24,7 @@ package place
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -49,21 +50,33 @@ type Options struct {
 	// and was cut off. The start of one is then a file that was being written, and a file that is gone was taken away to be written
 	// again.
 	Parts bool
+	// Leave says of a file that is in the way whether a Put goes on without it. The file stays as the application has it. inGit says that the
+	// commit before has the file, and is false for one that comes.
+	Leave func(path string, inGit bool) bool
 }
 
 // Files puts files in one synced directory. It is not safe for concurrent use.
 type Files struct {
 	o Options
+	// left are the files that the last Check or Put went on without.
+	left map[string]bool
+	// checks has for each database how many Checks in a row have found it open.
+	checks map[string]int
 }
 
 // New returns a Files.
-func New(o Options) *Files { return &Files{o: o} }
+func New(o Options) *Files { return &Files{o: o, checks: map[string]int{}} }
+
+// Left are the files that the last Check or Put went on without.
+func (f *Files) Left() []string { return slices.Sorted(maps.Keys(f.left)) }
 
 // InTheWay is the error of a Put that found something at the place of a file that is not as the commit before has it. It was not
 // written over.
 type InTheWay struct {
 	// Paths are the files, or the link or the file that is in the place of a directory.
 	Paths []string
+	// Open are the files beside the databases among them that say that an application has the database open, or was killed when it had.
+	Open []string
 }
 
 func (e *InTheWay) Error() string {
@@ -79,19 +92,23 @@ type Undone struct {
 }
 
 // Check looks at the places of the files that differ between the two commits as a Put does, and writes nothing. It is an *InTheWay that names
-// every file that is as neither commit has it, and an error of Git for a commit with a name that is not to be written, such as .git.
+// every file that is as neither commit has it or is of a database that is open, and an error of Git for a commit with a name that is not to be written,
+// such as .git.
 func (f *Files) Check(ctx context.Context, from, to string) error {
 	if _, err := f.o.Git.RunTimeout(ctx, f.o.Timeout, "read-tree", "-n", "-i", "-m", to); err != nil {
 		return err
 	}
-	did, err := f.move(&mover{dry: true, from: from}, func(m *mover) error {
+	f.left = map[string]bool{}
+	m := &mover{dry: true, from: from, to: to, used: map[string]bool{}}
+	did, err := f.move(m, func(m *mover) error {
 		if err := f.each(ctx, from, to, func(c change) error { return m.check(ctx, c) }); err != nil {
 			return err
 		}
 		return m.unfold(ctx, from, to)
 	})
+	maps.DeleteFunc(f.checks, func(database string, _ int) bool { return !m.used[database] })
 	if err == nil && len(did.Kept) > 0 {
-		err = &InTheWay{Paths: did.Kept}
+		err = m.inTheWay()
 	}
 	return err
 }
@@ -100,14 +117,15 @@ func (f *Files) Check(ctx context.Context, from, to string) error {
 // empty for none. A file that already is as the commit to has it is left. It stops with an *InTheWay at a file that is neither, and
 // what it has done by then is undone with Back. When it returns nil the files are on the disk.
 func (f *Files) Put(ctx context.Context, from, to string) error {
-	_, err := f.move(&mover{strict: true}, func(m *mover) error { return m.bring(ctx, from, to) })
+	f.left = map[string]bool{}
+	_, err := f.move(&mover{strict: true, from: from, to: to}, func(m *mover) error { return m.bring(ctx, from, to) })
 	return err
 }
 
 // Back undoes what a Put of the two commits has done that did not finish: a file that is as the commit to has it is put back as the
 // commit from has it, or removed when that has none. What is neither is left and named.
 func (f *Files) Back(ctx context.Context, from, to string) (Undone, error) {
-	return f.move(&mover{back: true}, func(m *mover) error { return m.bring(ctx, to, from) })
+	return f.move(&mover{back: true, from: to, to: from}, func(m *mover) error { return m.bring(ctx, to, from) })
 }
 
 // Index makes the index that of the commit. A file that is as the commit has it is known to be, so that a scan does not read it again.
@@ -128,7 +146,7 @@ func (f *Files) move(m *mover, do func(*mover) error) (_ Undone, err error) {
 		return Undone{}, err
 	}
 	defer func() { _ = m.work.Close() }()
-	m.Files, m.open = f, map[string]*directory{}
+	m.Files, m.open, m.databases, m.signs = f, map[string]*directory{}, map[string]verdict{}, map[string]string{}
 	err = do(m)
 	if closed := m.release(); err == nil {
 		err = closed

@@ -3,6 +3,8 @@
 - Status: accepted
 - Date: 2026-11-29
 - Issue: #94
+- Superseded in part by: [0111](0111-an-update-goes-on-without-a-file-that-no-commit-takes.md), on 2026-12-26: a pull looks at whether a database
+  is open, and does not replace one that is
 
 ## Context
 

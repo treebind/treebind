@@ -140,6 +140,9 @@ func start(t *testing.T, change func(*Options)) *running {
 	t.Cleanup(func() {
 		cancel()
 		_ = r.waitStopped(t)
+		if t.Failed() {
+			t.Logf("the agent logged:\n%s", logs)
+		}
 	})
 	return r
 }

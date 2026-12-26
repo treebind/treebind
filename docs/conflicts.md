@@ -105,7 +105,7 @@ What to do for each reason of a conflict that was not resolved is in
 A conflict that cannot be resolved is a failed step, so `Synced` is `False` with the same reason, and `Ready` follows that as
 [the status page](agent-status.md#ready) says. `Conflict` is not an input of `Ready`: with `TooManyDeletions`, `TooManyCommits`,
 `Refused`, `InsufficientSpace` and `PullFailed`, which a person puts right, `Ready` turns `False` with `NotSynced`, and with `Blocked`, which the
-next scan and pull put right by committing the edit, it stays `True`, and `Synced` says `Blocked` only once the pull has failed
+next scan and pull put right by committing the edit, or by going on without the file, it stays `True`, and `Synced` says `Blocked` only once the pull has failed
 with it for four intervals, while `Conflict` says it at once. A resolution is not a conflict that waits: `ConflictResolved`
 is `False`, because the sync went on by the policy. The agent keeps what it knows in memory, so after a restart `Conflict` can
 say `NoConflict`, when `Synced` is `False` for another step, until a pull finds the conflict again.
@@ -115,7 +115,11 @@ say `NoConflict`, when `Synced` is `False` for another step, until a pull finds 
 - **It does not write over a local edit.** A file that has an edit that is not committed yet, and that the resolution would
   change, an untracked file in its way, or a file that a `.gitignore` hides, makes the pull `Blocked`, as for an update, and
   nothing is written. `Conflict` is `True` with that reason until a pull passes. The agent commits the edit at its next scan,
-  and the pull goes on.
+  and the pull goes on. A file that is never committed, because your application does not stop writing it, because it is left out or because it
+  is an open database, is [left alone](pull.md#files-that-an-update-leaves-alone): the pull goes on without it, and your application's
+  version stays, with either policy.
+- **It does not mix two versions of a database.** A SQLite database and the `-wal`, `-shm` and `-journal` files beside it come from one side,
+  the one that wins, also when each side changed another one of them.
 - **It does not remove many files.** The cap of [the deletion guard](deletion-guard.md) applies to what a resolution removes.
 - **It does not force and does not rewrite.** The repository's refs are never written by a pull, and the push that follows
   is the fast-forward of [pushing](local-changes.md). With [pull requests](pull-requests.md) the push is to a branch of the agent's

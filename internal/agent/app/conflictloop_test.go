@@ -725,6 +725,23 @@ func TestAResolutionIsInTheConflictCheckWhenItOverrodeAFileOrLeftOneOut(t *testi
 	}
 }
 
+// The commit has the version of the side that won, and the volume has not, for a file that the resolution went on without.
+func TestTheConflictCheckNamesTheFilesThatTheResolutionWentOnWithout(t *testing.T) {
+	r, f := bidirectional(t, config.DirectionBidirectional)
+	result := resolution(pull.FollowRemote)
+	result.Left = []string{"app.log"}
+
+	f.answer(t, answer{result: result})
+
+	conflict, _ := conflictCheck(t, r)
+	pulled, _ := pullCheck(t, r)
+	for name, message := range map[string]string{CheckConflict: conflict.Message, CheckPull: pulled.Message} {
+		if !strings.Contains(message, "went on without 1 file(s)") || !strings.Contains(message, "app.log. They stay as they are on the volume") {
+			t.Errorf("the %s check says %q, want it to say that app.log stays", name, message)
+		}
+	}
+}
+
 // The Pull check of a pull that brought the two sides together does not say that it resolved a conflict or point at the Conflict
 // check, which it leaves as it was: it says what was done, the commit and where the commits of the checkout are kept.
 func TestThePullCheckOfAPullThatOverridesNoFileSaysWhatItDidAndNoConflict(t *testing.T) {

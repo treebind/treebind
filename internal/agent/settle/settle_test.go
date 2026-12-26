@@ -324,3 +324,77 @@ func TestAFileThatIsToSettleAgainStartsItsQuietPeriodAgainThoughItLooksTheSame(t
 	o = tr.Observe(start.Add(2*quiet+time.Second), both)
 	wantPaths(t, "settled", o.Settled, "a.txt", "b.txt")
 }
+
+// An edit that is over is written once, or a few times in a row. A log is written again and again, and never settles.
+func TestTheTrackerSaysForHowLongAFileIsWrittenWithoutAPause(t *testing.T) {
+	const name = "busy.log"
+	tr, at := New(quiet), start
+	if got := tr.Busy(name); got != 0 {
+		t.Errorf("Busy = %v before the first scan", got)
+	}
+	for i, scanned := range []struct {
+		after time.Duration
+		// written is what the scan saw of the file, and 0 for no change.
+		written int64
+		busy    time.Duration
+	}{
+		{after: 0, written: 1},
+		{after: 2 * time.Second, written: 1},
+		{after: 2 * time.Second, written: 2},
+		{after: 4 * time.Second, written: 3},
+		{after: time.Second, written: 4, busy: 9 * time.Second},
+		// Nobody wrote it since, which is no pause yet.
+		{after: 3 * time.Second, written: 4, busy: 9 * time.Second},
+		{after: time.Second, written: 5, busy: 13 * time.Second},
+		// It has settled, and what comes after that begins anew.
+		{after: quiet, written: 5},
+		{after: time.Second, written: 6},
+		{after: time.Second, written: 7},
+		{after: time.Second, written: 8},
+		{after: time.Second, written: 9, busy: 3 * time.Second},
+		// It was committed.
+		{after: time.Second},
+		{after: time.Second, written: 10},
+	} {
+		at = at.Add(scanned.after)
+		changes := []scan.Change{file("still.txt", 1)}
+		if scanned.written > 0 {
+			changes = append(changes, file(name, scanned.written))
+		}
+		tr.Observe(at, changes)
+		if got := tr.Busy(name); got != scanned.busy {
+			t.Errorf("scan %d: Busy = %v, want %v", i, got, scanned.busy)
+		}
+		if got := tr.Busy("still.txt"); got != 0 {
+			t.Errorf("scan %d: Busy = %v of a file that was written once", i, got)
+		}
+	}
+}
+
+// Between two scans that are far apart a file can have been still for long enough, so a few edits that are over look like one that is not. A file that each of many
+// such scans finds written again is never committed, and is busy.
+func TestAFewEditsBetweenScansThatAreFarApartAreNotAFileThatIsBusy(t *testing.T) {
+	tr, at := New(quiet), start
+	for i, busy := range []time.Duration{0, 0, 0, 3 * time.Minute, 4 * time.Minute} {
+		tr.Observe(at, []scan.Change{file("a.txt", int64(i))})
+		if got := tr.Busy("a.txt"); got != busy {
+			t.Errorf("scan %d: Busy = %v, want %v", i, got, busy)
+		}
+		at = at.Add(time.Minute)
+	}
+}
+
+func TestAFileThatIsToSettleAgainIsNotBusy(t *testing.T) {
+	tr := New(quiet)
+	for i := range int64(5) {
+		tr.Observe(start.Add(time.Duration(i)*time.Second), []scan.Change{file("a.txt", i)})
+	}
+	if tr.Busy("a.txt") == 0 {
+		t.Fatal("the file is not busy")
+	}
+	tr.Restart("a.txt")
+	tr.Observe(start.Add(5*time.Second), []scan.Change{file("a.txt", 5)})
+	if got := tr.Busy("a.txt"); got != 0 {
+		t.Errorf("Busy = %v, want it to begin anew", got)
+	}
+}

@@ -102,6 +102,13 @@ func (l *leftOut) committed(given []scan.Change, result commit.Result) {
 	}
 }
 
+// has says whether the file is left out of the commits for what it is, or for the spec. For the spec only one counts that Git has already: another one can
+// be hidden from Git as well, and once an update has added it, it would be committed as soon as the spec does not leave it out any more. The placer
+// knows of a database in use by itself.
+func (l *leftOut) has(path string, inGit bool) bool {
+	return l.secrets[path] || l.unreadable[path] || l.blocked[path] || l.large[path] || inGit && !l.synced(path)
+}
+
 // report is what the report says at now, which is never nil: the reasons that have a file, those that a person has to act
 // on first.
 func (l *leftOut) report(now time.Time) []status.LeftOut {

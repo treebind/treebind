@@ -40,6 +40,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/scan"
 	"github.com/treebind/treebind/internal/agent/secretscan"
 	"github.com/treebind/treebind/internal/agent/settle"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/agent/syncloop"
 	"github.com/treebind/treebind/internal/agent/watch"
@@ -361,6 +362,13 @@ func (a *agent) loopTime() time.Time {
 		return clock.Now()
 	}
 	return time.Now()
+}
+
+// stays says of a file that is in the way of an update whether the update goes on without it, because no commit takes the file as it is: it is left out, or
+// the application has been writing it for two intervals and the settle time with no pause. An edit that is over is no such file, whenever it was found: a
+// scan commits it, and the policy decides (docs/adr/0111). inGit says that the update does not add the file.
+func (s *scans) stays(path string, inGit bool) bool {
+	return s.tracker.Busy(path) >= 2*s.a.Config.SyncInterval+s.a.Config.SettleTime || s.out.has(path, inGit)
 }
 
 // once makes one scan at the time now, puts what came of it in the report, and says how long until a change
@@ -789,7 +797,7 @@ func (s *scans) refreshCommit(found scan.Result) {
 	}
 	unsettled := slices.DeleteFunc(slices.Clone(s.last.result.Unsettled), func(p string) bool { return !found.Has(p) })
 	forDatabase := slices.DeleteFunc(slices.Clone(s.last.result.LeftForDatabase), func(p string) bool {
-		return !slices.ContainsFunc(found.InUse, func(d scan.Database) bool {
+		return !slices.ContainsFunc(found.InUse, func(d sqlite.Database) bool {
 			return p == d.Path || strings.HasPrefix(p, d.Path+"-")
 		})
 	})

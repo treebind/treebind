@@ -6,6 +6,8 @@
 - Superseded in part by: [0105](0105-each-file-of-an-update-is-put-in-place-whole.md), on 2026-12-24, which applies the update without
   `merge --ff-only`: the agent puts the files in place itself, each of them whole, and looks at what is there twice, the second time right
   before a file is replaced. What is refused, and that nothing is written then, is as below
+- Superseded in part by: [0111](0111-an-update-goes-on-without-a-file-that-no-commit-takes.md), on 2026-12-26: a Treebind that syncs in
+  both directions does not wait for good for a file that it never commits, and brings in the others without it
 
 ## Context
 

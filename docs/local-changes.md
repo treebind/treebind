@@ -104,8 +104,8 @@ spec:
         - "testdata/**"   # patterns as those of spec.paths
 ```
 
-A file that is left out keeps an edit that is not committed, so a pull that changes it is refused until it is committed or put
-back, as for any [local edit](pull.md).
+A file that is left out keeps an edit that is not committed. When the repository changes the file too, the pull
+[goes on without it](pull.md#files-that-an-update-leaves-alone), and your application's version stays.
 
 ## It leaves out a file that is larger than a limit
 
@@ -149,8 +149,8 @@ spec:
       maxMiB: 100      # the default; from 1 to 1024
 ```
 
-A file that is left out keeps an edit that is not committed, so a pull that changes it is refused until it is committed or put
-back, as for any [local edit](pull.md).
+A file that is left out keeps an edit that is not committed. When the repository changes the file too, the pull
+[goes on without it](pull.md#files-that-an-update-leaves-alone), and your application's version stays.
 
 ## Write your files in one step
 
@@ -208,9 +208,15 @@ copies:
 - an encrypted SQLite database, whose first bytes are not those of SQLite;
 - a SQLite database with `journal_mode=OFF` or `MEMORY`, which has no journal to show a transaction.
 
-**Do not let the repository change a database that your application has open.** A [pull](pull.md) does not look at
-whether a database is in use: it can write a new database file while the application's `-wal` still holds changes of
-the old one, which can corrupt it.
+**A pull does not replace a database that your application has open**, nor the files beside it: SQLite would read what is in them with the
+new database, which can corrupt it. A `-wal` or `-shm` beside it says that it is open, also an empty one. The pull
+[goes on without them](pull.md#files-that-an-update-leaves-alone), and the same section says how to bring a database from the repository
+to the volume. A pull cannot tell the databases of the list above, nor one without a write-ahead log that is open and in no transaction, so
+do not let the repository change one of these while your application runs.
+
+**Keep `-wal`, `-shm` and `-journal` files out of the repository.** The agent never commits them. When a person did, the database can be
+committed later without the log that belongs to it. A database that is only read is best committed with `PRAGMA journal_mode=DELETE`, which
+needs no file beside it.
 
 ## It commits, as one author, with the message you choose
 

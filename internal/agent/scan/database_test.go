@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/treebind/treebind/internal/agent/paths"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 const appDB = "app.db"
@@ -50,7 +51,7 @@ func wantLeft(t *testing.T, got Result, want map[paths.Reason]int) {
 	}
 }
 
-func wantInUse(t *testing.T, got Result, want ...Database) {
+func wantInUse(t *testing.T, got Result, want ...sqlite.Database) {
 	t.Helper()
 	if !slices.Equal(got.InUse, want) {
 		t.Errorf("databases in use = %v, want %v", got.InUse, want)
@@ -59,10 +60,10 @@ func wantInUse(t *testing.T, got Result, want ...Database) {
 
 func TestADatabaseWhoseSidecarSaysItIsInUseIsLeftOutWithItsSidecars(t *testing.T) {
 	for name, c := range map[string]struct{ suffix, content string }{
-		"a write-ahead log that holds changes": {walSuffix, writtenAhead},
-		"the journal of a transaction":         {journalSuffix, pendingJournal},
-		"a hot journal":                        {journalSuffix, hotJournal},
-		"a journal that is only beginning":     {journalSuffix, "\x00\x00\x01"},
+		"a write-ahead log that holds changes": {sqlite.WALSuffix, writtenAhead},
+		"the journal of a transaction":         {sqlite.JournalSuffix, pendingJournal},
+		"a hot journal":                        {sqlite.JournalSuffix, hotJournal},
+		"a journal that is only beginning":     {sqlite.JournalSuffix, "\x00\x00\x01"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, "", map[string]string{fileA: "a\n"})
@@ -74,7 +75,7 @@ func TestADatabaseWhoseSidecarSaysItIsInUseIsLeftOutWithItsSidecars(t *testing.T
 
 			wantKinds(t, got, map[string]Kind{fileNew: Added})
 			wantLeft(t, got, map[paths.Reason]int{paths.LiveDatabase: 1, paths.DatabaseSidecar: 1})
-			wantInUse(t, got, Database{Path: "data/app.db", Beside: "data/app.db" + c.suffix})
+			wantInUse(t, got, sqlite.Database{Path: "data/app.db", Beside: "data/app.db" + c.suffix})
 		})
 	}
 }
@@ -82,9 +83,9 @@ func TestADatabaseWhoseSidecarSaysItIsInUseIsLeftOutWithItsSidecars(t *testing.T
 func TestADatabaseThatNoSidecarSaysIsInUseIsSynced(t *testing.T) {
 	for name, sidecars := range map[string]map[string]string{
 		"no sidecar":                         {},
-		"a journal that TRUNCATE emptied":    {journalSuffix: ""},
-		"a journal that PERSIST zeroed":      {journalSuffix: persistedJournal},
-		"an empty write-ahead log and index": {walSuffix: "", shmSuffix: "\x18\xe2\x2d\x00"},
+		"a journal that TRUNCATE emptied":    {sqlite.JournalSuffix: ""},
+		"a journal that PERSIST zeroed":      {sqlite.JournalSuffix: persistedJournal},
+		"an empty write-ahead log and index": {sqlite.WALSuffix: "", sqlite.SHMSuffix: "\x18\xe2\x2d\x00"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, "", map[string]string{fileA: "a\n"})
@@ -162,7 +163,7 @@ func TestADatabaseInUseIsNamedOnceThoughOnlyItsSidecarsAreListed(t *testing.T) {
 
 	wantKinds(t, got, map[string]Kind{})
 	wantLeft(t, got, map[paths.Reason]int{paths.DatabaseSidecar: 2})
-	wantInUse(t, got, Database{Path: appDB, Beside: "app.db-wal"})
+	wantInUse(t, got, sqlite.Database{Path: appDB, Beside: "app.db-wal"})
 }
 
 func TestTheSidecarsOfADatabaseThatAPatternExcludesAreLeftOutToo(t *testing.T) {
@@ -182,15 +183,15 @@ func TestAJournalThatCannotBeReadCountsAsThatOfATransaction(t *testing.T) {
 	}
 	w := newWorld(t, "", map[string]string{fileA: "a\n"})
 	w.write(appDB, database)
-	w.write(appDB+journalSuffix, persistedJournal)
-	if err := os.Chmod(w.path(appDB+journalSuffix), 0); err != nil {
+	w.write(appDB+sqlite.JournalSuffix, persistedJournal)
+	if err := os.Chmod(w.path(appDB+sqlite.JournalSuffix), 0); err != nil {
 		t.Fatal(err)
 	}
 
 	got := w.scan()
 
 	wantKinds(t, got, map[string]Kind{})
-	wantInUse(t, got, Database{Path: appDB, Beside: appDB + journalSuffix})
+	wantInUse(t, got, sqlite.Database{Path: appDB, Beside: appDB + sqlite.JournalSuffix})
 }
 
 func TestANameThatIsTooLongToHaveASidecarDoesNotFailTheScan(t *testing.T) {

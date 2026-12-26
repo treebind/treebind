@@ -54,13 +54,26 @@ type Observation struct {
 type Tracker struct {
 	settle time.Duration
 	seed   maphash.Seed
-	// first is the time of the first scan.
-	first time.Time
+	// first and last are the times of the first scan and of the last.
+	first, last time.Time
 	// since has a sight for each file that has a change, by the hash of its path. An application can change tens of thousands of
 	// files at once, and what is kept of them is memory that the agent's Git does not get, so neither the paths nor what the
 	// scan saw are kept.
 	since map[uint64]sight
+	// writing has the writes of each file that was written again before it had settled.
+	writing map[uint64]writes
 }
+
+// writes are the changes of a file that the scans have seen with no pause between them in which it settled.
+type writes struct {
+	// began is when the first of them was seen, counted from the first scan, and again how many came after that.
+	began time.Duration
+	again int
+}
+
+// busyFrom is how often a file has to be written again until it counts as one that the application does not stop writing. Between two scans that are far apart,
+// because one takes long or fails, a file can have been still for long enough, so a few edits that are over are not to count.
+const busyFrom = 3
 
 // sight is a change as a scan saw it.
 type sight struct {
@@ -79,8 +92,21 @@ func New(settle time.Duration) *Tracker {
 // had not been seen. It is for a file that was found, when it was to be committed, not to be what it had settled as.
 func (t *Tracker) Restart(paths ...string) {
 	for _, path := range paths {
-		delete(t.since, maphash.String(t.seed, path))
+		hash := maphash.String(t.seed, path)
+		delete(t.since, hash)
+		delete(t.writing, hash)
 	}
+}
+
+// Busy says for how long an application has been writing the file again and again, with no pause in which it settles: from the scan that saw the first of these
+// writes to the one that saw the last. It is zero for a file that was only written a few times, or that has settled or has no change since.
+func (t *Tracker) Busy(path string) time.Duration {
+	hash := maphash.String(t.seed, path)
+	seen := t.writing[hash]
+	if seen.again < busyFrom {
+		return 0
+	}
+	return t.since[hash].at - seen.began
 }
 
 // Len is how many files the tracker holds a change of.
@@ -97,22 +123,38 @@ func (t *Tracker) Observe(now time.Time, changes []scan.Change) Observation {
 	if t.since == nil {
 		t.first = now
 	}
+	before := t.last
+	t.last = now
 	var o Observation
 	// The answers are kept, and not looked up again by the path: a scan can give a file twice, as deleted and as new.
 	next, done, settled := make(map[uint64]sight, len(changes)), make([]bool, len(changes)), 0
+	writing := map[uint64]writes{}
 	for i, c := range changes {
 		path, seen := maphash.String(t.seed, c.Path), sight{what: maphash.Comparable(t.seed, c), at: now.Sub(t.first)}
-		if last, ok := t.since[path]; ok && last.what == seen.what {
+		last, known := t.since[path]
+		if known && last.what == seen.what {
 			seen.at = last.at
 		}
 		next[path] = seen
 		if done[i] = t.settled(seen, now); done[i] {
 			settled++
-		} else if left := t.settle - now.Sub(t.first.Add(seen.at)); o.Next == 0 || left < o.Next {
+			continue
+		}
+		if left := t.settle - now.Sub(t.first.Add(seen.at)); o.Next == 0 || left < o.Next {
 			o.Next = left
 		}
+		all, was := t.writing[path]
+		if known && seen.at != last.at && (was || !t.settled(last, before)) {
+			if !was {
+				all.began, was = last.at, true
+			}
+			all.again++
+		}
+		if was {
+			writing[path] = all
+		}
 	}
-	t.since = next
+	t.since, t.writing = next, writing
 	switch settled {
 	case len(changes):
 		o.Settled = slices.Clip(changes)

@@ -74,8 +74,8 @@ func Writes(ctx context.Context, runner *git.Runner, l layout.Layout, from, to s
 	slices.SortFunc(entries, func(a, b treeEntry) int { return strings.Compare(a.path, b.path) })
 	for _, entry := range entries {
 		there := given(lstat, entry.path)
-		if from == "" && there.is && there.size == entry.size {
-			// A first checkout that is finished has put it in place already, and does not write it again.
+		if from == "" && there.is {
+			// A first checkout writes over nothing: it is of an unfinished one, or stays.
 			continue
 		}
 		if entry.mode != modeLink {

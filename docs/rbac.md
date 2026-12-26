@@ -81,7 +81,8 @@ namespace and mount its claims.**
   there, and later commits of that repository can change and delete those files. A Treebind that is there already can be
   pointed at an empty repository of theirs, and the sync can push its history and files there. With a repository that has
   commits, the first checkout writes its files into an empty directory, and changes nothing in one that holds other files
-  ([ADR 0017](adr/0017-the-first-checkout-never-writes-over-data-it-did-not-put-there.md)). What the sync
+  ([ADR 0017](adr/0017-the-first-checkout-never-writes-over-data-it-did-not-put-there.md)), unless the Treebind has
+  [`existingFiles: commit`](checkout.md#files-on-both-sides): then those files are committed and pushed too. What the sync
   [leaves out of a commit](local-changes.md), such as `.env` and a file with a new secret, is there against mistakes and is
   not an access control.
 

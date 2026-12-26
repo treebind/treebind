@@ -233,6 +233,9 @@ func TestSaysWhatKindOfCheckoutItMade(t *testing.T) {
 			"reopened the checkout of the branch main (0123456789ab) in /work/dashboards"},
 		{"cloned into a repository with no commits", checkout.Result{Outcome: checkout.Cloned, Branch: testBranch},
 			"cloned the branch main (no commit yet) into /work/dashboards"},
+		{"joined", checkout.Result{Outcome: checkout.Joined, Branch: testBranch, Commit: testCommit},
+			"put the files of the branch main (0123456789ab) beside the ones in /work/dashboards. No file was written over, and what the branch " +
+				"does not have is committed next"},
 		{"a commit shorter than the cut", checkout.Result{Outcome: checkout.Reopened, Branch: testBranch, Commit: "abc"},
 			"reopened the checkout of the branch main (abc) in /work/dashboards"},
 	}
@@ -247,6 +250,48 @@ func TestSaysWhatKindOfCheckoutItMade(t *testing.T) {
 
 			if got, _ := checkoutCheck(t, r); got.Message != tt.want {
 				t.Errorf("message = %q, want %q", got.Message, tt.want)
+			}
+		})
+	}
+}
+
+// Whoever has files on both sides reads the refusal first, so it says what there is to set. A Treebind that only pulls cannot set it, and one that
+// has set it is refused for a file in the place of a directory.
+func TestARefusalOfADirectoryWithOtherFilesNamesTheSettingWhereItHelps(t *testing.T) {
+	const refusal = "/work/dashboards is not empty and does not match the branch main"
+	for name, tc := range map[string]struct {
+		reason, direction, existing string
+		names, keeps                bool
+	}{
+		"refuse":         {checkout.ReasonDirectoryNotEmpty, config.DirectionBidirectional, config.ExistingFilesRefuse, true, false},
+		"commit it":      {checkout.ReasonDirectoryNotEmpty, config.DirectionBidirectional, config.ExistingFilesCommit, false, true},
+		"pull only":      {checkout.ReasonDirectoryNotEmpty, config.DirectionPull, config.ExistingFilesRefuse, false, false},
+		"another reason": {checkout.ReasonBranchNotFound, config.DirectionBidirectional, config.ExistingFilesRefuse, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var keeps atomic.Bool
+			r := start(t, func(o *Options) {
+				withRepository(func(_ context.Context, options checkout.Options) (checkout.Result, error) {
+					keeps.Store(options.KeepExisting)
+					return checkout.Result{}, &checkout.Error{Reason: tc.reason, Message: refusal}
+				})(o)
+				o.Config.SyncDirection, o.Config.ExistingFiles = tc.direction, tc.existing
+			})
+
+			eventually(t, "the failure in the report", func() bool {
+				got, found := checkoutCheck(t, r)
+				return found && got.Outcome == outcomeFailed
+			})
+
+			want := refusal
+			if tc.names {
+				want += "; or set sync.existingFiles to commit, which keeps the files of both sides and commits the ones of the directory"
+			}
+			if got, _ := checkoutCheck(t, r); got.Message != want {
+				t.Errorf("message = %q, want %q", got.Message, want)
+			}
+			if keeps.Load() != tc.keeps {
+				t.Errorf("KeepExisting = %v, want %v", keeps.Load(), tc.keeps)
 			}
 		})
 	}

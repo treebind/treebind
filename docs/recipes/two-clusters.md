@@ -223,9 +223,9 @@ west
 
 ## What to know before you use it
 
-- **When the volumes have files already**, start with one cluster and an empty repository: its first sync commits what is there. The directory of the
-  second one has to be empty then, or hold exactly the same files. Otherwise its Treebind says `DirectoryNotEmpty` and changes nothing
-  ([the first checkout](../checkout.md)).
+- **When the volumes have files already**, start with one cluster and an empty repository: its first sync commits what is there. When the directory of the
+  second one has other files, its Treebind says `DirectoryNotEmpty` and changes nothing. Empty it, or
+  [keep the files of both](../checkout.md#files-on-both-sides): a file that both have is then the one of the second cluster in both.
 - **An application has to notice the new files.** Many read theirs at the start only. Ask for a reload with [the call after a pull](../reload-hook.md), in each
   cluster its own.
 - **A file that is deleted in one cluster is deleted in both.** An agent does not apply an update that removes more than 100 files, or every one, until you

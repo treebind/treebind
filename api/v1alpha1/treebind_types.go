@@ -49,6 +49,19 @@ const (
 	ConflictPolicyFollowLocal ConflictPolicy = "followLocal"
 )
 
+// ExistingFiles says what the first checkout does with a directory that holds
+// other files than the branch.
+// +kubebuilder:validation:Enum=refuse;commit
+type ExistingFiles string
+
+const (
+	// ExistingFilesRefuse changes nothing on either side and says so.
+	ExistingFilesRefuse ExistingFiles = "refuse"
+	// ExistingFilesCommit keeps the files of both sides, and commits those of
+	// the directory on top of the branch.
+	ExistingFilesCommit ExistingFiles = "commit"
+)
+
 // PlacementMode says where the sync pod runs in relation to the application
 // that uses the volume.
 // +kubebuilder:validation:Enum=standalone;sidecar
@@ -359,6 +372,16 @@ type SyncSpec struct {
 	// +optional
 	// +kubebuilder:default=followRemote
 	ConflictPolicy ConflictPolicy `json:"conflictPolicy,omitempty"`
+
+	// existingFiles says what the first checkout does when the directory holds other files than the
+	// branch. With refuse nothing changes on either side and the Treebind says so. With commit the files
+	// of both sides are kept. The files of the branch that the directory does not have are written, none
+	// that is there is written over, and what differs is committed on top of the branch, as any change of
+	// the application is. It needs direction bidirectional, and counts for a claim that was never synced.
+	// A repository that has no commit yet gets the files of the directory with either value.
+	// +optional
+	// +kubebuilder:default=refuse
+	ExistingFiles ExistingFiles `json:"existingFiles,omitempty"`
 
 	// pullRequest makes the agent send the commits that it makes to a branch of its own and open a pull request of that branch
 	// into the branch that it follows, so that a person merges them, in place of pushing to the followed branch. It is for a
@@ -901,6 +924,7 @@ type NetworkSpec struct {
 // TreebindSpec defines the desired state of Treebind.
 // +kubebuilder:validation:XValidation:rule="!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.httpsProxy) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')",message="agent.network.httpsProxy needs an https:// url: ssh does not go through a proxy"
 // +kubebuilder:validation:XValidation:rule="!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.caBundleConfigMapRef) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')",message="agent.network.caBundleConfigMapRef needs an https:// url: ssh checks the host key of known_hosts, not a certificate"
+// +kubebuilder:validation:XValidation:rule="!has(self.sync.existingFiles) || self.sync.existingFiles != 'commit' || self.sync.direction == 'bidirectional'",message="sync.existingFiles commit needs sync.direction bidirectional: a Treebind that only pulls commits nothing"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.pullRequest) || self.sync.direction == 'bidirectional'",message="sync.pullRequest needs sync.direction bidirectional: the pull request is of the commits that the agent makes, and a Treebind that only pulls makes none"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.pullRequest) || (has(self.repository.auth) && has(self.repository.auth.githubApp))",message="sync.pullRequest needs repository.auth.githubApp: the pull request is made with the token of the App, which has the permission to make pull requests"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.pullRequest) || !has(self.repository.path)",message="sync.pullRequest does not go with repository.path: the commits that the agent sends for a directory of the repository are made again, and are not the ones of the pull request"

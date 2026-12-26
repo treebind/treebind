@@ -1252,6 +1252,19 @@ spec:
                     - pull
                     - bidirectional
                     type: string
+                  existingFiles:
+                    default: refuse
+                    description: |-
+                      existingFiles says what the first checkout does when the directory holds other files than the
+                      branch. With refuse nothing changes on either side and the Treebind says so. With commit the files
+                      of both sides are kept. The files of the branch that the directory does not have are written, none
+                      that is there is written over, and what differs is committed on top of the branch, as any change of
+                      the application is. It needs direction bidirectional, and counts for a claim that was never synced.
+                      A repository that has no commit yet gets the files of the directory with either value.
+                    enum:
+                    - refuse
+                    - commit
+                    type: string
                   interval:
                     default: 30s
                     description: interval is how often the agent polls the repository
@@ -1399,6 +1412,10 @@ spec:
               rule: '!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.caBundleConfigMapRef)
                 || (isURL(self.repository.url) && url(self.repository.url).getScheme()
                 == ''https'')'
+            - message: 'sync.existingFiles commit needs sync.direction bidirectional:
+                a Treebind that only pulls commits nothing'
+              rule: '!has(self.sync.existingFiles) || self.sync.existingFiles != ''commit''
+                || self.sync.direction == ''bidirectional'''
             - message: 'sync.pullRequest needs sync.direction bidirectional: the pull
                 request is of the commits that the agent makes, and a Treebind that
                 only pulls makes none'

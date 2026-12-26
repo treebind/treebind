@@ -166,7 +166,7 @@ var failedStepReasons = map[string]string{
 		"release wrote",
 	// Checkout.
 	treebindv1alpha1.ReasonDirectoryNotEmpty: "the directory holds files that are not the branch's, and the agent " +
-		"does not write over data it did not put there",
+		"does not write over data it did not put there: a bidirectional Treebind keeps both with spec.sync.existingFiles commit",
 	treebindv1alpha1.ReasonRepositoryMismatch: "the Git directory on the volume is of another repository or follows " +
 		"another branch",
 	treebindv1alpha1.ReasonBranchNotFound: "the repository has no such branch, or no default branch to follow",

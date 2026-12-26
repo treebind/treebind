@@ -127,11 +127,11 @@ func TestAFirstCheckoutLeavesWhatTheApplicationMadeBeforeTheFirstFile(t *testing
 		"a link where the branch has a file": {blocks: fileA, plant: func(work string) error {
 			return os.Symlink("elsewhere", filepath.Join(work, fileA))
 		}},
-		"a file where the branch has a directory": {blocks: "sub", plant: func(work string) error {
-			return os.WriteFile(filepath.Join(work, "sub"), []byte(mine), 0o644)
+		"a file where the branch has a directory": {blocks: below, plant: func(work string) error {
+			return os.WriteFile(filepath.Join(work, below), []byte(mine), 0o644)
 		}},
-		"a link where the branch has a directory": {blocks: "sub", plant: func(work string) error {
-			return os.Symlink("..", filepath.Join(work, "sub"))
+		"a link where the branch has a directory": {blocks: below, plant: func(work string) error {
+			return os.Symlink("..", filepath.Join(work, below))
 		}},
 		"an empty directory where the branch has a file": {plant: func(work string) error {
 			return os.Mkdir(filepath.Join(work, fileA), 0o755)

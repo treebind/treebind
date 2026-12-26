@@ -194,7 +194,7 @@ water the plants, not the cactus
 - **A directory that the application makes later is often its own alone.** What it writes there still reaches Git, but a change from Git to a file in it
   waits, and `Synced` says so, until the group may write to the directory: `chmod g+w`, or a umask of 0002 for the application.
 - **A repository that has files already** is taken only when the claim has exactly the same files, or none. Otherwise the agent changes nothing on either side, and
-  `Synced` says `DirectoryNotEmpty` ([the first checkout](../checkout.md#what-it-does)).
+  `Synced` says `DirectoryNotEmpty`, until you say [that both are to be kept](../checkout.md#files-on-both-sides).
 - **To stop, delete the Treebind.** The files stay where they are, on the claim and in the repository ([deleting a Treebind](../deleting-a-treebind.md)).
 - **To hear of a sync that stopped**, turn on [the alerts](../metrics-and-events.md#alerts).
 

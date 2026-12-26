@@ -40,7 +40,13 @@ type marker struct {
 	// parts says that a release made it that had Git write the files, up to v0.1.0-beta.2, so that a kill can have left the start of one
 	// (place.Options.Parts).
 	parts bool
+	// kept says that the directory had files of its own when the checkout began, which are to stay (Options.KeepExisting).
+	kept bool
 }
+
+// keptFiles follows the commit when the directory had files of its own. The releases before put the files of the branch over what is there
+// when the marker is a commit alone, and take anything else for no marker.
+const keptFiles = " kept"
 
 // wholeFiles is what a marker ends in when no file of its checkout is ever there in part. Releases end it in one line end. They read
 // the commit without either, so that one that comes after this agent finishes the checkout too.
@@ -97,8 +103,15 @@ func (c *checkout) clearGitDir() error {
 }
 
 // writeMarker records the commit whose files the first checkout is putting in the directory.
-func (c *checkout) writeMarker(commit string) error {
-	return statefile.Write(c.Layout.StateDir, markerName, []byte(commit+wholeFiles))
+func (c *checkout) writeMarker(begun marker) error {
+	if err := c.noteSynced(); err != nil {
+		return err
+	}
+	said := begun.commit
+	if begun.kept {
+		said += keptFiles
+	}
+	return statefile.Write(c.Layout.StateDir, markerName, []byte(said+wholeFiles))
 }
 
 // readMarker returns what the marker says, and whether there is a usable one.
@@ -112,8 +125,8 @@ func (c *checkout) readMarker() (marker, bool) {
 	if err != nil {
 		return marker{}, false
 	}
-	commit := strings.TrimSpace(string(data))
-	return marker{commit: commit, parts: !strings.HasSuffix(string(data), wholeFiles)}, commitID.MatchString(commit)
+	commit, kept := strings.CutSuffix(strings.TrimSpace(string(data)), keptFiles)
+	return marker{commit: commit, parts: !strings.HasSuffix(string(data), wholeFiles), kept: kept}, commitID.MatchString(commit)
 }
 
 // removeMarker removes the marker. One that is not there is as good as removed.

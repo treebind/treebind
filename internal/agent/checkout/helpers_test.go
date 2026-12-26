@@ -19,6 +19,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -253,6 +254,14 @@ func errorOf(t *testing.T, err error, reason string) *Error {
 // counting the state directory when it is inside the work tree.
 func wantFiles(t *testing.T, l layout.Layout, want map[string]string) {
 	t.Helper()
+	if got := filesOf(t, l); !maps.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+}
+
+// filesOf are the files of the work tree with their content, not counting the state directory.
+func filesOf(t *testing.T, l layout.Layout) map[string]string {
+	t.Helper()
 	got := map[string]string{}
 	err := filepath.WalkDir(l.WorkTree, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -272,12 +281,5 @@ func wantFiles(t *testing.T, l layout.Layout, want map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("files = %v, want %v", got, want)
-	}
-	for name, content := range want {
-		if got[name] != content {
-			t.Fatalf("files = %v, want %v", got, want)
-		}
-	}
+	return got
 }

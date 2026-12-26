@@ -7,6 +7,8 @@
   of the first checkout in place itself, each of them whole, and look at what is there right before. An application that writes to the
   directory while the checkout is made keeps what it wrote. A marker whose commit is not there, or that is of another directory of the
   repository or of a branch that shares no history, is worth nothing, and the directory is judged afresh
+- Extended by: [0112](0112-a-treebind-can-say-that-the-files-that-are-there-are-committed.md), which lets a Treebind go on in a directory
+  that has other files. Nothing that is there is written over then either
 
 ## Context
 

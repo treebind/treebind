@@ -123,6 +123,9 @@ const (
 	// lacks: followRemote or followLocal (docs/adr/0034). It is not set for followRemote, the default of the CRD, so that
 	// a pod template that never had it does not change, and the agent has the default of the CRD for it.
 	EnvSyncConflictPolicy = "TREEBIND_SYNC_CONFLICT_POLICY"
+	// EnvSyncExistingFiles is what the first checkout does with a directory that holds other files than the branch: refuse or commit
+	// (docs/adr/0112). refuse when it is empty.
+	EnvSyncExistingFiles = "TREEBIND_SYNC_EXISTING_FILES"
 	// EnvPodName is the name of the sync pod. The writer lock names its holder with it.
 	EnvPodName = "TREEBIND_POD_NAME"
 	// EnvPathsInclude and EnvPathsExclude are the patterns of spec.paths, each list as a JSON
@@ -238,6 +241,15 @@ const (
 	DefaultConflictPolicy = ConflictFollowRemote
 )
 
+// What the first checkout does with a directory that holds other files than the branch, as the CRD names it (docs/adr/0112). refuse is the
+// default of the CRD and of the agent.
+const (
+	ExistingFilesRefuse = "refuse"
+	ExistingFilesCommit = "commit"
+	// DefaultExistingFiles is what a Treebind has that does not say, which a test holds to the default of the CRD.
+	DefaultExistingFiles = ExistingFilesRefuse
+)
+
 // GitHubAppTokenDir is the directory, in the volume of temporary files of the pod, where the agent puts the token that it makes of a
 // GitHub App, for the credential helper of Git to read. Only the agent's user reads it.
 const GitHubAppTokenDir = "/tmp/treebind-github-app"
@@ -294,6 +306,9 @@ type Config struct {
 	// ConflictPolicy says which side wins when the checkout and the repository each gained commits: followRemote, which
 	// is the default, or followLocal. Only a bidirectional sync has commits of its own to resolve.
 	ConflictPolicy string
+	// ExistingFiles says what the first checkout does with a directory that holds other files than the branch: refuse, which is
+	// DefaultExistingFiles, or commit.
+	ExistingFiles string
 	// SettleTime is how long a file has to be quiet before the agent commits it.
 	SettleTime time.Duration
 	// MaxDeletions is the most files that one update may remove from the directory, or zero when the
@@ -384,6 +399,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		SettleTime:        settleTime,
 		SyncDirection:     get(EnvSyncDirection),
 		ConflictPolicy:    orDefault(get(EnvSyncConflictPolicy), DefaultConflictPolicy),
+		ExistingFiles:     orDefault(get(EnvSyncExistingFiles), DefaultExistingFiles),
 		MaxDeletions:      maxDeletions,
 		PodName:           get(EnvPodName),
 		PathsInclude:      include,
@@ -621,6 +637,12 @@ func (c Config) validate() error {
 	}
 	if err := CheckConflictPolicy(c.ConflictPolicy); err != nil {
 		problems = append(problems, fmt.Errorf("%s %w", EnvSyncConflictPolicy, err))
+	}
+	if err := CheckExistingFiles(c.ExistingFiles); err != nil {
+		problems = append(problems, fmt.Errorf("%s %w", EnvSyncExistingFiles, err))
+	} else if c.ExistingFiles == ExistingFilesCommit && c.SyncDirection == DirectionPull {
+		problems = append(problems, fmt.Errorf("%s is %s, and the direction is %s, which commits nothing",
+			EnvSyncExistingFiles, ExistingFilesCommit, DirectionPull))
 	}
 	if err := CheckSecretScan(c.SecretScan); err != nil {
 		problems = append(problems, fmt.Errorf("%s %w", EnvCommitSecretScan, err))
@@ -877,6 +899,14 @@ func CheckSyncDirection(direction string) error {
 func CheckConflictPolicy(policy string) error {
 	if policy != ConflictFollowRemote && policy != ConflictFollowLocal {
 		return fmt.Errorf("must be %s or %s", ConflictFollowRemote, ConflictFollowLocal)
+	}
+	return nil
+}
+
+// CheckExistingFiles returns the reason a value cannot be spec.sync.existingFiles. They are the values that the CRD admits.
+func CheckExistingFiles(value string) error {
+	if value != ExistingFilesRefuse && value != ExistingFilesCommit {
+		return fmt.Errorf("must be %s or %s", ExistingFilesRefuse, ExistingFilesCommit)
 	}
 	return nil
 }

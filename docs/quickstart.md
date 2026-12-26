@@ -412,7 +412,7 @@ kubectl -n demo create configmap git-known-hosts --from-file=known_hosts=known_h
 
 **If the repository is empty**, a `bidirectional` Treebind makes the branch with its first commit, of the files that are in the directory of the claim.
 **If the branch has files**, the directory of the claim has to be empty, or hold exactly those files. Otherwise the agent changes nothing and says
-`DirectoryNotEmpty` ([the checkout](checkout.md)). For an application that has its files already,
+`DirectoryNotEmpty`, until you say [that both are to be kept](checkout.md#files-on-both-sides). For an application that has its files already,
 [this recipe](recipes/existing-application.md) goes through it step by step. The commands of steps 3 and 8 that run Git in the server's pod are the ones that you run in a
 clone of yours.
 

@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/scan"
 )
 
@@ -238,6 +239,31 @@ func TestTheFirstCommitOfARepositoryLeavesOutAFileThatIsWritten(t *testing.T) {
 	}
 	w.wantUnsettled(got, fileA)
 	w.wantCommitted("A " + fileNew)
+}
+
+// Git waits for the disk once for all the files that it stages, and versions before 2.98 fail with a large file that comes after a small
+// one then (docs/adr/0013).
+func TestTheFilesThatGitPacksAreStagedFirst(t *testing.T) {
+	w := newWorld(t, "", base)
+	for name, size := range map[string]int64{"a-small": 1, "b-large": git.BigFile + 1, "c-largest-small": git.BigFile, "d-large": git.BigFile + 2} {
+		w.write(name, "")
+		if err := os.Truncate(w.path(name), size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove(w, fileA)
+	changes, held := w.changes(), map[string]content{}
+	for _, change := range changes {
+		if holdsContent(change.Seen) {
+			held[change.Path] = content{blob: "of " + change.Path}
+		}
+	}
+
+	_, list, err := w.committer.split(scan.NewObserver(w.l.WorkTree), changes, held)
+
+	if want := []string{"b-large", "d-large", "a-small", fileA, "c-largest-small"}; err != nil || !slices.Equal(list, want) {
+		t.Errorf("Git is given %q, %v, want %q", list, err, want)
+	}
 }
 
 func TestDeletionsRenamesLinksAndLineEndingsAreCommittedAsTheyAre(t *testing.T) {

@@ -239,7 +239,8 @@ once the sync pod runs on another node.
    seconds of its own clock, counted from its first look, and takes the lock at its next look, within 10 more seconds
    ([ADR 0012](adr/0012-the-writer-lock-is-a-chain-of-exclusively-created-slots.md)). Do not delete the pod while it waits: the
    next one waits again from the start. Never remove the files of the lock on the volume, which can let two agents hold it.
-3. The agent opens the checkout, takes up what was not committed or pushed yet, and pulls. The pod is ready after its first pull,
+3. The agent opens the checkout, takes up what was not committed or pushed yet, and pulls. The agent has Git wait for the disk with
+   each commit, so a node that lost its power leaves a checkout that can be opened. The pod is ready after its first pull,
    and `Synced` is `True` again at the operator's next read of the report, which comes about a minute after its reads of the lost
    pod failed, and every 30 seconds once they succeed.
 

@@ -65,7 +65,7 @@ restart.
 | `GitDirUnsafe` | The Git directory holds something the agent did not put there | See [the Git directory](git-directory.md) |
 | `VerificationFailed` | `spec.repository.verification` is set, and the tip of the branch is not signed by a key that it lists, or the file of its format cannot be used. Nothing was written | Sign the tip with a listed key, or list its key ([it verifies what it pulls](pull.md#it-verifies-what-it-pulls)). The next try reads the files again |
 | `InsufficientSpace` | The claim has too little [room](git-directory.md#room-on-the-claim): the branch was not fetched or its files were not written, or a full volume or a quota refused a write. A first checkout that fetched and lacks the room for what comes after the fetch is taken back, and fetched again at the next try. That one, and a try whose fetch a full volume refused, wait longer each time, up to ten minutes | Make the claim larger, or free room on it ([room on the claim](git-directory.md#room-on-the-claim)) |
-| `CheckoutFailed` | The agent could not write to the volume, as to a read-only one, or its settings are wrong | The message says which |
+| `CheckoutFailed` | The agent could not write to the volume, as to a read-only one, or its settings are wrong. Or the Git directory is damaged: with `v0.1.0-beta.2` and older a node that lost its power could leave empty files there, and the message says `object file ... is empty` or `No such ref: HEAD` | The message says which. For a damaged Git directory, empty `.treebind/git` to start again; commits that were not pushed are lost with it, and their files stay |
 
 ## Names that differ only in case
 

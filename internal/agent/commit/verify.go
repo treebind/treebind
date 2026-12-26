@@ -42,6 +42,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/paths"
 	"github.com/treebind/treebind/internal/agent/scan"
 )
@@ -426,8 +427,10 @@ func bytesOf(changes []scan.Change) int64 {
 }
 
 // split tells the removals that Git does not take from the work tree, behind a link or of a name that something has now which Git
-// does not hold, as a directory or a pipe, from what it takes.
+// does not hold, as a directory or a pipe, from what it takes. The files that Git streams into a pack are the first of the list: with
+// one wait for the disk for all of the files, Git 2.56 and older cannot end a pack that they began after a small file (docs/adr/0013).
 func (c *Committer) split(observer *scan.Observer, settled []scan.Change, held map[string]content) (behind, list []string, err error) {
+	var others []string
 	for _, change := range settled {
 		beyond, err := observer.BeyondLink(change.Path)
 		if err != nil {
@@ -443,9 +446,13 @@ func (c *Committer) split(observer *scan.Observer, settled []scan.Change, held m
 				continue
 			}
 		}
-		list = append(list, change.Path)
+		if holdsContent(change.Seen) && change.Seen.Size > git.BigFile {
+			list = append(list, change.Path)
+			continue
+		}
+		others = append(others, change.Path)
 	}
-	return behind, list, nil
+	return behind, append(list, others...), nil
 }
 
 // forget takes the paths out of the index, whatever the work tree has at them.

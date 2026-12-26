@@ -28,6 +28,11 @@ import (
 // not one that is being written.
 const MinEvery = 5 * time.Second
 
+// afterWrite is how soon a pass looks for the files that the one before wrote. The agent commits a file one second after it was written at the soonest,
+// so by then Git has nothing that was made of that version. What comes later is a change like any other, and what is there instead of the file was made by
+// somebody who had not seen it.
+const afterWrite = time.Second
+
 // ErrStopped is the answer to one who asks for a pass after the end of the loop.
 var ErrStopped = errors.New("the bridge is stopped")
 
@@ -170,9 +175,9 @@ func (l *Loop) Run(ctx context.Context) {
 		answer(asked, err)
 
 		// Never two early ones in a row by itself: an application that changes an object all the time is asked half as often again and no more.
-		wait := l.every
-		if early = result.soon() && (len(asked) > 0 || !early); early {
-			wait = MinEvery
+		wait, soon := l.every, result.again()
+		if early = soon > 0 && (len(asked) > 0 || !early); early {
+			wait = soon
 		}
 		if ended = time.Now(); person != nil {
 			wait = MinEvery

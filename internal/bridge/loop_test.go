@@ -112,14 +112,52 @@ func TestTheLoopMakesAPassAtOnceAndThenOnItsTimer(t *testing.T) {
 		w.app.with(func() { w.app.objects["a"] = body("two") })
 		time.Sleep(2*interval + interval/2)
 		// The export is made at the second pass, and looked at in a moment. After that nothing is new.
-		if want := seconds(0, 30, 35, 65); !slices.Equal(app.passes(), want) {
+		if want := seconds(0, 30, 31, 61); !slices.Equal(app.passes(), want) {
 			t.Errorf("the passes began at %v, want %v", app.passes(), want)
 		}
 		w.same("a", body("two"))
 	})
 }
 
-// An application that changes an object at each look would be asked every five seconds, and each time there would be a commit.
+// The agent commits a file one second after it was written at the soonest, so what comes back from Git after that is of somebody who had it.
+func TestAPushThatFollowsAnExportAtOnceIsNoConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t, Options{})
+		w.inStep("a")
+		l, _, _ := loopOf(w, nil)
+		w.app.with(func() { w.app.objects["a"] = body("two") })
+		time.Sleep(interval + 2*time.Second)
+		if got := w.file("a"); got != body("two") {
+			t.Fatalf("the file has %q, so this tests nothing", got)
+		}
+		w.pull("a", body("three"))
+		w.must(l.Ask(t.Context()))
+		w.same("a", body("three"))
+	})
+}
+
+// An application can take seconds to say what it has. The file that the pass before wrote is looked at before it is asked.
+func TestAPushWhileTheApplicationIsAskedAfterAnExportIsNoConflict(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t, Options{})
+		w.inStep("a")
+		l, app, _ := loopOf(w, nil)
+		w.app.with(func() {
+			w.app.objects["a"] = body("two")
+			app.listTakes = 5 * time.Second
+		})
+		// The export is made after 35 seconds, and the application is asked again from the next one on.
+		time.Sleep(interval + 5*time.Second + 3*time.Second)
+		if got := w.file("a"); got != body("two") || len(app.passes()) != 3 {
+			t.Fatalf("the file has %q after the passes at %v, so this tests nothing", got, app.passes())
+		}
+		w.pull("a", body("three"))
+		w.must(l.Ask(t.Context()))
+		w.same("a", body("three"))
+	})
+}
+
+// An application that changes an object at each look would be asked every second, and each time there would be a commit.
 func TestAnApplicationThatIsNeverStillIsNotAskedAllTheTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t, Options{})
@@ -128,7 +166,7 @@ func TestAnApplicationThatIsNeverStillIsNotAskedAllTheTime(t *testing.T) {
 		n := 0
 		w.app.with(func() { app.onList = func() { n++; w.app.objects["a"] = body(fmt.Sprint(n)) } })
 		time.Sleep(95 * time.Second)
-		if want := seconds(0, 30, 35, 65, 70); !slices.Equal(app.passes(), want) {
+		if want := seconds(0, 30, 31, 61, 62, 92, 93); !slices.Equal(app.passes(), want) {
 			t.Errorf("the passes began at %v, want %v", app.passes(), want)
 		}
 	})
@@ -145,7 +183,7 @@ func TestAPassThatTheAgentAskedForIsMadeAgainSoonAlsoAfterAnEarlyOne(t *testing.
 		time.Sleep(32 * time.Second)
 		w.must(l.Ask(t.Context()))
 		time.Sleep(6 * time.Second)
-		if want := seconds(0, 30, 32, 37); !slices.Equal(app.passes(), want) {
+		if want := seconds(0, 30, 31, 32, 33); !slices.Equal(app.passes(), want) {
 			t.Errorf("the passes began at %v, want %v", app.passes(), want)
 		}
 	})
@@ -417,27 +455,29 @@ func TestAnImportThatFailsIsTriedLessAndLess(t *testing.T) {
 }
 
 func TestAPassThatWroteAFileOrSawOneMoveIsMadeAgainSoon(t *testing.T) {
+	wrote, moving := Outcome{Action: Action{Do: Export}}, Outcome{Action: Action{Do: Wait, Why: FileMoving}}
 	for _, c := range []struct {
-		do   Do
-		why  Why
-		err  error
-		soon bool
+		outcomes []Outcome
+		again    time.Duration
 	}{
-		{do: Export, soon: true},
-		{do: Export, why: BothChanged, soon: true},
-		{do: RemoveFile, soon: true},
-		{do: Wait, why: FileMoving, soon: true},
-		{do: Export, err: errFull},
-		{do: RemoveFile, err: errFull},
-		{do: Wait, why: NotAsked},
-		{do: Import},
-		{do: RemoveObject},
-		{do: Conflict, why: BothChanged},
-		{do: Agree},
+		{outcomes: []Outcome{wrote}, again: time.Second},
+		{outcomes: []Outcome{{Action: Action{Do: Export, Why: BothChanged}}}, again: time.Second},
+		{outcomes: []Outcome{{Action: Action{Do: RemoveFile}}}, again: time.Second},
+		{outcomes: []Outcome{moving}, again: MinEvery},
+		// A second look at a file that may be written is not to come too soon.
+		{outcomes: []Outcome{wrote, moving}, again: MinEvery},
+		{outcomes: []Outcome{moving, wrote}, again: MinEvery},
+		{outcomes: []Outcome{{Action: Action{Do: Export}, Err: errFull}}},
+		{outcomes: []Outcome{{Action: Action{Do: RemoveFile}, Err: errFull}}},
+		{outcomes: []Outcome{{Action: Action{Do: Wait, Why: NotAsked}}}},
+		{outcomes: []Outcome{{Action: Action{Do: Import}}}},
+		{outcomes: []Outcome{{Action: Action{Do: RemoveObject}}}},
+		{outcomes: []Outcome{{Action: Action{Do: Conflict, Why: BothChanged}}}},
+		{outcomes: []Outcome{{Action: Action{Do: Agree}}}},
+		{},
 	} {
-		r := Result{Outcomes: []Outcome{{Action: Action{Do: Agree}}, {Action: Action{Do: c.do, Why: c.why}, Err: c.err}}}
-		if got := r.soon(); got != c.soon {
-			t.Errorf("after %q because %q (%v) the next pass comes soon: %t, want %t", c.do, c.why, c.err, got, c.soon)
+		if got := (Result{Outcomes: c.outcomes}).again(); got != c.again {
+			t.Errorf("after %v the next pass comes in %s, want %s", c.outcomes, got, c.again)
 		}
 	}
 }

@@ -121,10 +121,11 @@ run() {
   fi
 }
 
-# run_until SECONDS PAGE NAME OUTPUT runs the block until it passes and prints what the output of the page shows, as a
-# reader runs it again until the change is there, for up to SECONDS.
+# run_until SECONDS PAGE NAME OUTPUT [GONE] runs the block until it passes and prints what the output of the page shows, as a
+# reader runs it again until the change is there, for up to SECONDS. A block that prints more than the page shows passes too, so
+# a step that takes something away names in GONE a text that must not be printed any more.
 run_until() {
-  local limit="$1" page="$2" name="$3" shown="$4" deadline text
+  local limit="$1" page="$2" name="$3" shown="$4" gone="${5:-}" deadline text
   deadline=$((SECONDS + limit))
   text="$(block "$page" "$name")"
   [ -n "$text" ] || fail "$page has no sh block marked tested: $name, or it is not closed"
@@ -133,10 +134,13 @@ run_until() {
   printf '%s\n' "$text" | sed 's/^/    /'
   while true; do
     if (cd "$work" && PATH="$shim:$PATH" bash -euo pipefail -c "$text") >"$scratch/last" 2>"$scratch/last.err"; then
-      (holds "$page" "$shown" "$scratch/last") 2>/dev/null && break
+      if [ -z "$gone" ] || ! grep -qF -- "$gone" "$scratch/last"; then
+        (holds "$page" "$shown" "$scratch/last") 2>/dev/null && break
+      fi
       if [ "$SECONDS" -ge "$deadline" ]; then
         cat "$scratch/last" "$scratch/last.err"
         holds "$page" "$shown" "$scratch/last"
+        fail "the block $name of $page still prints $gone after ${limit}s"
       fi
     elif [ "$SECONDS" -ge "$deadline" ]; then
       cat "$scratch/last" "$scratch/last.err"
@@ -227,20 +231,17 @@ load_images() {
 }
 
 # bridge_of_the_checkout PAGE has the blocks of the page use the bridge of the checkout: its image is loaded into the cluster under the name that the
-# page gives it. That names the version of the quickstart, or the next one for as long as the page and the guide say that the bridge is not in a
-# release yet.
+# page gives it. That names the version of the quickstart, or the next one for as long as the page says that what it needs is not in a release yet.
 bridge_of_the_checkout() {
-  local page="$1" about versions version image built container="${KIND_EXPERIMENTAL_PROVIDER:-docker}" note='^> \*\*Not in a release yet\.\*\*'
+  local page="$1" versions version image built container="${KIND_EXPERIMENTAL_PROVIDER:-docker}" note='^> \*\*Not in a release yet\.\*\*'
   versions="$({ grep -oE 'treebind-bridge:v[0-9][^ ]*' "$page" || true; } | sed 's/.*:v/v/' | sort -u)"
   [ "$(printf '%s\n' "$versions" | grep -c .)" = 1 ] || fail "$page has to name one version of the image of the bridge, and names: $versions"
   version="${versions#v}"
-  for about in "$page" docs/bridge.md; do
-    if [ "$version" = "$VERSION" ]; then
-      ! grep -q "$note" "$about" || fail "$about says that the bridge is not in a release yet, and the quickstart installs v$version"
-    else
-      grep -q "$note.* the release after \`v$VERSION\`" "$about" || fail "$about does not say that the bridge of v$version comes with the release after v$VERSION"
-    fi
-  done
+  if [ "$version" = "$VERSION" ]; then
+    ! grep -q "$note" "$page" || fail "$page says that the bridge is not in a release yet, and the quickstart installs v$version"
+  else
+    grep -q "$note.* the release after \`v$VERSION\`" "$page" || fail "$page does not say that the bridge of v$version comes with the release after v$VERSION"
+  fi
   if [ "$RELEASED" = 1 ]; then
     [ "$version" = "$VERSION" ] || fail "$page needs v$version, which is not a release yet: leave the page out"
     return 0

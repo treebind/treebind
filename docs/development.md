@@ -371,7 +371,7 @@ cluster has: try a new recipe both ways when its application and the agent run a
 
 The recipe `two-clusters` makes a second kind cluster, with the name of the first and `-west`, and deletes it at the end.
 
-The recipe `n8n` has the image of the bridge from the checkout, under the name that the page gives the one of the release. The driver of n8n in it is
+The recipes `n8n` and `grafana` have the image of the bridge from the checkout, under the name that the page gives the one of the release. The driver of n8n in it is
 `integrations/n8n/driver.mjs`. `make test-drivers` runs the tests of the driver, which need Node.js 22 or later and no cluster.
 
 A new recipe is a page, an entry in the navigation, and a function `recipe_<name>` in the script that runs its blocks in the order of the page.

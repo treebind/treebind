@@ -88,6 +88,7 @@ nav:
           - Node-RED flows: recipes/node-red.md
           - Home Assistant automations: recipes/home-assistant.md
           - n8n workflows: recipes/n8n.md
+          - Alert rules of Grafana: recipes/grafana.md
           - The files of two clusters: recipes/two-clusters.md
       - Delete a Treebind: deleting-a-treebind.md
   - Reference:

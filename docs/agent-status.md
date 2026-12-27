@@ -40,7 +40,8 @@ kubectl get treebind <name> -o jsonpath='{.status.conditions[?(@.type=="AgentUnr
 A failure is `Unknown` with the reason `PollFailing` and turns `True` only when the
 polls have failed for 3 minutes in a row. It goes back to `False` at the first poll
 that works. After a failed poll the operator tries again in a minute, not in 30
-seconds.
+seconds. When `Ready` turns `True` it asks at once, so a new Treebind says how its sync
+goes some seconds after its first pull.
 
 ## What `Synced` and `Conflict` say
 
@@ -108,7 +109,7 @@ fails and a poll that fails clear nothing.
   `status.lastSyncedCommit`, and where to read more. Nothing that the agent wrote is in it, because everyone who can read the
   Treebind reads it, and the text of a check names files and quotes the Git host.
 - **How current it is.** The operator reads the report every 30 seconds, a fifth more or less, every minute after a poll that
-  failed, and at once after a change of the spec. A change shows in the status that long after the agent made it, and a change
+  failed, and at once after a change of the spec and when `Ready` turns `True`. A change shows in the status that long after the agent made it, and a change
   from Git also waits for the pull. The conditions carry the generation of the spec they were made for.
 
 ### Conflict

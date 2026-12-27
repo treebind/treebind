@@ -37,6 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
@@ -67,6 +68,11 @@ const (
 	// else while the poller held it.
 	statusPollNotReconciledWait = 5 * time.Second
 	statusPollConflictWait      = time.Second
+
+	// statusPollReadyPodWait is how long to wait when the name of a pod that is ready does not resolve. The DNS of a
+	// cluster may keep for some seconds that a name was not there, as the poll before the pod had started was told. The wait
+	// is short because such a poll costs little: the DNS says so at once, and no worker waits for an agent.
+	statusPollReadyPodWait = 10 * time.Second
 )
 
 // polledConditions are the conditions that the status poller owns. HookFailed is one of a Treebind that asks for a call after
@@ -303,10 +309,13 @@ func (r *StatusPollerReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		return ctrl.Result{RequeueAfter: retry}, err
 	}
 
-	if outcome.failure != nil {
-		return ctrl.Result{RequeueAfter: jittered(statusPollRetryInterval)}, nil
+	switch {
+	case outcome.failure == nil:
+		return ctrl.Result{RequeueAfter: jittered(statusPollInterval)}, nil
+	case outcome.failure.Kind == statusclient.KindNotRunning && isReady(treebind):
+		return ctrl.Result{RequeueAfter: jittered(statusPollReadyPodWait)}, nil
 	}
-	return ctrl.Result{RequeueAfter: jittered(statusPollInterval)}, nil
+	return ctrl.Result{RequeueAfter: jittered(statusPollRetryInterval)}, nil
 }
 
 // write writes AgentUnreachable and what the poll says of the sync into the status, in one write and only when they change
@@ -473,10 +482,29 @@ func (r *StatusPollerReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return errors.New("a reader of the pods of the application, past the cache, is required")
 	}
 	return ctrl.NewControllerManagedBy(mgr).
-		// The polls schedule themselves. A change of the status, which this controller
-		// and the reconcile of the spec both make, must not start one.
-		For(&treebindv1alpha1.Treebind{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		For(&treebindv1alpha1.Treebind{}, builder.WithPredicates(startsAPoll())).
 		Named("treebind-status").
 		WithOptions(controller.Options{MaxConcurrentReconciles: statusPollWorkers}).
 		Complete(r)
+}
+
+// startsAPoll says which changes of a Treebind start a poll: a change of its spec, and Ready turning True, which says that
+// there is an agent to ask. The other polls schedule themselves. No other change of the status starts one, because the poller
+// makes such changes itself.
+func startsAPoll() predicate.Predicate {
+	return predicate.Or(predicate.GenerationChangedPredicate{}, predicate.Funcs{
+		CreateFunc:  func(event.CreateEvent) bool { return false },
+		DeleteFunc:  func(event.DeleteEvent) bool { return false },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+		UpdateFunc: func(change event.UpdateEvent) bool {
+			before, isOne := change.ObjectOld.(*treebindv1alpha1.Treebind)
+			after, isOneStill := change.ObjectNew.(*treebindv1alpha1.Treebind)
+			return isOne && isOneStill && !isReady(before) && isReady(after)
+		},
+	})
+}
+
+// isReady says whether Ready is True.
+func isReady(treebind *treebindv1alpha1.Treebind) bool {
+	return meta.IsStatusConditionTrue(treebind.Status.Conditions, treebindv1alpha1.ConditionReady)
 }

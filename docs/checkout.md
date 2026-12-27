@@ -52,7 +52,7 @@ of your application, as it is after the checkout.
 
 ## Files on both sides
 
-> **Newer than `v0.1.0-beta.3`.** The release after that one is the first that knows `existingFiles`.
+> **New in `v0.1.0-beta.4`.** An earlier release does not know `existingFiles`.
 
 When your directory and the branch both have files, say that both are to be kept:
 

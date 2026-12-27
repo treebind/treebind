@@ -3,7 +3,7 @@
 People make their alert rules in the user interface of one [Grafana](https://grafana.com/oss/grafana/). Each change is a commit, and a second Grafana has the
 rules from the branch, with no restart and no export by hand. The same branch can feed as many as you have.
 
-> **Not in a release yet.** The bridge that knows Grafana comes with the release after `v0.1.0-beta.3`. The commands below name that release.
+> **New in `v0.1.0-beta.4`.** The bridge of an earlier release does not know Grafana.
 
 **For dashboards and folders use
 [Git Sync](https://grafana.com/docs/grafana/latest/as-code/observability-as-code/git-sync/),** which is part of Grafana. It leaves alert rules out. This recipe is for them.

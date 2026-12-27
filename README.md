@@ -113,7 +113,7 @@ spec:
 You need Kubernetes 1.35 or later and [Helm](https://helm.sh).
 
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.3 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.4 \
   --namespace treebind-system --create-namespace --wait
 ```
 

@@ -127,7 +127,7 @@ Git Sync of Grafana has the dashboards and folders, and no alert rules. The brid
 Grafana provisions itself from. So people change a rule in one Grafana, Git has its history, and another Grafana can read it.
 [The recipe](recipes/grafana.md) sets up both.
 
-> **Newer than `v0.1.0-beta.3`.** The release after that one is the first with `app: grafana`.
+> **New in `v0.1.0-beta.4`.** An earlier release does not know `app: grafana`.
 
 ```yaml
 app: grafana

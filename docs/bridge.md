@@ -7,7 +7,7 @@ that came from Git into the application. The Treebind does the rest, as for any 
 This page says what the bridge does, what its settings are, and what a driver for an application has to do. [The recipe for n8n](recipes/n8n.md) sets
 all of it up.
 
-> **Not in a release yet.** The bridge and its image `ghcr.io/treebind/treebind-bridge` come with the release after `v0.1.0-beta.2`.
+> **New in `v0.1.0-beta.3`.** The bridge has an image of its own, `ghcr.io/treebind/treebind-bridge`.
 
 ## What it does
 

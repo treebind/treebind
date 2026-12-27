@@ -106,8 +106,8 @@ spec:
 The name can have up to 255 characters, and no colon, space, control character or letter beyond ASCII. It is not a secret, and
 `kubectl get treebind -o yaml` shows it.
 
-> `username` comes with the release after `v0.1.0-beta.2`. It was tried with a Git server that takes one user name only, and not
-> against GitLab or Bitbucket Cloud. What this page says of them is what they document.
+> **New in `v0.1.0-beta.3`.** An earlier release does not know `username`. It was tried with a Git server that takes one user name only, and
+> not against GitLab or Bitbucket Cloud. What this page says of them is what they document.
 
 ### What the agent does with it
 

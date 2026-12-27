@@ -43,7 +43,7 @@ Git host --HTTPS--> ingress or gateway --HTTP--> receiver (in the operator) --> 
 With the chart:
 
 ```sh
-helm upgrade --install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.2 \
+helm upgrade --install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.3 \
   --namespace treebind-system --create-namespace --set receiver.enabled=true
 ```
 

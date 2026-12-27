@@ -5,6 +5,8 @@
 - Issue: #50
 - Extends: [ADR 0104](0104-many-files-at-once-fit-the-default-memory-of-the-sync-container.md), which made the files that change at once
   fit the default memory. This is about the files that a directory has, changed or not
+- Extended by: [ADR 0116](0116-a-file-that-the-agent-writes-counts-as-read-so-that-the-kernel-can-let-go-of-it.md), on the files that the agent
+  has just written, where these pages do not help
 
 ## Context
 

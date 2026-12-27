@@ -115,6 +115,23 @@ EOF
   "$KUBECTL" -n demo delete networkpolicy "$app-everyone"
 }
 
+# group_of_the_notes sees to it that the volume of the notes has the group of the pod. The new pod can start before the kubelet has
+# taken the volume from the old one, and is then the second pod of a volume of the type local, whose group stays as it is
+# (volumes_of_root). So the pod is started once more, when no pod has the volume.
+group_of_the_notes() {
+  local group
+  group="$("$KUBECTL" -n demo exec deploy/notes -- stat -c %g /notes)"
+  if [ "$group" != 65532 ]; then
+    step "the volume has the group $group: starting the notes when no pod has it"
+    "$KUBECTL" -n demo scale deployment/notes --replicas=0
+    "$KUBECTL" -n demo wait pod -l app=notes --for=delete --timeout=60s
+    "$KUBECTL" -n demo scale deployment/notes --replicas=1
+    "$KUBECTL" -n demo rollout status deployment/notes --timeout=3m
+    group="$("$KUBECTL" -n demo exec deploy/notes -- stat -c %g /notes)"
+  fi
+  [ "$group" = 65532 ] || fail "the volume of the notes has the group $group and not the fsGroup of its pod"
+}
+
 # An application that has its files already and gives its pod no fsGroup: the first commit has them, and a push changes one that root made.
 recipe_existing_application() {
   local page="$1"
@@ -124,6 +141,7 @@ recipe_existing_application() {
   grep -qxF /notes/monday.md "$scratch/last" || fail "the page does not list the file that the application wrote"
   run "$page" make-the-repository
   run "$page" share-the-claim
+  group_of_the_notes
   run "$page" apply-the-treebind
   run_until "$CHANGE_BOUND" "$page" see-the-files the-files
   run "$page" push-a-change

@@ -190,6 +190,11 @@ test-quickstart: setup-test-e2e ko ## Run the commands of docs/quickstart.md and
 	KIND=$(KIND) KIND_CLUSTER=$(KIND_CLUSTER) KO=$(KO) KUBECTL=$(KUBECTL) RELEASED=$(RELEASED) hack/test-quickstart.sh
 	$(MAKE) cleanup-test-e2e
 
+.PHONY: test-git-host
+test-git-host: setup-test-e2e ko ## Run a sync against a repository for tests on a real Git host, on a Kind cluster (GIT_HOST_URL and a credential: hack/test-git-host.sh; RELEASED=1: with the release that the quickstart installs).
+	KIND=$(KIND) KIND_CLUSTER=$(KIND_CLUSTER) KO=$(KO) KUBECTL=$(KUBECTL) RELEASED=$(RELEASED) hack/test-git-host.sh
+	$(MAKE) cleanup-test-e2e
+
 .PHONY: test-drivers
 test-drivers: ## Run the tests of the drivers of the bridge (integrations/), which need Node.js.
 	node --test $(wildcard integrations/*/*.test.mjs)

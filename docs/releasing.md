@@ -59,7 +59,10 @@ patch and say so in the notes of the bad release.
    kubectl -n treebind-system get deployment treebind-controller-manager \
      -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="AGENT_IMAGE")].value}'
    ```
-9. Announce in Discussions with the release link and any upgrade notes.
+9. Run the release against GitHub, once over ssh and once over https, with a repository for tests:
+   `make test-git-host RELEASED=1` ([what it needs](git-hosts.md#run-it-on-your-host)). Put the rows that it prints
+   into [the table](git-hosts.md), in place of the ones of the last release.
+10. Announce in Discussions with the release link and any upgrade notes.
 
 ## What the workflow does
 

@@ -5,7 +5,7 @@ Treebind syncs files. Some applications keep what people make in them in a datab
 that came from Git into the application. The Treebind does the rest, as for any other directory.
 
 This page says what the bridge does, what its settings are, and what a driver for an application has to do. [The recipe for n8n](recipes/n8n.md) sets
-all of it up. [The alert rules of Grafana](#the-alert-rules-of-grafana) go one way only, from Grafana to Git.
+all of it up. [The alert rules of Grafana](#the-alert-rules-of-grafana) go one way only, from Grafana to Git, and have [a recipe](recipes/grafana.md) too.
 
 > **New in `v0.1.0-beta.3`.** The bridge has an image of its own, `ghcr.io/treebind/treebind-bridge`.
 
@@ -125,6 +125,7 @@ the application. A field that is not known is an error.
 
 Git Sync of Grafana has the dashboards and folders, and no alert rules. The bridge writes the rules to the file `alert-rules.json`, which has the form that
 Grafana provisions itself from. So people change a rule in one Grafana, Git has its history, and another Grafana can read it.
+[The recipe](recipes/grafana.md) sets up both.
 
 > **Newer than `v0.1.0-beta.3`.** The release after that one is the first with `app: grafana`.
 
@@ -156,7 +157,7 @@ empty database.
 **The Grafana that reads the file has to have what the rules name:** the data sources, by their UID, and the contact points. When one is not there it takes none of the
 rules, and when it starts like that it exits. So give it the data sources from its own provisioning directory, and put the contact points into the repository
 yourself, as `contact-points.yaml` beside `alert-rules.json`. The bridge leaves that file alone, and Grafana reads it before the rules. Grafana puts variables of its
-container into it, so that a secret can stay out of Git: `url: $ON_CALL_URL`.
+container into it, so that a secret can stay out of Git: `url: $ON_CALL_URL` ([an example](recipes/grafana.md#what-the-second-grafana-has-to-have)).
 
 The bridge does not write contact points, mute timings, templates and notification policies. Grafana does not leave the address of a contact point out of its export, and
 that can be a secret.

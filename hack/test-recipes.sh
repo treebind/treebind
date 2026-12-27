@@ -219,6 +219,29 @@ recipe_n8n() {
   run "$page" clean-up
 }
 
+# Alert rules that people make in one Grafana and that fire in another: the bridge that only writes files, and the reload of the second one.
+recipe_grafana() {
+  local page="$1" commits
+  bridge_of_the_checkout "$page"
+  run "$page" make-the-repository
+  run "$page" start-grafana
+  run "$page" make-two-rules
+  run "$page" make-the-tokens
+  run "$page" start-the-bridge
+  run_until "$CHANGE_BOUND" "$page" see-the-commit the-commit
+  run "$page" start-the-second-grafana
+  # Grafana looks at a rule once a minute, and a new one can wait for its turn that long.
+  run_until 150 "$page" ask-the-second-grafana both-rules
+  run "$page" remove-a-rule
+  run_until 120 "$page" ask-the-second-grafana one-rule "Never on"
+
+  step "nothing goes on: the commits of the page, and none more in two intervals of the bridge"
+  sleep 70
+  commits="$(commits_of alerting)"
+  [ "$commits" = 3 ] || fail "the branch has $commits commits"
+  run "$page" clean-up
+}
+
 # has_no_secret looks for what must not be in the history of the workflows: the values of the two Secrets of the recipe, and the address of the owner.
 has_no_secret() {
   local values value

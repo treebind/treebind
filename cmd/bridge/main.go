@@ -36,11 +36,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/treebind/treebind/integrations/grafana"
 	"github.com/treebind/treebind/internal/agent/umask"
 	"github.com/treebind/treebind/internal/bridge"
 	"github.com/treebind/treebind/internal/bridge/driver"
@@ -114,6 +116,9 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return errUsage
 	}
 	command, args := args[0], args[1:]
+	if command == settings.Grafana {
+		return driveGrafana(ctx, args, os.Stdin, stdout, stderr)
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	config := flags.String("config", "/etc/bridge/bridge.yaml", "")
@@ -204,6 +209,25 @@ func serve(ctx context.Context, s settings.Settings, log *slog.Logger) error {
 	return nil
 }
 
+// driveGrafana is the driver of Grafana, which the bridge runs with the directory of the files, the most removals and
+// a verb. Where Grafana is, and the file with its token, are in the environment, as for every driver.
+func driveGrafana(ctx context.Context, args []string, in io.Reader, out, log io.Writer) error {
+	if len(args) != 3 {
+		return errUsage
+	}
+	most, err := strconv.Atoi(args[1])
+	if err != nil {
+		return errUsage
+	}
+	address := os.Getenv("GRAFANA_URL")
+	if address == "" {
+		return errors.New("GRAFANA_URL is not set, which is the address of Grafana")
+	}
+	client := grafana.Client{URL: address, TokenFile: cmp.Or(os.Getenv("GRAFANA_TOKEN_FILE"), "/etc/grafana-token/token")}
+	s := grafana.Settings{Client: client, Directory: args[0], MaxRemovals: most}
+	return s.Run(ctx, args[2], in, out, log)
+}
+
 // install copies the program into a directory, and the drivers that come with it.
 func install(dir string) error {
 	path, err := os.Executable()
@@ -219,6 +243,9 @@ func install(dir string) error {
 		return err
 	}
 	for _, app := range settings.Apps {
+		if app.File == "" {
+			continue
+		}
 		if err := put(dir, app.File, bytes.NewReader(app.Script), 0o644); err != nil {
 			return err
 		}

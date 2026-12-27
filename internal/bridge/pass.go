@@ -377,7 +377,7 @@ func (p *pass) readApp(ctx context.Context) (map[string]Object, error) {
 		if l.Revision == "" {
 			return nil, fmt.Errorf("the application lists %q without a revision", l.ID)
 		}
-		if !isID(l.ID) {
+		if !IsID(l.ID) {
 			p.result.Outcomes = append(p.result.Outcomes, Outcome{
 				Action: Action{ID: l.ID, Do: Export, App: unusable(unusableObject, nil)}, Err: errors.New("its ID is not a name for a file"),
 			})
@@ -726,7 +726,7 @@ func (r Result) Answer() error {
 	for _, o := range r.Outcomes {
 		if why := o.missing(); why != "" {
 			name := o.ID
-			if !isID(name) {
+			if !IsID(name) {
 				name = strconv.Quote(name)
 			}
 			reasons = append(reasons, short(name)+": "+short(why))

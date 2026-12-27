@@ -149,3 +149,16 @@ func TestTheRulesOfGrafanaGoToOneFile(t *testing.T) {
 		t.Error("the token is in the log")
 	}
 }
+
+// Nothing is written to Grafana, so there is nothing to try with a file.
+func TestOnlyTheListOfGrafanaIsTried(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "bridge.yaml")
+	if err := os.WriteFile(config, []byte("app: grafana\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first, second := versions(t, form("a", "one"), form("a", "two"))
+	code, _, errs := command(t, checking, configFlag, config, first, second)
+	if code != exitConfig || !strings.Contains(errs, "nothing is written to it") {
+		t.Errorf("it ends with %d and says %s", code, errs)
+	}
+}

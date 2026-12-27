@@ -52,7 +52,8 @@ func unusable(side string, raw []byte) Hash { return HashOf(append([]byte(side),
 // idForm is what the ID of an object may be: the name of a file on every file system, which leads to no other directory.
 var idForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
-func isID(id string) bool { return idForm.MatchString(id) }
+// IsID says whether an ID can be the name of a file.
+func IsID(id string) bool { return idForm.MatchString(id) }
 
 // errMoved says that a file is no longer what the plan was made from.
 var errMoved = errors.New("the file changed since it was read")
@@ -184,7 +185,7 @@ func (d *directory) list() (files map[string]Hash, strangers []string, err error
 		id, isObject := strings.CutSuffix(name, extension)
 		switch {
 		case !isObject || strings.HasPrefix(name, "."):
-		case !isID(id):
+		case !IsID(id):
 			strangers = append(strangers, name)
 		default:
 			files[id] = d.look(id).hash

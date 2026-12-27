@@ -19,7 +19,7 @@ limitations under the License.
 //
 // It runs beside the application, in a container with the image of the application when the driver needs something of
 // that. The command install brings it there. The commands sync and take are for a person, in the container of the
-// bridge that runs.
+// bridge that runs, and check is for whoever writes a driver.
 package main
 
 import (
@@ -53,7 +53,7 @@ import (
 // The exit codes.
 const (
 	exitOK = 0
-	// exitFailed is also for objects that are not in step after sync and take.
+	// exitFailed is also for objects that are not in step after sync and take, and for a driver that breaks a rule.
 	exitFailed = 1
 	// exitConfig is for what a restart does not cure.
 	exitConfig = 2
@@ -69,6 +69,9 @@ const usage = `treebind-bridge keeps an application and a directory in step.
       Has the bridge that runs here look now, and says what is not in step.
   treebind-bridge take [--config <file>] git|app <id>...
       Ends the conflict of these objects: the side that is named wins, and the version of the other one is written over.
+  treebind-bridge check [--config <file>] [<object> <changed object>]
+      Tries whether the driver keeps the rules. Without files it only reads. With the files of two versions of an object
+      that the application does not have, it makes that object, changes it and removes it.
 
 The settings are in /etc/bridge/bridge.yaml when no file is named.
 `
@@ -97,8 +100,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case errors.Is(err, errUsage):
 		_, _ = io.WriteString(stderr, usage)
 		return exitConfig
-	case errors.Is(err, errOpen):
-		// What is not in step was said.
+	case errors.Is(err, errOpen), errors.Is(err, errBroken):
+		// What is not in step, or which rule is broken, was said.
 		return exitFailed
 	}
 	_, _ = fmt.Fprintln(stderr, "treebind-bridge:", err)
@@ -133,6 +136,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	take := map[string]bridge.Winner{}
 	switch {
 	case (command == "run" || command == "sync") && len(args) == 0:
+	case command == "check" && (len(args) == 0 || len(args) == 2):
 	case command == "take" && len(args) > 1 && (args[0] == "git" || args[0] == "app"):
 		for _, id := range args[1:] {
 			take[id] = map[string]bridge.Winner{"git": bridge.GitWins, "app": bridge.AppWins}[args[0]]
@@ -144,8 +148,11 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if err != nil {
 		return configError{err}
 	}
-	if command == "run" {
+	switch command {
+	case "run":
 		return serve(ctx, s, slog.New(slog.NewTextHandler(stderr, nil)))
+	case "check":
+		return tryDriver(ctx, s, args, stdout, stderr)
 	}
 	return ask(ctx, s, take, stdout)
 }

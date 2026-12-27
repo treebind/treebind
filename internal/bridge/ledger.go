@@ -102,7 +102,7 @@ func parseLedger(data []byte) Ledger {
 		return nil
 	}
 	for id, e := range read.Objects {
-		if !isID(id) || !e.valid() {
+		if !IsID(id) || !e.valid() {
 			return nil
 		}
 	}

@@ -216,7 +216,23 @@ recipe_n8n() {
   sleep 70
   commits="$(commits_of workflows)"
   [ "$commits" = 4 ] || fail "the branch has $commits commits"
+  check_the_driver_of_n8n
   run "$page" clean-up
+}
+
+# check_the_driver_of_n8n tries the driver with this n8n and two versions of a workflow that it does not have (docs/bridge.md, Try a driver). That is a
+# workflow of the page with other names, since n8n publishes only one workflow for a path. The bridge beside it may commit it, so nothing counts commits after this.
+check_the_driver_of_n8n() {
+  local workflow version
+  # The bridge of v0.1.0-beta.4 does not have the command.
+  [ "$RELEASED" != 1 ] || return 0
+  step "trying the driver of n8n"
+  workflow="$("$KUBECTL" -n git-server exec deploy/git-server -- su git -c 'git -C /srv/git/workflows.git show main:hello.json' | sed 's/"hello"/"checked"/g')"
+  for version in one two; do
+    sed "s/Hello from a review/Hello from version $version/" <<<"$workflow" |
+      "$KUBECTL" -n demo exec -i deploy/n8n -c bridge -- sh -c "cat >/tmp/$version.json"
+  done
+  "$KUBECTL" -n demo exec deploy/n8n -c bridge -- /bridge/treebind-bridge check /tmp/one.json /tmp/two.json
 }
 
 # Alert rules that people make in one Grafana and that fire in another: the bridge that only writes files, and the reload of the second one.
@@ -239,6 +255,10 @@ recipe_grafana() {
   sleep 70
   commits="$(commits_of alerting)"
   [ "$commits" = 3 ] || fail "the branch has $commits commits"
+  if [ "$RELEASED" != 1 ]; then
+    step "trying the driver of Grafana, which only reads"
+    "$KUBECTL" -n demo exec deploy/grafana-bridge -- /ko-app/bridge check
+  fi
   run "$page" clean-up
 }
 

@@ -114,6 +114,10 @@ func drive(path, verb string) error {
 	}
 	results := []map[string]any{}
 	for _, o := range in.Objects {
+		if o.Revision != objects[o.ID].Revision {
+			results = append(results, map[string]any{"id": o.ID, "error": "it is at another revision"})
+			continue
+		}
 		before, _ := strconv.Atoi(objects[o.ID].Revision)
 		o.Revision = strconv.Itoa(before + 1)
 		if objects[o.ID] = o; verb == "remove" {

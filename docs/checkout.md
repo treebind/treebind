@@ -152,8 +152,9 @@ A thread beyond the first added at most 73 MiB on these repositories, which is t
 with the version that is built from it. A step of 256 MiB for each thread holds one that works on files of up to about
 100 MiB.
 
-So the default limit takes a history of up to about 900,000 objects of files of a usual size. For a larger repository, give
-the sync container about 100 bytes for each object of the history of the branch and 32 MiB beside, and, for each thread that
+So the default limit takes the first checkout of a history of up to about 900,000 objects of files of a usual size. After weeks of sync the
+agent [puts its packs in one](git-directory.md#room-on-the-claim), which needs more, and leaves that out when the limit is too low. For a
+larger repository, give the sync container about 100 bytes for each object of the history of the branch and 32 MiB beside, and, for each thread that
 the limit gives, about three times the largest file that has more than one version in it. For example, a history of 2,000,000
 objects whose largest such file is 40 MiB needs about 345 MiB with one thread, and a limit of 512 MiB, which gives two
 threads and needs about 465 MiB with them, holds it. Count the objects and the size of the pack in a fresh clone of the

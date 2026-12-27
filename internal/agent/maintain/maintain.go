@@ -70,6 +70,12 @@ const (
 	windowMemory = "32m"
 	threads      = "1"
 
+	// memoryPerObject is about what the repack of every pack into one needs of memory for each object of the Git directory, and
+	// memoryBeside what it and the agent need besides (docs/adr/0114). The repack of the loose objects needs less, and is not held
+	// back.
+	memoryPerObject = 340
+	memoryBeside    = 24 << 20
+
 	// indexPerObject is a bound on what the index and the reverse index of a pack take for each object: 28 bytes and 4.
 	indexPerObject = 64
 	// fixedPerPack is a bound on what a pack and its indexes take besides their objects.
@@ -88,6 +94,9 @@ const (
 	Consolidated Outcome = "Consolidated"
 	// NoRoom means that nothing was written, because the volume has less room than the repack would write.
 	NoRoom Outcome = "NoRoom"
+	// NoMemory means that nothing was written, because only the packs are at their limit, and to put them in one needs more memory
+	// than the container may use.
+	NoMemory Outcome = "NoMemory"
 	// Held means that nothing was written, because a maintenance was cut off less than HoldAfterCutOff ago.
 	Held Outcome = "Held"
 )
@@ -96,11 +105,16 @@ const (
 type Store struct {
 	// Loose is how many loose objects there are, and Packs how many packs that are not kept with a .keep file.
 	Loose, Packs int
+	// InPacks is about how many objects the packs have, by the size of their indexes.
+	InPacks int
 	// Bytes is what the objects take on the volume: the blocks of the loose objects and of the files of the packs.
 	Bytes int64
 	// looseSize and packSize are the sizes of the files of the loose objects and of the packs.
 	looseSize, packSize int64
 }
+
+// objects is about how many objects there are.
+func (s Store) objects() int { return s.Loose + s.InPacks }
 
 // Result is what a maintenance did.
 type Result struct {
@@ -109,6 +123,9 @@ type Result struct {
 	Before, After Store
 	// Need and Free are, for NoRoom, the room that the repack needed and the room that the volume had.
 	Need, Free int64
+	// NeedMemory and MemoryLimit are, when the packs were not put in one for that, the memory that it needs and the limit that the
+	// container has.
+	NeedMemory, MemoryLimit int64
 	// Since is, for Held, when the maintenance that was cut off began.
 	Since time.Time
 	// Removed are the files that a Git that was stopped left among the objects, which were removed before the repack or
@@ -130,7 +147,7 @@ func (r Result) String() string {
 	case Packed:
 		note = fmt.Sprintf("packed %s of the Git directory: its objects took %s and take %s",
 			plural(max(r.Before.Loose-r.After.Loose, 0), "loose object"), mib(r.Before.Bytes), mib(r.After.Bytes))
-		if r.Remaining {
+		if r.Remaining && r.NeedMemory == 0 {
 			note += fmt.Sprintf("; %s that nothing reaches stay loose until the volume has the room to put every pack in one",
 				plural(r.After.Loose, "loose object"))
 		}
@@ -144,6 +161,14 @@ func (r Result) String() string {
 	case Held:
 		note = fmt.Sprintf("the Git directory is not packed until %s: a maintenance that began at %s was cut off, as an out-of-memory "+
 			"kill of the sync container does", r.Since.Add(HoldAfterCutOff).UTC().Format(time.RFC3339), r.Since.UTC().Format(time.RFC3339))
+	}
+	if r.NeedMemory > 0 {
+		if note != "" {
+			note += "; "
+		}
+		note += fmt.Sprintf("the %s of the Git directory were not put in one: for about %s that needs about %s of memory, and the sync "+
+			"container has a limit of %s; raise it with spec.agent.resources", plural(r.After.Packs, "pack"),
+			plural(r.After.objects(), "object"), mib(r.NeedMemory), mib(r.MemoryLimit))
 	}
 	if len(r.Removed) > 0 {
 		shown := strings.Join(r.Removed[:min(len(r.Removed), namedRemoved)], ", ")
@@ -350,6 +375,10 @@ func survey(gitDir string) (Store, error) {
 		}
 		s.packSize += info.Size()
 		s.Bytes += blocks(info)
+		if index := packIndex.FindStringSubmatch(entry.Name()); index != nil {
+			// An index has the id, a checksum and the place of each object, the last two of four bytes, and about 1 KiB besides.
+			s.InPacks += int(info.Size()) / ((len(index[1])-len("pack-"))/2 + 8)
+		}
 	}
 	if s.Packs, err = countPacks(root); err != nil {
 		return s, err
@@ -369,7 +398,8 @@ func blocks(info fs.FileInfo) int64 {
 // PackLimit it puts every pack and every loose object in one pack, unreachable objects too; with as many loose objects as
 // LooseLimit it puts the loose objects that something reaches in a new pack. Either removes what is in the new pack, and nothing
 // else, so that no object is lost. It checks first that the volume has the room: the new pack is written beside what it holds,
-// which is removed after it. Without the room for every pack it packs the loose objects, and without the room for those nothing.
+// which is removed after it, and that the container has the memory to put every pack in one. Without either for every pack it packs
+// the loose objects, and without the room for those nothing.
 //
 // The files that a Git that was stopped left among the objects are removed first, and again after a repack that failed, which
 // is how a repack that is killed in the middle is put right (docs/adr/0028). A repack that was cut off with the agent, as an
@@ -392,6 +422,12 @@ func (m *Maintainer) Maintain(ctx context.Context) (Result, error) {
 	if !full && !loose {
 		res.Outcome = NotDue
 		return res, nil
+	}
+	if full && !m.fits(before, &res) {
+		if full = false; !loose {
+			res.Outcome = NoMemory
+			return res, nil
+		}
 	}
 	if res.Free, err = m.o.Free(gitDir); err != nil {
 		return res, err
@@ -443,9 +479,21 @@ func (m *Maintainer) need(s Store) (loose, full int64) {
 	return loose, loose + s.packSize
 }
 
+// fits says whether the container has the memory to put every pack in one, and has the result say what that needs when it has not. A
+// repack that is killed for its memory takes the agent with it on most clusters, and would be tried again every day.
+func (m *Maintainer) fits(s Store, res *Result) bool {
+	need, limit := memoryBeside+int64(s.objects())*memoryPerObject, git.MemoryLimit(m.o.Git.Cgroup)
+	if limit == 0 || need <= limit {
+		return true
+	}
+	res.NeedMemory, res.MemoryLimit = need, limit
+	return false
+}
+
 // repackAll runs the repack, and then looks at what it left. A repack of the loose objects packs only those that something
 // reaches, and when the loose objects that nothing reaches are still at the limit they are put in one pack with every other
-// object, when the volume has the room and the fence passes. Otherwise a maintenance at the next pull would do the same again.
+// object, when the volume has the room, the container the memory, and the fence passes. Otherwise a maintenance at the next pull
+// would do the same again.
 func (m *Maintainer) repackAll(ctx context.Context, res Result, full bool) (Result, bool, error) {
 	gitDir := m.o.Layout.GitDir
 	if _, err := m.repack(ctx, full); err != nil {
@@ -457,6 +505,9 @@ func (m *Maintainer) repackAll(ctx context.Context, res Result, full bool) (Resu
 	}
 	res.After = after
 	if full || after.Loose < m.o.LooseLimit {
+		return res, full, nil
+	}
+	if !m.fits(after, &res) {
 		return res, full, nil
 	}
 	// The volume is asked again, since the first repack has freed the blocks of the loose objects that it packed.

@@ -8,6 +8,8 @@
   out, and `gc.auto=0` and `maintenance.auto=false` stay
 - Extends: [ADR 0028](0028-the-agent-stops-git-gently-and-removes-the-lock-files-that-a-stopped-git-leaves.md), whose removal
   of the temporary files of the object store takes the files that a killed repack leaves as well
+- Extended by: [0114](0114-the-agent-puts-every-pack-in-one-only-with-the-memory-for-it.md), on 2026-12-26: every pack is put in one only when the
+  memory limit of the container is enough for that
 
 ## Context
 

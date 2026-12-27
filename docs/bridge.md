@@ -207,6 +207,44 @@ Both commands take a few seconds, end with 0 when everything is in step and with
 | `treebind_bridge_writes_total` | counter | `action` | What was written: `export`, `import`, `remove_file`, `remove_object` |
 | `treebind_bridge_driver_duration_seconds` | histogram | `verb` | How long the driver took |
 
+An import that fails turns `HookFailed` of the Treebind `True`. An export that fails is only in the log and in these metrics, so give it an alert. With the
+Prometheus Operator:
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata: {name: my-app-bridge}
+spec:
+  selector:
+    matchLabels: {app: my-app}
+  podMetricsEndpoints:
+  - port: bridge
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: my-app-bridge}
+spec:
+  groups:
+  - name: treebind-bridge
+    rules:
+    - alert: TreebindBridgeOutOfStep
+      expr: sum by (namespace, pod, reason) (treebind_bridge_objects_out_of_step) > 0
+      for: 15m
+      labels: {severity: warning}
+      annotations:
+        summary: Objects of {{ $labels.namespace }}/{{ $labels.pod }} are not the same in the application and in Git ({{ $labels.reason }})
+    - alert: TreebindBridgeDoesNotLook
+      expr: time() - treebind_bridge_last_pass_timestamp_seconds > 600
+      for: 5m
+      labels: {severity: warning}
+      annotations:
+        summary: The bridge {{ $labels.namespace }}/{{ $labels.pod }} has not looked at both sides for 10 minutes
+```
+
+The second one fires when the application does not answer or the driver fails, and for a bridge that the agent has never called. With an `every` above a few minutes, raise
+its `600`. A bridge that does not run has no metrics: your alert for pods that do not run is for that. Prometheus has to be allowed to select both objects, by the
+labels that yours looks for.
+
 The reasons of an object that is not in step:
 
 | Reason | What it means | What ends it |

@@ -124,3 +124,67 @@ func TestThePageHasTheMetricsAndTheReasons(t *testing.T) {
 		t.Errorf("the page names\n%q\nwant\n%q", got, want)
 	}
 }
+
+// The alerts of the page are for the metrics and the port that a bridge has.
+func TestTheAlertsOfThePageFitTheBridge(t *testing.T) {
+	_, blocks := page(t, "See how it is doing")
+	var monitor struct {
+		Kind string
+		Spec struct{ PodMetricsEndpoints []struct{ Port, Path string } }
+	}
+	var rule struct {
+		Kind string
+		Spec struct {
+			Groups []struct {
+				Rules []struct {
+					Alert, Expr, For string
+					Annotations      map[string]string
+				}
+			}
+		}
+	}
+	if len(blocks) != 1 {
+		t.Fatalf("the section has %d blocks of YAML, want 1", len(blocks))
+	}
+	one, two, _ := strings.Cut(blocks[0], "\n---\n")
+	for text, into := range map[string]any{one: &monitor, two: &rule} {
+		if err := yaml.Unmarshal([]byte(text), into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, how := page(t, "How it runs")
+	if ends := monitor.Spec.PodMetricsEndpoints; monitor.Kind != "PodMonitor" || len(ends) != 1 || ends[0].Path != "" ||
+		!strings.Contains(how[0], "{name: "+ends[0].Port+", containerPort:") {
+		t.Errorf("Prometheus is told to read %s %+v", monitor.Kind, ends)
+	}
+
+	_, registry, _ := reporting(t)
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What Prometheus adds to each metric of a PodMonitor.
+	has := map[string][]string{}
+	for _, family := range families {
+		has[family.GetName()] = []string{"namespace", "pod"}
+		for _, label := range family.GetMetric()[0].GetLabel() {
+			has[family.GetName()] = append(has[family.GetName()], label.GetName())
+		}
+	}
+	if rule.Kind != "PrometheusRule" || len(rule.Spec.Groups) != 1 || len(rule.Spec.Groups[0].Rules) != 2 {
+		t.Fatalf("the second object is %+v, want a PrometheusRule with two alerts", rule)
+	}
+	for _, r := range rule.Spec.Groups[0].Rules {
+		labels, is := has[regexp.MustCompile(`treebind_bridge_[a-z_]+`).FindString(r.Expr)]
+		if !is || r.For == "" {
+			t.Errorf("%s waits %q for %s, which no bridge has", r.Alert, r.For, r.Expr)
+		}
+		for _, text := range r.Annotations {
+			for _, read := range regexp.MustCompile(`\$labels\.([a-z]+)`).FindAllStringSubmatch(text, -1) {
+				if !slices.Contains(labels, read[1]) {
+					t.Errorf("%s reads the label %s, which its metric does not have", r.Alert, read[1])
+				}
+			}
+		}
+	}
+}

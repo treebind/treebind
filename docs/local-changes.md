@@ -245,7 +245,7 @@ spec:
   and any of `. , : ; " ' \` from its ends, so a name that has one of them is refused when you write the
   Treebind: the commits would say another name than yours.
 - **The message** is the template, which is a Go `text/template`, and `treebind: sync {{.Files}}` when the spec says none.
-  `{{.Count}}` is the number of files in the commit. `{{.Files}}`, which comes with the release after `v0.1.0-beta.2`, is
+  `{{.Count}}` is the number of files in the commit. `{{.Files}}`, new in `v0.1.0-beta.3`, is
   the path of the file when the commit holds one, and else how many there are, as in `3 files`. Whoever uses the
   application chooses the names, and a Git host acts on words such as `[skip ci]` and `fixes #12` in a message. So a path
   is named only when it has at most 100 characters, all of them letters, numbers, spaces or `. _ - / + = , ( ) ~ '`, and

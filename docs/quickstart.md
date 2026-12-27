@@ -33,7 +33,7 @@ kind create cluster --name treebind
 
 <!-- tested: install -->
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.2 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.3 \
   --namespace treebind-system --create-namespace --wait
 ```
 
@@ -462,6 +462,6 @@ deleting the CRD deletes every Treebind of the cluster.
   so in its condition `SpecSupported`.
 - **It signs in with an ssh key.** An `https://` repository takes a token instead, in `spec.repository.auth.tokenSecretRef`
   ([credentials](credentials.md)). For a host that needs a particular user name with its token, such as a GitLab deploy token or
-  Bitbucket Cloud, `spec.repository.auth.username` comes with the release after `v0.1.0-beta.2`.
+  Bitbucket Cloud, there is `spec.repository.auth.username`, new in `v0.1.0-beta.3`.
 - **The agent polls.** It asks the repository at every interval. A Git host can say that something was pushed, so that it pulls
   within seconds: that needs the receiver of the operator, which is off by default and new in `v0.1.0-beta.1` ([the webhook](webhook.md)).

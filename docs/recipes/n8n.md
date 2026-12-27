@@ -3,8 +3,7 @@
 The workflows of an [n8n](https://n8n.io/) live in a repository. When someone publishes a workflow in the editor, it becomes a commit. A push to the
 branch is live in the running n8n within the interval of the Treebind, with no restart and no moment in which the workflow is off.
 
-> **Not in a release yet.** The bridge that this needs comes with the release after `v0.1.0-beta.2`. The commands below name that release,
-> `v0.1.0-beta.3`, and work once it is there.
+> **New in `v0.1.0-beta.3`.** An earlier release has no bridge, which this needs.
 
 **If you have a Business or an Enterprise plan of n8n, look at
 [its own source control](https://docs.n8n.io/administer/use-source-control-and-environments) first.** It is part of the editor, it carries folders, tags and the columns of data tables

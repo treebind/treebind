@@ -33,6 +33,7 @@ does not report itself ready after the checkout: it is ready once a pull has pas
 | An empty directory | Fetches the branch and checks it out | cloned |
 | A directory with exactly the files of the branch | Makes it the checkout without writing a file | adopted |
 | A directory with other files | Changes nothing | `DirectoryNotEmpty` |
+| A directory with other files, and `sync.existingFiles` is `commit` | [Keeps the files of both sides](#files-on-both-sides) | joined |
 | A repository with no commits yet | Makes an empty checkout. The first sync commits what is in the directory | cloned or adopted |
 | A checkout from an earlier start of the same repository and branch | Opens it. A claim without the [room](git-directory.md#room-on-the-claim) to fetch does not stop this: the first pull that fetches compares the two | reopened |
 | A checkout of another repository, or of another branch | Changes nothing | `RepositoryMismatch` |
@@ -49,6 +50,38 @@ it makes a file that the branch has too, with other content, the agent does not 
 the file, and finishes the checkout by itself once you move that file out of the directory. A file that the branch does not have is a change
 of your application, as it is after the checkout.
 
+## Files on both sides
+
+> **Newer than `v0.1.0-beta.3`.** The release after that one is the first that knows `existingFiles`.
+
+When your directory and the branch both have files, say that both are to be kept:
+
+```yaml
+sync:
+  direction: bidirectional
+  existingFiles: commit
+```
+
+- **The files that your directory does not have** are written, each of them whole. No file that is there is written over.
+- **What differs is committed on top of the branch,** as any change of your application is: the files that the branch does not have, and your version of the
+  ones that both have. The version of the branch stays in its history. When somebody changes such a file in Git before your version is pushed,
+  [`conflictPolicy`](conflicts.md) decides, as for any file that both sides changed.
+- **`paths`, the ignore rules and the secret scan** count as for any other commit. All the rest of the directory is pushed, so look through it first. To see
+  it before it is in the branch, add [`pullRequest`](pull-requests.md): it comes as a pull request then.
+- **It counts once for a claim.** From the first checkout on there is a file `.treebind/synced`, and with it the agent refuses other files again, because they can be
+  those of the branch or the repository that the claim was synced with before. Remove that file when you start again and want them committed.
+- **Take the line out once the Treebind is `Ready`.** A claim that you fill from an old backup, without its `.treebind`, would put its old files on top of the newer
+  ones of the branch.
+
+Some things cannot be kept on both sides. The agent says `DirectoryNotEmpty` for them all the same, names them, writes nothing, and goes on once you have put
+them right:
+
+- One side has a file where the other has a directory.
+- Your `.gitignore` hides a file that the branch has with other content. It would be committed, although you keep it out of Git.
+- Both sides have a `.gitignore` at one place, and they differ. What only the one of the branch hides would be committed.
+
+The decision is in [ADR 0112](adr/0112-a-treebind-can-say-that-the-files-that-are-there-are-committed.md).
+
 ## When it does not work
 
 The agent stays up, says why in the `Checkout` check, and tries again with a longer wait, up to a
@@ -58,7 +91,7 @@ restart.
 
 | Reason | What it means | What to do |
 | :-- | :-- | :-- |
-| `DirectoryNotEmpty` | The directory holds files that are not as the branch has them. They were not touched, and the message names some | Empty the directory, or make it hold exactly the files of the branch. To publish what is there, point the Treebind at an empty repository: the first sync commits it |
+| `DirectoryNotEmpty` | The directory holds files that are not as the branch has them. They were not touched, and the message names some | [Keep the files of both sides](#files-on-both-sides), empty the directory, or make it hold exactly the files of the branch. An empty repository gets the files that are there with the first sync |
 | `RepositoryMismatch` | The checkout in `.treebind/git` is of another repository, follows another branch, or is not one the agent made | To keep following the branch it has, set `spec.repository.branch` to it. To start again, empty `.treebind/git`; commits that were not pushed are lost with it |
 | `BranchNotFound` | The repository has no such branch, or no default branch to follow | Set `spec.repository.branch` to a branch it has |
 | `PathNotFound` | The branch has no directory at `spec.repository.path`, or has something there that is not one. Nothing was written | Check the name, or make the directory in the repository first, as [the page about the directory](repository-path.md) says |
@@ -287,8 +320,8 @@ each.
 
 ## Things to know
 
-- **A volume with data in it does not sync until the directory is emptied or matches the branch.**
-  That is on purpose. To back up an existing volume, point the Treebind at an empty repository.
+- **A volume with data in it does not sync with a branch that has other files** until you say that
+  [both are to be kept](#files-on-both-sides), or empty the directory. To back up an existing volume, point the Treebind at an empty repository.
 - **`http://` addresses are refused.** Git over plain http sends the files and any token in the clear,
   so the API refuses such an address when the Treebind is written, and says to use `ssh://` or `https://`
   ([ADR 0069](adr/0069-a-repository-is-never-reached-over-plain-http.md)). A Treebind that was stored with

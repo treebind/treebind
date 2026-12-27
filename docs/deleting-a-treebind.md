@@ -43,8 +43,8 @@ opens it, when it is of the same repository and branch. A directory that has
 files and no checkout is taken over when it holds exactly the files of the
 branch: the agent writes no file, and the directory is the checkout. A directory
 with other files is left as it is, and the agent says `DirectoryNotEmpty` in its
-check `Checkout` until the directory is emptied or holds exactly the files of the
-branch. [The checkout](checkout.md) has the rules.
+check `Checkout` until the directory is emptied, holds exactly the files of the
+branch, or [is to be committed](checkout.md#files-on-both-sides). [The checkout](checkout.md) has the rules.
 
 ## Removing Treebind from a cluster
 

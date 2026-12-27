@@ -42,8 +42,8 @@ Before you point Treebind at a real directory:
   Treebind can [make one HTTP call to it](reload-hook.md) after such a pull, and does not restart it. If the application
   saves its old version over the new files first, Treebind commits that, or, with `direction: pull`, holds back the next update of
   that file.
-- **Start from an empty repository** when the directory has files already, unless the branch holds exactly those files
-  ([the checkout](checkout.md#what-it-does)).
+- **Say what is to become of files that are there already.** An empty repository takes them. With a branch that has other files the agent
+  changes nothing until you say that [both are to be kept](checkout.md#files-on-both-sides).
 
 ## When not to use it
 

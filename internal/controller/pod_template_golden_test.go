@@ -146,6 +146,11 @@ func goldenTreebinds() map[string]struct {
 	asksForPullRequests := asApp.DeepCopy()
 	asksForPullRequests.Spec.Sync.PullRequest = &treebindv1alpha1.PullRequestSpec{}
 
+	// What a checkout does with a directory that has files adds one variable to the pod of a Treebind that wants them committed, and nothing to any
+	// other (docs/adr/0112).
+	commitsWhatIsThere := smallest()
+	commitsWhatIsThere.Spec.Sync.ExistingFiles = treebindv1alpha1.ExistingFilesCommit
+
 	// The call after a pull puts its settings, and the Secret when it has one, into the pod of a Treebind that asks for it, and nothing into
 	// any other (docs/adr/0094).
 	calls := smallest()
@@ -175,6 +180,7 @@ func goldenTreebinds() map[string]struct {
 		"a Treebind that verifies the signatures of SSH and OpenPGP":     {signedByEither, settings},
 		"a Treebind that authenticates as a GitHub App":                  {asApp, settings},
 		"a Treebind that makes pull requests":                            {asksForPullRequests, settings},
+		"a Treebind that commits the files that are there":               {commitsWhatIsThere, settings},
 		"a Treebind that calls its application":                          {calls, settings},
 		"a Treebind that calls its application with every setting":       {callsWithEverything, settings},
 	}

@@ -135,7 +135,8 @@ other than the agent wrote to the directory. Then remove the file it names, or t
 config. The agent checks again, carries on, and reopens the checkout as it was. You can instead
 empty `.treebind/git`. The agent then makes it again and makes the checkout as on a first start,
 which takes the files in the synced directory when they match the branch and refuses them with
-`DirectoryNotEmpty` when they do not. The commits that were not pushed are lost with it.
+`DirectoryNotEmpty` when they do not, also with [`existingFiles: commit`](checkout.md#files-on-both-sides),
+which counts once for a claim. The commits that were not pushed are lost with it.
 
 ## After a walk for an fsGroup
 

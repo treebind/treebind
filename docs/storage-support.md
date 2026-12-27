@@ -125,7 +125,7 @@ changes under a running agent is not checked again until the pod restarts.
 2. Point the application at it, and copy over the files of the application that are not in the repository, if there are any.
    The agent never wrote to a volume that it refused, so there is nothing of Treebind's own to copy.
 3. Delete the old Treebind and make one for the new claim. Its first checkout fills an empty directory, and one that holds
-   files has to agree with the branch ([the checkout](checkout.md)).
+   files has to agree with the branch, or be [committed on top of it](checkout.md#files-on-both-sides).
 
 For `ClaimNotFound`, make the claim, or correct the name in a new Treebind: the operator makes the sync pod within about
 30 seconds of the claim being there.

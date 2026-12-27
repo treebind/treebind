@@ -43,7 +43,6 @@ import (
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/layout"
 	"github.com/treebind/treebind/internal/agent/owed"
-	"github.com/treebind/treebind/internal/agent/place"
 	"github.com/treebind/treebind/internal/agent/pushed"
 	"github.com/treebind/treebind/internal/agent/statefile"
 	"github.com/treebind/treebind/internal/agent/subtree"
@@ -205,6 +204,9 @@ const (
 	// Adopted means the directory was not empty and matched the branch exactly, so it
 	// became the checkout without a file being written.
 	Adopted Outcome = "Adopted"
+	// Joined means the directory had other files than the branch, and Options.KeepExisting says to keep them: the files of the branch that it
+	// did not have were put beside them. What differs is a change on top of the branch, which the next commit takes.
+	Joined Outcome = "Joined"
 	// Reopened means a checkout from an earlier start was there and belongs to the
 	// repository and branch.
 	Reopened Outcome = "Reopened"
@@ -321,6 +323,9 @@ type Options struct {
 	// Free says what the volume has free, which is asked before a fetch and before the files are written. diskspace.Of when
 	// nil.
 	Free diskspace.Probe
+	// KeepExisting says that a directory that has other files than the branch is not refused (spec.sync.existingFiles). It is for an agent that
+	// commits, since the files would stand in the way of every update otherwise.
+	KeepExisting bool
 	// OweHooks says that the agent has hooks that are told of the files that a pull brings, and so of the ones of a first checkout,
 	// which leaves a run owed from nothing (docs/adr/0093).
 	OweHooks bool
@@ -618,37 +623,55 @@ func (c *checkout) first(ctx context.Context, remote remoteState) (Result, error
 	if err := c.checkSigned(ctx, tip); err != nil {
 		return Result{}, c.refuse(err)
 	}
-	var result Result
-	if empty {
-		// Taken back as a refusal is, before a file or the marker is written: the directory is still not the agent's, and what
-		// was fetched gives its room back.
-		if err := c.roomForFiles(ctx, tip); err != nil {
-			err.Fetched = true
-			return Result{}, c.refuse(err)
+	if !empty {
+		all, _, err := c.compare(ctx, tip)
+		if err != nil {
+			return Result{}, c.giveBack(err)
 		}
-		if err := c.writeMarker(tip); err != nil {
-			return Result{}, fail(ReasonCheckoutFailed, "the state directory %s cannot be written to: %v", c.Layout.StateDir, err)
+		if all.count == 0 {
+			result, err := c.adopt(ctx, tip)
+			return result, c.giveBack(err)
 		}
-		result, err = c.populate(ctx, marker{commit: tip})
-	} else {
-		result, err = c.adopt(ctx, tip)
-	}
-	if short, ok := errors.AsType[*Error](err); ok && (short.Reason == ReasonInsufficientSpace || git.KilledForMemory(short.Err)) {
-		if _, marked := c.readMarker(); !marked {
-			// A first checkout with no marker is made again from the start, with the fetch, by the next try: the room of what was
-			// fetched is given back now, and the next try waits as long as one that had no room for the files.
-			short.Fetched = true
-			return Result{}, c.refuse(short)
+		if refusal := c.mayKeep(ctx, tip, all); refusal != nil {
+			refusal.Fetched = git.KilledForMemory(refusal.Err)
+			return Result{}, c.refuse(refusal)
 		}
 	}
-	return result, err
+	// Taken back as a refusal is, before a file or the marker is written: the directory is still not the agent's, and what
+	// was fetched gives its room back.
+	if err := c.roomForFiles(ctx, tip); err != nil {
+		err.Fetched = true
+		return Result{}, c.refuse(err)
+	}
+	begun := marker{commit: tip, kept: !empty}
+	if err := c.writeMarker(begun); err != nil {
+		return Result{}, fail(ReasonCheckoutFailed, "the state directory %s cannot be written to: %v", c.Layout.StateDir, err)
+	}
+	result, err := c.populate(ctx, begun)
+	return result, c.giveBack(err)
+}
+
+// giveBack gives the room of what was fetched back when a first checkout ended for want of room or memory and has no marker. The next try
+// makes it again from the start then, with the fetch, and waits as long as one that had no room for the files.
+func (c *checkout) giveBack(err error) error {
+	short, ok := errors.AsType[*Error](err)
+	if !ok || short.Reason != ReasonInsufficientSpace && !git.KilledForMemory(short.Err) {
+		return err
+	}
+	if _, marked := c.readMarker(); marked {
+		return err
+	}
+	short.Fetched = true
+	return c.refuse(short)
 }
 
 // populate puts the files of the commit in the directory and makes the branch. The marker is
 // there before the first file and is removed last, and the branch is made after the files, so
-// a branch with a commit means a checkout that finished. The directory was empty when the
-// checkout began, and an application may have written to it since: a file that is not as the
-// commit has it is not written over (docs/adr/0105).
+// a branch with a commit means a checkout that finished. A file that is not as the commit has
+// it is not written over (docs/adr/0105): the directory was empty when the checkout began, and
+// an application may have written to it since, or KeepExisting says that its files stay. Then
+// the checkout goes on without such a file, but for one where the commit has a directory, and
+// a directory where it has a file.
 func (c *checkout) populate(ctx context.Context, begun marker) (Result, error) {
 	c.owe()
 	if beforeCheckout != nil {
@@ -656,24 +679,28 @@ func (c *checkout) populate(ctx context.Context, begun marker) (Result, error) {
 			return Result{}, fail(ReasonCheckoutFailed, "%v", err)
 		}
 	}
-	files := place.New(place.Options{Layout: c.Layout, Git: c.git, Timeout: c.FetchTimeout, IgnoreMode: c.Git.IgnoreFileMode, Parts: begun.parts})
-	// Everything that is in the way is named before the first file is written.
+	files := c.files(begun)
+	// Everything that is in the way is named before the first file is written. The marker stays, so that the next try does not take the
+	// files that are there for somebody else's.
 	err := files.Check(ctx, "", begun.commit)
 	if err == nil {
 		err = files.Put(ctx, "", begun.commit)
 	}
-	if inTheWay, ok := errors.AsType[*place.InTheWay](err); ok {
-		// The marker stays, so that the next try does not take the files that are there for somebody else's.
-		return Result{}, fail(ReasonDirectoryNotEmpty,
-			"%s does not match the branch %s: %s. Treebind does not write over data it did not put there. Move the files out of the "+
-				"directory, or make them as the branch has them, and the next try goes on",
-			c.Layout.WorkTree, c.branch, describeFiles(inTheWay.Paths))
-	}
-	if err != nil {
-		return Result{}, fail(ReasonCheckoutFailed, "the files cannot be written to %s: %v", c.Layout.WorkTree, err)
+	if err := c.placed(err); err != nil {
+		return Result{}, err
 	}
 	if err := files.Index(ctx, begun.commit); err != nil {
 		return Result{}, fail(ReasonCheckoutFailed, "the files in %s cannot be listed: %v", c.Layout.WorkTree, err)
+	}
+	outcome := Cloned
+	if c.KeepExisting {
+		_, own, err := c.differing(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		if own.count > 0 {
+			outcome = Joined
+		}
 	}
 	// The branch has no commit here, and one that has is not to be moved.
 	none := strings.Repeat("0", len(begun.commit))
@@ -682,34 +709,11 @@ func (c *checkout) populate(ctx context.Context, begun marker) (Result, error) {
 	}
 	// One that stays does no harm: the branch has a commit, and the next start tries again.
 	_ = c.removeMarker()
-	return c.result(ctx, Cloned)
+	return c.result(ctx, outcome)
 }
 
-// adopt makes a directory that is not empty the checkout, if it matches the branch
-// exactly: with the index set to the commit, no file is modified, missing or extra. An
-// empty directory is not a file, holds no data and is left as it is. The files are not
-// written to, and are compared as they are, with no filter and no conversion
-// (docs/adr/0013).
+// adopt makes a directory that matches the branch exactly the checkout. No file is written to.
 func (c *checkout) adopt(ctx context.Context, tip string) (Result, error) {
-	if _, err := c.git.RunTimeout(ctx, c.FetchTimeout, "read-tree", tip); err != nil {
-		return Result{}, fail(ReasonCheckoutFailed, "the files in %s cannot be compared: %v", c.Layout.WorkTree, err)
-	}
-	// --modified reports the files that are deleted too.
-	args := []string{"ls-files", "-z", "--modified", "--others", "--exclude=" + place.Aside}
-	if c.Layout.GitDirInWorkTree {
-		// The state directory is the agent's, not part of what is compared.
-		args = append(args, "--exclude=/"+config.StateDirName)
-	}
-	out, err := c.git.RunTimeout(ctx, c.FetchTimeout, args...)
-	if err != nil {
-		return Result{}, fail(ReasonCheckoutFailed, "the files in %s cannot be compared: %v", c.Layout.WorkTree, err)
-	}
-	if differing := splitZ(string(out.Stdout)); len(differing) > 0 {
-		return Result{}, c.refuse(fail(ReasonDirectoryNotEmpty,
-			"%s is not empty and does not match the branch %s: %s. Treebind does not write over data it did not put there. "+
-				"Empty the directory, or make it hold exactly the files of the branch",
-			c.Layout.WorkTree, c.branch, describeFiles(differing)))
-	}
 	c.owe()
 	if _, err := c.git.Run(ctx, "update-ref", headsPrefix+c.branch, tip); err != nil {
 		return Result{}, fail(ReasonCheckoutFailed, "the branch %s cannot be made: %v", c.branch, err)
@@ -828,6 +832,17 @@ func (c *checkout) resume(ctx context.Context, begun marker) (Result, error) {
 	if err := os.Remove(filepath.Join(c.Layout.GitDir, "index.lock")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Result{}, fail(ReasonCheckoutFailed, "the lock of the unfinished checkout cannot be removed: %v", err)
 	}
+	if begun.kept && !c.KeepExisting {
+		// Whoever took the setting back is asked again about what the directory has of its own. The marker stays, which tells it from the
+		// files that the agent has written.
+		_, own, err := c.compare(ctx, begun.commit)
+		if err != nil {
+			return Result{}, err
+		}
+		if own.count > 0 {
+			return Result{}, c.notEmpty(own, refused)
+		}
+	}
 	return c.populate(ctx, begun)
 }
 
@@ -911,6 +926,10 @@ func (c *checkout) result(ctx context.Context, outcome Outcome) (Result, error) 
 	commit, _, err := c.try(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil {
 		return Result{}, fail(ReasonCheckoutFailed, "the checkout in %s cannot be read: %v", c.Layout.GitDir, err)
+	}
+	if commit != "" {
+		// A note that cannot be written is written by the next start.
+		_ = c.noteSynced()
 	}
 	result := Result{Outcome: outcome, Branch: c.branch, Commit: commit, Warning: c.warning}
 	if c.projector != nil && commit != "" {
@@ -1081,18 +1100,6 @@ func describeHead(head string) string {
 		return "no branch"
 	}
 	return strings.TrimPrefix(head, headsPrefix)
-}
-
-// maxNamed is how many files a message names.
-const maxNamed = 3
-
-// describeFiles says how many files differ and names a few.
-func describeFiles(files []string) string {
-	named := files
-	if len(named) > maxNamed {
-		named = named[:maxNamed]
-	}
-	return fmt.Sprintf("%d file(s) differ, for example %s", len(files), strings.Join(named, ", "))
 }
 
 // splitZ splits the output of a command that ends each name with a NUL.

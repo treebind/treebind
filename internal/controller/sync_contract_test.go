@@ -115,6 +115,29 @@ func TestTheAgentIsToldTheConflictPolicyOnlyWhenItIsFollowLocal(t *testing.T) {
 	}
 }
 
+func TestTheAgentIsToldToCommitTheFilesThatAreThereOnlyWhenTheSpecSaysSo(t *testing.T) {
+	for _, value := range []treebindv1alpha1.ExistingFiles{"", treebindv1alpha1.ExistingFilesRefuse, treebindv1alpha1.ExistingFilesCommit} {
+		treebind := newTreebind(testTreebindName)
+		treebind.Spec.Sync.ExistingFiles = value
+
+		config, env, err := agentConfigOf(t, treebind)
+
+		if err != nil {
+			t.Fatalf("the agent refuses the environment of its own pod: %v", err)
+		}
+		// refuse is the default of the CRD and of the agent, so it is not passed: a pod template that never had the variable is not
+		// changed, and its pod is not replaced. The name is written out, because it is what ADR 0112 tells a person.
+		read, set := env["TREEBIND_SYNC_EXISTING_FILES"]
+		if commits := value == treebindv1alpha1.ExistingFilesCommit; set != commits || commits && read != "commit" ||
+			(config.ExistingFiles == agentconfig.ExistingFilesCommit) != commits {
+			t.Errorf("for %q the pod has TREEBIND_SYNC_EXISTING_FILES = %q (%v) and the agent reads %q", value, read, set, config.ExistingFiles)
+		}
+	}
+	if agentconfig.DefaultExistingFiles != string(treebindv1alpha1.ExistingFilesRefuse) {
+		t.Errorf("the agent defaults to %q, want %q, the default of the CRD", agentconfig.DefaultExistingFiles, treebindv1alpha1.ExistingFilesRefuse)
+	}
+}
+
 func TestTheNamesAndTheDefaultOfTheConflictPoliciesAreTheOnesOfTheAPI(t *testing.T) {
 	if string(treebindv1alpha1.ConflictPolicyFollowRemote) != agentconfig.ConflictFollowRemote ||
 		string(treebindv1alpha1.ConflictPolicyFollowLocal) != agentconfig.ConflictFollowLocal {

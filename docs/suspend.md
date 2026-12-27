@@ -54,7 +54,7 @@ What Git looks like afterwards depends on one thing: whether you put back `.tree
 | **Your files only**, and `.treebind` stays as it is on the claim | The files are taken for an edit of your application. They are committed and pushed, so the repository goes back to the backup as well |
 | **The whole claim**, your files and `.treebind` from the same backup, such as a volume snapshot | The agent goes on from the time of the backup and pulls what the branch has gained since. A file that changed in Git since the backup is the newer one again |
 | **Nothing**: the claim is new and empty | The agent fills it from the branch. Files that Treebind does not sync are not there |
-| **Your files only**, on a new claim without `.treebind` | The agent takes them over if they are exactly the files of the branch. If they are not, it changes nothing and says [`DirectoryNotEmpty`](checkout.md#when-it-does-not-work) |
+| **Your files only**, on a new claim without `.treebind` | The agent takes them over if they are exactly the files of the branch. If they are not, it changes nothing and says [`DirectoryNotEmpty`](checkout.md#when-it-does-not-work), or commits them when the Treebind has [`existingFiles: commit`](checkout.md#files-on-both-sides) |
 
 So to undo a bad change, put back your files only. To get a broken volume back, put back the whole claim or start with an empty one.
 

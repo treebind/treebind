@@ -314,8 +314,9 @@ is `False`, but the automations run only after the restart. So check the files b
 
 ## A Home Assistant that you have already
 
-- **Point the Treebind at an empty repository**, as here: the first sync commits the files of `include`. A repository that has files already does not work,
-  because a volume in use holds more than the branch does, and the agent then says `DirectoryNotEmpty` ([the first checkout](../checkout.md)).
+- **Point the Treebind at an empty repository**, as here: the first sync commits the files of `include`. With a repository that has files already the agent says
+  `DirectoryNotEmpty`, because a volume in use holds more than the branch does. Add `existingFiles: commit` to `sync` then, which
+  [keeps the files of both sides](../checkout.md#files-on-both-sides).
 - **When `/config` is a clone of a repository already**, that `.git` stays as it is and the agent does not use it. Give the Treebind a new repository,
   and stop what pulled and pushed before.
 - **Look for secrets first.** Every file of `include` is pushed, so look in all of them, also for the ids of webhooks. Put the values in `secrets.yaml` and name

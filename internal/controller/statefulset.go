@@ -607,6 +607,10 @@ func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, por
 	if treebind.Spec.Sync.ConflictPolicy == treebindv1alpha1.ConflictPolicyFollowLocal {
 		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncConflictPolicy, Value: string(treebindv1alpha1.ConflictPolicyFollowLocal)})
 	}
+	// What the first checkout does with a directory that has other files, for commit only (docs/adr/0112), as for the policy above.
+	if treebind.Spec.Sync.ExistingFiles == treebindv1alpha1.ExistingFilesCommit {
+		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncExistingFiles, Value: string(treebindv1alpha1.ExistingFilesCommit)})
+	}
 	env = append(env,
 		corev1.EnvVar{Name: agentconfig.EnvSyncDirection, Value: string(treebind.Spec.Sync.Direction)},
 		corev1.EnvVar{Name: agentconfig.EnvPodName, ValueFrom: &corev1.EnvVarSource{

@@ -190,6 +190,8 @@ var _ = Describe("Treebind schema", func() {
 		Expect(got.Spec.Sync.SettleTime).To(HaveValue(Equal(metav1.Duration{Duration: 5 * time.Second})))
 		Expect(got.Spec.Sync.ConflictPolicy).To(Equal(treebindv1alpha1.ConflictPolicyFollowRemote))
 		Expect(string(got.Spec.Sync.ConflictPolicy)).To(Equal(agentconfig.DefaultConflictPolicy))
+		Expect(got.Spec.Sync.ExistingFiles).To(Equal(treebindv1alpha1.ExistingFilesRefuse))
+		Expect(string(got.Spec.Sync.ExistingFiles)).To(Equal(agentconfig.DefaultExistingFiles))
 	})
 
 	It("defaults the placement to standalone and leaves the agent unset", func() {
@@ -396,6 +398,11 @@ var _ = Describe("Treebind schema", func() {
 			Expect(k8sClient.Create(ctx, tb)).To(Succeed())
 			Expect(k8sClient.Delete(ctx, tb)).To(Succeed())
 		},
+		Entry("with the files that are there to be committed by a bidirectional Treebind",
+			func(tb *treebindv1alpha1.Treebind) {
+				tb.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionBidirectional
+				tb.Spec.Sync.ExistingFiles = treebindv1alpha1.ExistingFilesCommit
+			}),
 		Entry("with an ssh URL, a key and known hosts", func(tb *treebindv1alpha1.Treebind) {
 			tb.Spec.Repository.URL = sshRepositoryURL
 			tb.Spec.Repository.Auth = newSSHAuth()
@@ -488,6 +495,15 @@ var _ = Describe("Treebind schema", func() {
 		Entry("with an unknown conflict policy",
 			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Sync.ConflictPolicy = "merge" },
 			"spec.sync.conflictPolicy"),
+		Entry("with an unknown word for the files that are there",
+			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Sync.ExistingFiles = "overwrite" },
+			"spec.sync.existingFiles"),
+		Entry("with the files that are there to be committed by a Treebind that only pulls",
+			func(tb *treebindv1alpha1.Treebind) {
+				tb.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+				tb.Spec.Sync.ExistingFiles = treebindv1alpha1.ExistingFilesCommit
+			},
+			"sync.existingFiles commit needs sync.direction bidirectional"),
 		Entry("with a key reference that names no key",
 			func(tb *treebindv1alpha1.Treebind) {
 				tb.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{

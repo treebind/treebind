@@ -58,6 +58,7 @@ Validation rules:
 
 - agent.network.httpsProxy needs an https:// url: ssh does not go through a proxy (`!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.httpsProxy) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')`)
 - agent.network.caBundleConfigMapRef needs an https:// url: ssh checks the host key of known\_hosts, not a certificate (`!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.caBundleConfigMapRef) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')`)
+- sync.existingFiles commit needs sync.direction bidirectional: a Treebind that only pulls commits nothing (`!has(self.sync.existingFiles) || self.sync.existingFiles != 'commit' || self.sync.direction == 'bidirectional'`)
 - sync.pullRequest needs sync.direction bidirectional: the pull request is of the commits that the agent makes, and a Treebind that only pulls makes none (`!has(self.sync.pullRequest) || self.sync.direction == 'bidirectional'`)
 - sync.pullRequest needs repository.auth.githubApp: the pull request is made with the token of the App, which has the permission to make pull requests (`!has(self.sync.pullRequest) || (has(self.repository.auth) && has(self.repository.auth.githubApp))`)
 - sync.pullRequest does not go with repository.path: the commits that the agent sends for a directory of the repository are made again, and are not the ones of the pull request (`!has(self.sync.pullRequest) || !has(self.repository.path)`)
@@ -970,7 +971,7 @@ Type `object`, required.
 
 sync controls the direction and timing of the sync.
 
-Fields: [`conflictPolicy`](#specsyncconflictpolicy), [`direction`](#specsyncdirection), [`interval`](#specsyncinterval), [`maxDeletions`](#specsyncmaxdeletions), [`pullRequest`](#specsyncpullrequest), [`settleTime`](#specsyncsettletime).
+Fields: [`conflictPolicy`](#specsyncconflictpolicy), [`direction`](#specsyncdirection), [`existingFiles`](#specsyncexistingfiles), [`interval`](#specsyncinterval), [`maxDeletions`](#specsyncmaxdeletions), [`pullRequest`](#specsyncpullrequest), [`settleTime`](#specsyncsettletime).
 
 ### `spec.sync.conflictPolicy`
 
@@ -983,6 +984,12 @@ conflictPolicy says which side wins when both changed the same file. It has no e
 Type `string`, required, one of `"pull"`, `"bidirectional"`.
 
 direction is pull for a read-only mirror, or bidirectional to also commit and push the application's edits.
+
+### `spec.sync.existingFiles`
+
+Type `string`, optional, default `"refuse"`, one of `"refuse"`, `"commit"`.
+
+existingFiles says what the first checkout does when the directory holds other files than the branch. With refuse nothing changes on either side and the Treebind says so. With commit the files of both sides are kept. The files of the branch that the directory does not have are written, none that is there is written over, and what differs is committed on top of the branch, as any change of the application is. It needs direction bidirectional, and counts for a claim that was never synced. A repository that has no commit yet gets the files of the directory with either value.
 
 ### `spec.sync.interval`
 

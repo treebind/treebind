@@ -256,6 +256,24 @@ func TestAFirstCheckoutThatIsFinishedNeedsNoRoomForTheFilesThatAreThere(t *testi
 	}
 }
 
+// A file of the application that stays is not written, however large the one of the branch is.
+func TestAFirstCheckoutThatKeepsTheFilesNeedsNoRoomForTheOnesThatAreThere(t *testing.T) {
+	f := newFixture(t)
+	f.publish(branchMain, map[string]string{fileBig: strings.Repeat("x", 3<<20), "other.bin": strings.Repeat("y", 1<<20)})
+	o := f.keeps(subPath)
+	write(t, o.Layout, fileBig, "short\n")
+	more := int64(1<<20 - 1)
+	o.Free = withRoom(&more)
+
+	_, err := Open(context.Background(), o)
+
+	wantReason(t, err, ReasonInsufficientSpace)
+	more++
+	if got, err := Open(context.Background(), o); err != nil || got.Outcome != Joined {
+		t.Errorf("with the room of the file that is not there: %+v, %v", got, err)
+	}
+}
+
 // The files of a group stand beside the ones that they replace until the group is whole, so it needs the room of all of them, and gives that of
 // the ones before to the group after it.
 func TestAnUpdateNeedsTheRoomOfOneGroupBesideTheFilesThatItReplaces(t *testing.T) {

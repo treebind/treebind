@@ -1030,6 +1030,8 @@ func (a *agent) checkoutOptions() (checkout.Options, error) {
 		Branch:   a.Config.RepoBranch,
 		// The directory of the repository that is the synced directory, or none for the whole repository (docs/adr/0036).
 		Path: a.Config.RepoPath,
+		// Whether the first checkout goes on in a directory that has other files (docs/adr/0112).
+		KeepExisting: a.Config.ExistingFiles == config.ExistingFilesCommit,
 		// The Runners of the checkout, the pulls and the scans are all made from these options, and each command
 		// tells the loop how long it may take.
 		Git: git.Options{
@@ -1097,6 +1099,9 @@ func (a *agent) runCheckout(ctx context.Context, options checkout.Options) (pref
 	made, err := a.Checkout(ctx, options)
 	if err != nil {
 		failed := failedCheckout(err)
+		if failed.Reason == checkout.ReasonDirectoryNotEmpty && !options.KeepExisting && a.Config.SyncDirection == config.DirectionBidirectional {
+			failed.Message = shortened(failed.Message + existingFilesHint)
+		}
 		if note := tempNote(removed, unremoved); note != "" {
 			failed.Message = shortened(failed.Message + "; " + note)
 		}
@@ -1114,6 +1119,9 @@ func (a *agent) runCheckout(ctx context.Context, options checkout.Options) (pref
 	switch made.Outcome {
 	case checkout.Cloned:
 		message = fmt.Sprintf("cloned the branch %s (%s) into %s", made.Branch, short, options.Layout.WorkTree)
+	case checkout.Joined:
+		message = fmt.Sprintf("put the files of the branch %s (%s) beside the ones in %s. No file was written over, and what the branch "+
+			"does not have is committed next", made.Branch, short, options.Layout.WorkTree)
 	case checkout.Adopted:
 		message = fmt.Sprintf("%s holds exactly the files of the branch %s (%s) and is the checkout now",
 			options.Layout.WorkTree, made.Branch, short)
@@ -1160,6 +1168,10 @@ func fullOf(source, id string) string {
 	}
 	return id
 }
+
+// existingFilesHint is what the refusal of a directory with other files adds for a Treebind that can set it: whoever has files on both sides
+// reads the refusal first (docs/adr/0112).
+const existingFilesHint = "; or set sync.existingFiles to commit, which keeps the files of both sides and commits the ones of the directory"
 
 // failedCheckout is the failed result for an error of the checkout: its own reason when
 // the error has one, and the reason for a checkout that could not be made when it has not.

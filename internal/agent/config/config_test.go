@@ -84,7 +84,8 @@ func TestFromEnvReadsTheSettingsAndFillsTheDefaults(t *testing.T) {
 	want := Config{
 		Namespace: "apps", Name: "dashboards", MountPath: DefaultMountPath, RepoURL: repoURL,
 		SyncInterval: DefaultSyncInterval, SettleTime: DefaultSettleTime, SyncDirection: DirectionBidirectional, PodName: podName,
-		ConflictPolicy: DefaultConflictPolicy, CommitMaxPerHour: DefaultCommitMaxPerHour, SecretScan: DefaultSecretScan,
+		ConflictPolicy: DefaultConflictPolicy, ExistingFiles: DefaultExistingFiles,
+		CommitMaxPerHour: DefaultCommitMaxPerHour, SecretScan: DefaultSecretScan,
 		LargeFiles: DefaultLargeFiles, MaxFileMiB: DefaultLargeFileMiB,
 		StatusAddr:     DefaultStatusAddr,
 		StatusIssuer:   issuer,
@@ -804,6 +805,38 @@ func TestCheckConflictPolicy(t *testing.T) {
 		if err := CheckConflictPolicy(refused); err == nil {
 			t.Errorf("CheckConflictPolicy(%q) was accepted", refused)
 		}
+	}
+}
+
+func TestFromEnvReadsWhatBecomesOfTheFilesThatAreThereAndDefaultsToRefuse(t *testing.T) {
+	config, err := fromMap(complete())
+	if err != nil || config.ExistingFiles != ExistingFilesRefuse || DefaultExistingFiles != ExistingFilesRefuse {
+		t.Fatalf("ExistingFiles = %q, %v, want refuse, the default of the CRD, when the operator does not set it", config.ExistingFiles, err)
+	}
+
+	env := complete()
+	env[EnvSyncExistingFiles] = " commit\n"
+	config, err = fromMap(env)
+
+	if err != nil || config.ExistingFiles != ExistingFilesCommit {
+		t.Errorf("ExistingFiles = %q, %v, want commit", config.ExistingFiles, err)
+	}
+}
+
+func TestFromEnvRefusesWhatCannotBecomeOfTheFilesThatAreThere(t *testing.T) {
+	for name, tc := range map[string]struct{ value, direction, want string }{
+		"another value":            {"overwrite", DirectionBidirectional, EnvSyncExistingFiles + " must be refuse or commit"},
+		"another way to write it":  {"Commit", DirectionBidirectional, EnvSyncExistingFiles + " must be refuse or commit"},
+		"an agent that only pulls": {ExistingFilesCommit, DirectionPull, EnvSyncExistingFiles + " is commit, and the direction is pull, which commits nothing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := complete()
+			env[EnvSyncExistingFiles], env[EnvSyncDirection] = tc.value, tc.direction
+
+			if _, err := fromMap(env); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

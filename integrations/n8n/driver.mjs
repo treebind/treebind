@@ -1,4 +1,4 @@
-// The driver of n8n for the bridge of Treebind: node driver.mjs list|put|remove, with JSON in and out (docs/bridge.md, Write a driver).
+// The driver of n8n for the bridge of Treebind: node driver.mjs list|put|remove, with JSON in and out (docs/writing-a-driver.md).
 //
 // It runs in the image of n8n, beside n8n, and uses its public API. That API cannot create a workflow with the ID of the file, so a workflow that n8n
 // does not have is created by the command `n8n import:workflow`, which needs the environment and the database of n8n.

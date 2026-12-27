@@ -56,7 +56,7 @@ linters:
       - linters:
           - dupl
           - lll
-        path: internal/*
+        path: (integrations|internal)/*
       - linters:
           - lll
         path: test/(conformance|footprint|utils)/

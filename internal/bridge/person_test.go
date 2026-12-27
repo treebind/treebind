@@ -59,6 +59,24 @@ func TestAPersonEndsAConflict(t *testing.T) {
 	}
 }
 
+// Where the application is the source there is no side of Git to take. The bridge does what it does without the choice, and is in step after it.
+func TestNobodyTakesTheSideOfGitWhereTheApplicationIsTheSource(t *testing.T) {
+	for side, why := range map[Winner]Why{GitWins: OnlyInApp, AppWins: Chosen} {
+		t.Run(string(side), func(t *testing.T) {
+			w := newWorld(t, Options{OnConflict: AppWins, OneWay: true})
+			w.inStep("a")
+			w.pull("a", body("git"))
+			w.want(w.timed(), "wait a: "+string(FileMoving))
+			w.want(w.took(map[string]Winner{"a": side}), "export a: "+string(why))
+			w.same("a", body("one"))
+			r := w.called()
+			w.want(r)
+			w.answered(r)
+			w.want(w.timed())
+		})
+	}
+}
+
 // The table of docs/bridge.md says how somebody keeps an edit that was not published when Git changed the object.
 func TestAnEditThatIsPublishedAfterAChangeInGitStillNeedsAPerson(t *testing.T) {
 	w := newWorld(t, Options{})

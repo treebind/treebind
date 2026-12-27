@@ -102,6 +102,9 @@ const (
 // Options is what a person chose. The zero value loses nothing: it reports a conflict and removes nothing on either side.
 type Options struct {
 	OnConflict Winner
+	// OneWay says that the application is the only place where a change is made. What it has is written over any change of its file, and it is given
+	// nothing that it has already.
+	OneWay bool
 	// RemoveObjects says that an object whose file was removed in Git is removed in the application too.
 	RemoveObjects bool
 	// MaxRemovals is the most objects that may be missing on one side at once. When more are, none of them is removed on the other.
@@ -143,6 +146,7 @@ const (
 	RemovedInApp    Why = "removed in the application and changed in Git"
 	RemovedInGit    Why = "removed in Git and changed in the application"
 	UnpublishedEdit Why = "changed in Git, and the application holds an edit that is not published"
+	OnlyInApp       Why = "changed in Git, and a change is made in the application only"
 	CutOff          Why = "a call was cut off, and the application has neither the version from before nor the new one"
 
 	NotRemoved Why = "removed in Git, and it is set that objects are not removed"
@@ -194,6 +198,10 @@ func Plan(app map[string]Object, files Files, ledger Ledger, take map[string]Win
 	stays := func(id string) bool { return taken[id] == GitWins && files.Now[id] == "" && !o.RemoveObjects }
 	for id, side := range take {
 		app, file := app[id], files.Now[id]
+		if o.OneWay && side == GitWins {
+			// There is no such side: the application gets nothing, and what it has is written over the file.
+			continue
+		}
 		if app.Hash == file || file != next[id].File && !files.settled(id) {
 			continue
 		}
@@ -267,6 +275,9 @@ func (e Entry) seen(app Object, file Hash, settled bool) Entry {
 	}
 	return e
 }
+
+// unsure says that nobody knows who made what the two sides have.
+func (e Entry) unsure() bool { return e.Wrote != nil || e.Open || e.Part }
 
 // unfinished says that the application still has what a call that failed left.
 func (e Entry) unfinished(app Object) bool { return e.Left != "" && app.Revision == e.Left }
@@ -348,7 +359,7 @@ func (l Ledger) hold(had func(Entry) Hash, has, other func(id string) bool, none
 
 // decide says what is done with one object.
 func decide(app Object, file Hash, e Entry, settled, whole bool, o Options) (Do, Why) {
-	unsure := e.Wrote != nil || e.Open || e.Part
+	unsure := e.unsure()
 	appChanged, fileChanged := app.Hash != e.App || unsure, file != e.File || e.Left != "" || unsure
 	if fileChanged && e.untouched(app) {
 		appChanged = false
@@ -366,6 +377,11 @@ func decide(app Object, file Hash, e Entry, settled, whole bool, o Options) (Do,
 		return Import, ""
 	case app.Hash == file:
 		return Forget, ""
+	case o.OneWay && app.Hash != "":
+		if fileChanged {
+			return Export, OnlyInApp
+		}
+		return Export, ""
 	}
 	var over Why
 	if appChanged && fileChanged {

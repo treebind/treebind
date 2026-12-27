@@ -131,6 +131,16 @@ func (f file) settings() (Settings, error) {
 	if s.Options.OnConflict, known = winners[f.OnConflict]; !known {
 		r.wrong("onConflict", "%q is not report, git or app", f.OnConflict)
 	}
+	if Apps[f.App].source {
+		// There is nobody to ask, because only one side is right.
+		s.Options.OnConflict, s.Options.OneWay = bridge.AppWins, true
+		if f.OnConflict == "git" {
+			r.wrong("onConflict", "%s is where a change is made, and git cannot win", f.App)
+		}
+		if f.RemoveObjects {
+			r.wrong("removeObjects", "%s is where something is removed, and the bridge removes nothing there", f.App)
+		}
+	}
 	if f.MaxRemovals < 0 {
 		r.wrong("maxRemovals", "it is below 0")
 	}
@@ -156,7 +166,7 @@ func (f file) application(r *reader, s *Settings) (err error) {
 		r.wrong("object", "it comes with the app")
 	case known:
 		if s.Object = app.object; len(f.Driver) == 0 {
-			s.Driver, err = app.driver()
+			s.Driver, err = app.driver(f)
 		}
 	case f.App != "":
 		r.wrong("app", "%q is not one that the bridge knows, which are %s", f.App, names)

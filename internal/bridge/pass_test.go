@@ -103,6 +103,21 @@ func TestASideThatWinsIsFollowedAndTheReasonIsKept(t *testing.T) {
 	}
 }
 
+func TestTheFileOfASourceIsWrittenBackInTheSamePass(t *testing.T) {
+	w := newWorld(t, Options{OnConflict: AppWins, OneWay: true})
+	w.inStep("a")
+	// The pass after the one that wrote the file has seen what became of it.
+	w.want(w.called())
+	for _, git := range []string{body("git"), body("git again")} {
+		w.pull("a", git)
+		r := w.called()
+		w.want(r, exportA+": "+string(OnlyInApp))
+		w.answered(r)
+		w.same("a", body("one"))
+	}
+	w.want(w.called())
+}
+
 // A pull that writes the file between the reading and the export is not written over.
 func TestAPullBetweenTheReadingAndTheExportIsNotWrittenOver(t *testing.T) {
 	for _, c := range []struct {

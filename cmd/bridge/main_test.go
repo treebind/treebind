@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -48,6 +49,10 @@ const play = "TREEBIND_TEST_APPLICATION"
 const slow = "TREEBIND_TEST_APPLICATION_TAKES"
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == settings.Grafana {
+		// The program is the driver of Grafana itself.
+		os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	}
 	if path := os.Getenv(play); path != "" && len(os.Args) == 2 {
 		if err := drive(path, os.Args[1]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -139,16 +144,28 @@ type place struct {
 	port                    int
 }
 
+// freePort gives a port that nobody listens on. It is not one that the system gives to an outgoing connection:
+// another test makes those at the same time, and could have it by the time that the bridge listens.
+func freePort(t *testing.T) int {
+	t.Helper()
+	for range 100 {
+		port := 10000 + rand.IntN(20000)
+		if free, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			_ = free.Close()
+			return port
+		}
+	}
+	t.Fatal("there is no free port")
+	return 0
+}
+
 func newPlace(t *testing.T, objects ...object) place {
 	t.Helper()
-	free, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	free := freePort(t)
 	dir := t.TempDir()
 	p := place{
 		dir: filepath.Join(dir, "volume"), app: filepath.Join(dir, "app"), config: filepath.Join(dir, "bridge.yaml"),
-		token: filepath.Join(dir, "token"), port: free.Addr().(*net.TCPAddr).Port,
+		token: filepath.Join(dir, "token"), port: free,
 	}
 	have := map[string]object{}
 	for _, o := range objects {
@@ -166,7 +183,7 @@ every: 1h
 port: %d
 tokenFile: %s
 `, p.dir, os.Args[0], p.port, p.token)
-	if err := errors.Join(free.Close(), os.MkdirAll(filepath.Join(p.dir, "files"), 0o755), write(p.app, have),
+	if err := errors.Join(os.MkdirAll(filepath.Join(p.dir, "files"), 0o755), write(p.app, have),
 		os.WriteFile(p.config, []byte(content), 0o600), os.WriteFile(p.token, []byte(secret+"\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +438,12 @@ func TestTheProgramIsCopiedIntoADirectory(t *testing.T) {
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o755 {
 		t.Errorf("the copy has the mode %v, %v", info.Mode(), err)
 	}
+	scripts := 0
 	for _, app := range settings.Apps {
+		if app.File == "" {
+			continue
+		}
+		scripts++
 		script := filepath.Join(dir, app.File)
 		if got, err := os.ReadFile(script); err != nil || len(got) == 0 || !bytes.Equal(got, app.Script) {
 			t.Errorf("the driver %s has %d bytes, %v", app.File, len(got), err)
@@ -430,7 +452,7 @@ func TestTheProgramIsCopiedIntoADirectory(t *testing.T) {
 			t.Errorf("the driver has the mode %v, %v", info.Mode(), err)
 		}
 	}
-	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1+len(settings.Apps) {
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1+scripts {
 		t.Errorf("the directory has %v, %v", entries, err)
 	}
 	if code, _, errs := command(t, "install", filepath.Join(dir, "none")); code != exitFailed || errs == "" {

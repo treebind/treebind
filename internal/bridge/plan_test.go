@@ -127,6 +127,7 @@ func check(t *testing.T, got Action, do Do, why Why) {
 }
 
 func TestWhatIsDoneWithAnObject(t *testing.T) {
+	source := Options{OnConflict: AppWins, OneWay: true}
 	for _, c := range []struct {
 		name      string
 		app, file Hash
@@ -161,6 +162,11 @@ func TestWhatIsDoneWithAnObject(t *testing.T) {
 		{name: "the application wins", app: v2, file: v3, ledger: v1, options: Options{OnConflict: AppWins}, do: Export, why: BothChanged},
 		{name: "the application wins over a removal", app: v2, ledger: v1, options: Options{OnConflict: AppWins}, do: Export, why: RemovedInGit},
 		{name: "a removal in the application wins", file: v2, ledger: v1, options: Options{OnConflict: AppWins}, do: RemoveFile, why: RemovedInApp},
+		{name: "changed in Git, and the application is the source", app: v1, file: v2, ledger: v1, options: source, do: Export, why: OnlyInApp},
+		{name: "changed on both sides, and the application is the source", app: v2, file: v3, ledger: v1, options: source, do: Export, why: OnlyInApp},
+		{name: "removed in Git, and the application is the source", app: v1, ledger: v1, options: source, do: Export, why: OnlyInApp},
+		{name: "changed in the application, which is the source", app: v2, file: v1, ledger: v1, options: source, do: Export},
+		{name: "a file that the source never had", file: v1, options: source, do: Import},
 		{name: "a side that wins has nothing to win", app: v1, file: v2, ledger: v1, options: Options{OnConflict: AppWins}, do: Import},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1091,6 +1097,31 @@ func TestWhatIsNeverWritten(t *testing.T) {
 			if broken {
 				t.Errorf("%s: %s", what, l)
 			}
+		}
+	})
+}
+
+// Where the application is the source, what it has goes to the file whatever became of the file, and never the other way.
+func TestAnObjectOfTheSourceIsNeverWrittenFromGit(t *testing.T) {
+	every(func(s state) {
+		if s.o.OnConflict != AppWins || s.o.RemoveObjects || s.app.Hash == "" || s.app.Hash == s.files.Now[id] {
+			return
+		}
+		l := lookAt(s)
+		s.o.OneWay = true
+		got, _ := planOne(s.app, s.files, s.entry, s.o)
+		switch {
+		case !l.appChanged && !l.fileChanged:
+			check(t, got, "", "")
+		case l.fileChanged && l.moving:
+			check(t, got, Wait, FileMoving)
+		case l.fileChanged:
+			check(t, got, Export, OnlyInApp)
+		default:
+			check(t, got, Export, "")
+		}
+		if t.Failed() {
+			t.Fatalf("for %s", s)
 		}
 	})
 }

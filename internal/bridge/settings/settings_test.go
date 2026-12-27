@@ -126,7 +126,7 @@ func TestWhatNobodyWroteIsTheCarefulChoice(t *testing.T) {
 }
 
 func TestWhatTheBridgeCannotKnowIsAskedFor(t *testing.T) {
-	const nothing = "app: it is not there. Name n8n, or write the driver and the object of another application"
+	const nothing = "app: it is not there. Name grafana, n8n, or write the driver and the object of another application"
 	for content, want := range map[string][]string{
 		"":                                 {nothing},
 		"app:\nonConflict: git\n":          {nothing},
@@ -217,10 +217,12 @@ func TestAnApplicationThatTheBridgeKnows(t *testing.T) {
 		t.Errorf("with a driver of one's own and another setting they are %+v, %v", s, err)
 	}
 	for content, want := range map[string]string{
-		"app: N8N\n": `app: "N8N" is not one that the bridge knows, which are n8n`,
-		"app: grafana\ndriver: [mine]\nobject:\n  id: uid\n  keep: [title]\n": `app: "grafana" is not one that the bridge knows, which are n8n`,
-		"app: n8n\nobject:\n  id: other\n":                                    "object: it comes with the app",
-		"app: n8n\nobject:\n  keep: [name]\n":                                 "object: it comes with the app",
+		"app: N8N\n": `app: "N8N" is not one that the bridge knows, which are grafana, n8n`,
+		"app: gitea\ndriver: [mine]\nobject:\n  id: uid\n  keep: [title]\n": `app: "gitea" is not one that the bridge knows, which are grafana, n8n`,
+		"app: grafana\nonConflict: git\n":                                   "onConflict: grafana is where a change is made, and git cannot win",
+		"app: grafana\nremoveObjects: true\n":                               "removeObjects: grafana is where something is removed, and the bridge removes nothing there",
+		"app: n8n\nobject:\n  id: other\n":                                  "object: it comes with the app",
+		"app: n8n\nobject:\n  keep: [name]\n":                               "object: it comes with the app",
 	} {
 		_, err := load(t, content)
 		if err == nil {
@@ -228,5 +230,20 @@ func TestAnApplicationThatTheBridgeKnows(t *testing.T) {
 		} else if _, got, _ := strings.Cut(err.Error(), "\n"); got != want {
 			t.Errorf("for %q the error is\n%s\nwant\n%s", content, got, want)
 		}
+	}
+}
+
+// The driver of Grafana is the program itself, and what is in Grafana always wins.
+func TestGrafanaNeedsNothingBesideTheProgram(t *testing.T) {
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := load(t, "app: grafana\nfiles: alerting\nmaxRemovals: 3\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{program, "grafana", "/data/alerting", "3"}; !slices.Equal(s.Driver, want) || s.Options.OnConflict != bridge.AppWins || !s.Options.OneWay {
+		t.Errorf("the driver is %q and the options are %+v, want %q and that Grafana is the source", s.Driver, s.Options, want)
 	}
 }

@@ -5,7 +5,7 @@ Treebind syncs files. Some applications keep what people make in them in a datab
 that came from Git into the application. The Treebind does the rest, as for any other directory.
 
 This page says what the bridge does, what its settings are, and what a driver for an application has to do. [The recipe for n8n](recipes/n8n.md) sets
-all of it up.
+all of it up. [The alert rules of Grafana](#the-alert-rules-of-grafana) go one way only, from Grafana to Git.
 
 > **New in `v0.1.0-beta.3`.** The bridge has an image of its own, `ghcr.io/treebind/treebind-bridge`.
 
@@ -86,7 +86,8 @@ after the pass that is under way, so give the pod a `terminationGracePeriodSecon
 
 The file is `/etc/bridge/bridge.yaml`. The bridge reads it when it starts, so restart the pod after a change.
 
-For an application that the bridge knows, one line is enough. So far that is [n8n](recipes/n8n.md):
+For an application that the bridge knows, one line is enough. So far those are [n8n](recipes/n8n.md) and
+[`grafana`](#the-alert-rules-of-grafana):
 
 ```yaml
 app: n8n
@@ -106,7 +107,7 @@ the application. A field that is not known is an error.
 
 | Field | Left out | What it is |
 | :-- | :-- | :-- |
-| `app` | | An application that the bridge knows. It stands for `object`, and for the driver that `install` puts beside the program |
+| `app` | | An application that the bridge knows, `n8n` or `grafana`. It stands for `object`, and for the driver that comes with the program |
 | `driver` | | [The command](#write-a-driver) that reads and writes the application. With `app` it takes the place of the one that comes along |
 | `object.id` | | The field of an object that has its ID |
 | `object.keep` | | The fields that go into the file, besides the ID. Name what people make, and leave out times, counters and names of people. What is left out stays as it is in the application |
@@ -119,6 +120,48 @@ the application. A field that is not known is an error.
 | `state` | `bridge` | A directory of the bridge's own, outside the synced one. The bridge makes it |
 | `port` | `8377` | The port of [the endpoint](#see-how-it-is-doing) |
 | `tokenFile` | `/etc/bridge-token/token` | The file with the token. It is read at each request, so a Secret can be changed without a restart |
+
+## The alert rules of Grafana
+
+Git Sync of Grafana has the dashboards and folders, and no alert rules. The bridge writes the rules to the file `alert-rules.json`, which has the form that
+Grafana provisions itself from. So people change a rule in one Grafana, Git has its history, and another Grafana can read it.
+
+> **Newer than `v0.1.0-beta.3`.** The release after that one is the first with `app: grafana`.
+
+```yaml
+app: grafana
+files: alerting
+```
+
+The bridge runs in a pod of its own and needs no other image and no script. Its container has two things more than
+[the one above](#how-it-runs):
+
+- the variable `GRAFANA_URL`, such as `http://grafana.monitoring:3000`,
+- the token of a service account with the role **Viewer**, in the file `/etc/grafana-token/token`. `GRAFANA_TOKEN_FILE` names another file.
+
+**A rule is changed in Grafana, and only there.** When somebody changes one in the file, or in Git, the next pass writes over it. The bridge writes
+nothing to Grafana, so `removeObjects: true` and `onConflict: git` are errors.
+
+**A rule that you remove is named in the file.** The Grafana that reads the file would keep it otherwise. It stays under `deleteRules`, until the rule is back
+or somebody takes the entry out.
+
+**The file is what the bridge remembers.** It has no other list of the rules that were there before. So an entry that you add under `deleteRules` stays too. When the
+file is removed in Git, the bridge writes a new one, which names no removed rule and has none that the token may not see. When the bridge cannot read the file, as
+one with the marks of a merge, it writes nothing and says so: take back in Git what was changed in it.
+
+**A rule that is only missing is not removed.** The bridge asks Grafana for each one. A rule in a folder that the token may not see stays in the file as it was,
+and the log of the bridge names it. When more rules than `maxRemovals` are gone, or all of them, the bridge writes nothing and says so: that may be an
+empty database.
+
+**The Grafana that reads the file has to have what the rules name:** the data sources, by their UID, and the contact points. When one is not there it takes none of the
+rules, and when it starts like that it exits. So give it the data sources from its own provisioning directory, and put the contact points into the repository
+yourself, as `contact-points.yaml` beside `alert-rules.json`. The bridge leaves that file alone, and Grafana reads it before the rules. Grafana puts variables of its
+container into it, so that a secret can stay out of Git: `url: $ON_CALL_URL`.
+
+The bridge does not write contact points, mute timings, templates and notification policies. Grafana does not leave the address of a contact point out of its export, and
+that can be a secret.
+
+The file can have up to 5 MiB, which is room for more than a thousand rules. Above that the bridge writes nothing, and its log says so.
 
 ## End a conflict
 

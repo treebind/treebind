@@ -355,6 +355,7 @@ func (m *mover) aside(i *item, size int64, content io.Reader, toDisk bool) (err 
 		if err := i.in.names.Symlink(string(target), asideOf(i.base())); err != nil {
 			return err
 		}
+		readAlready(i.in.self, asideOf(i.base()))
 	} else {
 		mode := fs.FileMode(0o666)
 		if i.new.mode == modeExecutable {
@@ -364,8 +365,11 @@ func (m *mover) aside(i *item, size int64, content io.Reader, toDisk bool) (err 
 		if err != nil {
 			return err
 		}
-		if _, err = io.Copy(file, content); err == nil && toDisk {
-			err = file.Sync()
+		if _, err = io.Copy(file, content); err == nil {
+			readAlready(i.in.self, asideOf(i.base()))
+			if toDisk {
+				err = file.Sync()
+			}
 		}
 		if err = errors.Join(err, file.Close()); err != nil {
 			return err

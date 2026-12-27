@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -40,6 +41,18 @@ func renameNew(in *os.File, from, to string) error {
 		return errors.ErrUnsupported
 	}
 	return err
+}
+
+// readUntil is how far after now the time of the last read of a new file is: longer than the disk takes for the group that the file is in, because
+// it gets its name after that, which is a change too.
+const readUntil = time.Minute
+
+// readAlready says of a file or a link that was just written that it was read after its last change. Its first read would change its time of the
+// last read otherwise (relatime), and the kernel cannot give back what it holds of a file that changed before that is on the disk. Git reads all
+// the files after a first checkout (docs/adr/0116). A volume that does not do it is as well without.
+func readAlready(in *os.File, name string) {
+	times := []unix.Timespec{unix.NsecToTimespec(time.Now().Add(readUntil).UnixNano()), {Nsec: unix.UTIME_OMIT}}
+	_ = unix.UtimesNanoAt(int(in.Fd()), name, times, unix.AT_SYMLINK_NOFOLLOW)
 }
 
 // syncVolume brings all that was written to the volume of the directory to the disk.

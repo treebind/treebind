@@ -31,4 +31,6 @@ func changedAt(fs.FileInfo) int64 { return 0 }
 
 func renameNew(*os.File, string, string) error { return errors.ErrUnsupported }
 
+func readAlready(*os.File, string) {}
+
 func syncVolume(*os.File) error { return syscall.Sync() }

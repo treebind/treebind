@@ -19,7 +19,6 @@ package pull
 import (
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,49 +31,10 @@ import (
 // The commands of docs/deletion-guard.md are what a person types, so they are run here as they are
 // written, on a real repository, and the tests are the ones that say whether the page is true.
 
-// guideBlock returns the shell block that follows the marker of the name in docs/deletion-guard.md.
-func guideBlock(t *testing.T, name string) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "deletion-guard.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	marker := "<!-- tested: " + name + " -->\n```sh\n"
-	_, rest, found := strings.Cut(string(data), marker)
-	if !found {
-		t.Fatalf("docs/deletion-guard.md has no block marked %q", name)
-	}
-	block, _, found := strings.Cut(rest, "\n```")
-	if !found {
-		t.Fatalf("the block %q is not closed", name)
-	}
-	return block + "\n"
-}
-
 // runGuide runs the block of the page in a shell, for the checkout of the world, and returns what it wrote.
 func (w *world) runGuide(t *testing.T, name string, extra ...string) string {
 	t.Helper()
-	for _, program := range []string{"sh", "xargs"} {
-		if _, err := exec.LookPath(program); err != nil {
-			t.Skipf("%s is not here, and the commands of the page need it", program)
-		}
-	}
-	sub := w.l.SubPath
-	if sub == "" {
-		sub = "."
-	}
-	cmd := exec.Command("sh", "-e", "-c", guideBlock(t, name))
-	cmd.Dir = gittest.TempDir(t)
-	cmd.Env = append([]string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + cmd.Dir, "LC_ALL=C", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-		"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
-		"MOUNT=" + w.l.Root, "SUB=" + sub, "BRANCH=" + branchMain,
-	}, extra...)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("the block %q failed: %v\n%s", name, err, out)
-	}
-	return string(out)
+	return w.f.RunBlock(t, w.l, "deletion-guard.md", name, extra...)
 }
 
 func TestTheCommandsThatGetFilesBackDoSoAndChangeNothingElse(t *testing.T) {

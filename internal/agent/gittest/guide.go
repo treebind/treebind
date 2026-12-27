@@ -75,28 +75,43 @@ func Output(t *testing.T, page, name string) string {
 	return block + "\n"
 }
 
-// RunBlock runs the block of the page in a shell, as a person does in a pod that mounts the whole claim: MOUNT is where
-// the claim is, SUB the directory that is synced ("." for the whole claim) and BRANCH the branch. The variables in extra,
-// each NAME=value, are set as well. It returns what the block wrote to standard output and error, and fails the test when
-// it fails. A program that the block uses and that is not here skips the test, as the tests of the Runner skip without Git.
-func (f *Fixture) RunBlock(t *testing.T, l layout.Layout, page, name, branch string, programs []string, extra ...string) string {
+// MountPathVariable and SubPathVariable are the variables of the agent's container that the commands of the pages read, so that a
+// person has nothing to fill in. They are those of package config, which holds them to these: tests of what it imports use this package.
+const (
+	MountPathVariable = "TREEBIND_MOUNT_PATH"
+	SubPathVariable   = "TREEBIND_SUB_PATH"
+)
+
+// openVolume is the name of the block with which a page that gives commands for the volume says where Git finds it.
+const openVolume = "open-the-volume"
+
+// RunBlock runs the block of the page as a person does who opened a shell in the sync pod: after the block that says where the
+// volume is, with the variables of the agent's container, and with Git as the only program, because the image of the agent has a
+// shell and Git and no other tool. The variables in extra, each NAME=value, are set as well. It returns what the two blocks wrote
+// to standard output and error, and fails the test when one of them fails. Without a shell or Git here it skips the test, as the
+// tests of the Runner do.
+func (f *Fixture) RunBlock(t *testing.T, l layout.Layout, page, name string, extra ...string) string {
 	t.Helper()
-	for _, program := range append([]string{"sh"}, programs...) {
-		if _, err := exec.LookPath(program); err != nil {
-			t.Skipf("%s is not here, and the commands of the page need it", program)
-		}
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh is not here, and the commands of the page need it")
 	}
-	sub := l.SubPath
-	if sub == "" {
-		sub = "."
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not here, and the commands of the page need it")
 	}
-	cmd := exec.Command("sh", "-e", "-c", Block(t, page, name))
-	cmd.Dir = TempDir(t)
+	bin, home := TempDir(t), TempDir(t)
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(shell, "-e", "-c", Block(t, page, openVolume)+Block(t, page, name))
+	cmd.Dir = home
 	// The commands of a page that are run here read and write refs and files, and make no commit, so they need no identity.
+	// TMPDIR is where a block writes for itself: in the pod, whose root is read only, it is not set.
 	cmd.Env = append([]string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + cmd.Dir, "LC_ALL=" + cLocale,
+		"PATH=" + bin, "HOME=" + home, "TMPDIR=" + home, "LC_ALL=" + cLocale,
 		"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_SYSTEM=" + os.DevNull,
-		"MOUNT=" + l.Root, "SUB=" + sub, "BRANCH=" + branch,
+		MountPathVariable + "=" + l.Root, SubPathVariable + "=" + l.SubPath,
 	}, extra...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

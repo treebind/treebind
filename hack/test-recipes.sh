@@ -115,6 +115,22 @@ EOF
   "$KUBECTL" -n demo delete networkpolicy "$app-everyone"
 }
 
+# An application that has its files already and gives its pod no fsGroup: the first commit has them, and a push changes one that root made.
+recipe_existing_application() {
+  local page="$1"
+  run "$page" start-the-application
+  run "$page" look-at-the-application the-application
+  run "$page" see-that-files-change
+  grep -qxF /notes/monday.md "$scratch/last" || fail "the page does not list the file that the application wrote"
+  run "$page" make-the-repository
+  run "$page" share-the-claim
+  run "$page" apply-the-treebind
+  run_until "$CHANGE_BOUND" "$page" see-the-files the-files
+  run "$page" push-a-change
+  run_until "$CHANGE_BOUND" "$page" read-the-file the-change
+  run "$page" clean-up
+}
+
 # Rules of Prometheus that Git deploys: the call after a pull, a rule that is broken, and who may reach the port.
 recipe_prometheus_rules() {
   local page="$1"
@@ -222,7 +238,7 @@ has_no_secret() {
 # Two clusters whose files agree through one branch, and stop when they do. The second cluster is made here, with the node image of the
 # first, and gets the operator with the step of the quickstart. finish deletes it, whatever happens.
 recipe_two_clusters() {
-  local page="$1" image commits
+  local page="$1" image commits won lost
   image="$("${KIND_EXPERIMENTAL_PROVIDER:-docker}" inspect "$CLUSTER-control-plane" --format '{{.Config.Image}}')"
   step "making the second cluster"
   west="$CLUSTER-west"
@@ -245,6 +261,12 @@ recipe_two_clusters() {
   run_until "$CHANGE_BOUND" "$page" read-in-both both-files
   run "$page" change-the-same-file
   run_until "$CHANGE_BOUND" "$page" compare-the-file they-agree
+  # Which of the two loses is a race, so the page shows no output: one cluster won, and the other prints a colour that is not there now.
+  run "$page" see-the-version-that-lost
+  won="$("$KUBECTL" --context east -n demo exec shared-app -- cat /data/settings.yaml)"
+  lost="$(grep -E '^colour: (red|blue)$' "$scratch/last")" || fail "no cluster prints the version that lost"
+  [ "$(grep -cE '^(east|west) won$' "$scratch/last")" = 1 ] || fail "want one cluster that won"
+  [ "$lost" != "$won" ] || fail "the version that lost is said to be '$lost', which is the one that won"
   run "$page" see-the-history the-authors
 
   step "nothing goes on: no commit in three intervals"

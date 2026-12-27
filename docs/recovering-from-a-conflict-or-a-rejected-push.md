@@ -141,18 +141,32 @@ can still be what the agent says now: `Synced` says whether it is. The whole rep
 [the status page](agent-status.md#see-what-the-operator-sees) says, and [what it holds](agent-status.md#what-the-report-holds) is
 listed there.
 
-## Before you run a command on the volume
+## Running a command on the volume
 
-The commands below that set `GIT_DIR` run in a pod that has `git` and a shell and that mounts the **whole claim**, as those of
-[the deletion guard](deletion-guard.md#letting-the-update-through) do, as the user of the agent (`65532`, or the user ID that the platform gives the sync pod), so that Git and the files keep
-their owner. `MOUNT` is where the claim is mounted in that pod, `SUB` is `spec.target.subPath` (`.` when there is none) and `BRANCH` is
-`spec.repository.branch`. Two things to know first:
+The commands below that begin with `git` run in the sync pod, which has Git, the whole claim and the right user. Open a shell in it:
 
-- **The agent does not know about your commands.** It runs one Git command at a time and holds the writer lock of the volume, which a
-  pod of yours does not take. If a command of yours says `Unable to create '...lock': File exists`, the agent had the lock of that file
-  at that moment, or removed yours as it removes the lock of a Git that was stopped
-  ([the Git directory](git-directory.md#when-git-was-stopped-in-the-middle-of-a-write)): run it again. Commands that only read change
-  nothing.
+```sh
+kubectl -n <namespace> exec -it <name>-sync-0 -- sh
+```
+
+and tell Git where the checkout is. The pod knows, so there is nothing to fill in:
+
+<!-- tested: open-the-volume -->
+```sh
+export GIT_DIR="$TREEBIND_MOUNT_PATH/.treebind/git" GIT_WORK_TREE="$TREEBIND_MOUNT_PATH/$TREEBIND_SUB_PATH" GIT_PAGER=cat
+export BRANCH="$(git symbolic-ref --short HEAD)"
+```
+
+- **That shell has `git` and what a shell has built in, and no other program**: no `ls`, no `grep`, no editor. The commands of this page
+  need no other.
+- **With the [sidecar](sidecar.md)** the agent is in the pod of your application: `kubectl -n <namespace> exec -it <pod> -c treebind-agent -- sh`.
+- **When there is no sync pod**, as while the Treebind is [suspended](suspend.md), use a pod of yours that has `git` and a shell, mounts
+  the **whole claim** and runs as the user of the agent (`65532`, or the user ID that the platform gives the sync pod), so that Git and the
+  files keep their owner. Set `TREEBIND_MOUNT_PATH` to where the claim is in it, and `TREEBIND_SUB_PATH` to `spec.target.subPath`, first.
+- **The agent does not know about your commands.** It runs one Git command at a time, and if a command of yours says
+  `Unable to create '...lock': File exists`, the agent had the lock of that file at that moment, or removed yours as it removes the lock of
+  a Git that was stopped ([the Git directory](git-directory.md#when-git-was-stopped-in-the-middle-of-a-write)): run it again. Commands that
+  only read change nothing.
 - **They were tried on a Treebind that syncs the whole repository.** With `spec.repository.path` the commits of the checkout are
   snapshots of the directory ([the directory of the repository](repository-path.md)), and these commands were not tried there.
 
@@ -215,12 +229,12 @@ To see what waits, which is what the host is sent:
 
 <!-- tested: see-what-waits-to-be-pushed -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # The commits that wait, with the files each changed:
 git log --stat --format='%h %an %s' "refs/remotes/origin/$BRANCH..HEAD"
-# The five largest objects that they would send, with their size in bytes and where they are:
+# The files of more than 10 MB that they would send, with their size in bytes:
 git rev-list --objects "refs/remotes/origin/$BRANCH..HEAD" |
-  git cat-file --batch-check='%(objectsize) %(objecttype) %(rest)' | sort -n | tail -5
+  git cat-file --batch-check='%(objectsize) %(rest)' |
+  while read -r SIZE FILE; do [ "$SIZE" -lt 10000000 ] || echo "$SIZE $FILE"; done
 ```
 
 To compare the volume's branch with the repository's, as the agent last saw it (the last fetch, or the last push that worked), which
@@ -228,7 +242,6 @@ says how many commits each side has that the other lacks:
 
 <!-- tested: compare-with-the-repository -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # The two counts: the commits that only your directory has, then the commits that only the repository has:
 git rev-list --left-right --count "HEAD...refs/remotes/origin/$BRANCH"
 # The commits themselves, marked < for your directory and > for the repository:
@@ -244,9 +257,8 @@ it again. Then:
 
 <!-- tested: drop-the-commits-that-wait -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # Keep the commits first, under a name of your own. A ref in this namespace whose name is not a number is yours, and the agent leaves it alone:
-git update-ref "refs/treebind/recovery/by-hand-$(date +%Y%m%d-%H%M%S)" HEAD
+git update-ref "refs/treebind/recovery/by-hand-$(git rev-parse --short HEAD)" HEAD
 # Then move the branch back to what the repository has. The files of your directory are not touched:
 git reset --mixed "refs/remotes/origin/$BRANCH"
 ```
@@ -291,7 +303,6 @@ each changed, and the author of each. Check that `refs/remotes/origin/$BRANCH` i
 
 <!-- tested: check-the-tracking-ref -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # The commit that the checkout last saw the repository at, to compare with the one the host shows for the branch:
 git rev-parse "refs/remotes/origin/$BRANCH"
 ```
@@ -354,15 +365,27 @@ agent keeps this in memory: after a restart `Conflict` says `NoConflict` until a
 ## Getting your version back
 
 The agent never joins two edits of one file, because a configuration that is right in each edit can be wrong with both: the whole file
-of the winner is taken ([conflicts](conflicts.md#what-decides-the-file-and-the-side-that-wins)). What lost is kept, and these commands
-find it. They only read until the one that puts a file back. `REF` is the ref to look at, for example `refs/treebind/local/00000001`,
-and `FILE` is a path in the repository, without the `subPath`.
+of the winner is taken ([conflicts](conflicts.md#what-decides-the-file-and-the-side-that-wins)). What lost is kept.
 
-The refs, the commit each keeps, and its first line:
+### With `followRemote`, from the volume
+
+The commits that your directory had are in the refs `refs/treebind/local/<number>`. These two commands run in your own terminal and change
+nothing. The first lists the refs, the newest last. The second prints a file as your directory had it, by its path in the repository:
+
+```sh
+kubectl -n <namespace> exec <name>-sync-0 -- git --git-dir=/work/.treebind/git for-each-ref refs/treebind/local/
+kubectl -n <namespace> exec <name>-sync-0 -- git --git-dir=/work/.treebind/git show refs/treebind/local/00000001:sales.json
+```
+
+`/work` is where the sync pod has the claim, unless `spec.target.mountPath` says otherwise. Compare what is printed with the file that
+won, and change the file as you always do, in the application or with a commit. Your version becomes the repository's that way, and if you want
+parts of both, you see what you join.
+
+To look further, or to put a whole file back, open a shell as [above](#running-a-command-on-the-volume), and set `REF` to the ref and
+`FILE` to the path of the file in the repository, without the `subPath`. The commit that each ref keeps, and its first line:
 
 <!-- tested: list-the-refs-of-your-version -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 git for-each-ref --format='%(refname) %(objectname:short) %(subject)' refs/treebind/local/
 ```
 
@@ -370,7 +393,6 @@ What your directory changed that the branch did not have, and one of the files a
 
 <!-- tested: see-what-your-directory-changed -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 # The commits that your directory had and the branch of the repository did not:
 git log --format='%h %an %s' "refs/remotes/origin/$BRANCH..$REF"
 # The files they changed, each marked M (changed), A (added) or D (deleted):
@@ -383,65 +405,28 @@ To put a file back as your directory had it, over the repository's version that 
 
 <!-- tested: put-back-a-file-of-your-version -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 git restore --source="$REF" --worktree -- "$FILE"
 ```
 
 The file is an edit of your application's like any other: the agent commits it when it has settled and pushes it, so your version
 becomes the repository's. If your directory had deleted the file, it is not in the ref, and you delete it again.
 
-To keep both edits of a file after `followRemote`, join them, which Git can when they changed different places. The file that is in
-your directory now is the repository's version, the common ancestor is the commit that the two sides shared, and the result is
-written beside the file and not over it. Where both edits changed the same place, Git cannot choose, and it leaves both versions in
-the result between marks that begin with `<<<<<<<` and `>>>>>>>`. The block shows the result and says how many such places it has:
+### With `followLocal`, from the history of the branch
 
-<!-- tested: join-the-two-versions-of-a-file -->
-```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
-WORK=$(mktemp -d)
-git show "$(git merge-base "$REF" HEAD):$FILE" > "$WORK/shared"
-git show "$REF:$FILE" > "$WORK/yours"
-# The exit status of merge-file is the number of places that both edits changed, up to 127, and 255 when it could not do its work.
-# It is kept in STATUS, so that a conflict does not stop the block, and shown below.
-STATUS=0
-git merge-file -p "$GIT_WORK_TREE/$FILE" "$WORK/shared" "$WORK/yours" > "$WORK/joined" || STATUS=$?
-if [ "$STATUS" -eq 255 ]; then
-  rm -f "$WORK/joined"
-  echo "merge-file failed with exit status 255: nothing was joined, and your directory is as it was"
-else
-  cat "$WORK/joined"
-  echo "merge-file exit status $STATUS, places marked: $(grep -c '^<<<<<<<' "$WORK/joined"), joined file $WORK/joined, your directory is as it was"
-fi
-```
-
-Read the result. Where it has marks, put it right in `$WORK/joined`: keep one of the two versions, or write both in, and take out the
-marks. Run the next command only then, in the same terminal: the agent commits and pushes what is in your directory once it has
-settled, marks included. It puts the joined file where the application reads it, and does not copy a file that still has a line that
-begins with `<<<<<<<` or `>>>>>>>`:
-
-<!-- tested: put-the-joined-file-in-place -->
-```sh
-if [ -z "$WORK" ] || [ -z "$FILE" ] || [ -z "$MOUNT" ] || [ -z "$SUB" ] || [ ! -f "$WORK/joined" ]; then
-  echo "WORK, FILE, MOUNT or SUB is not set, or there is no joined file: run the block above first, in this terminal. Nothing was copied"
-elif grep -q -e '^<<<<<<<' -e '^>>>>>>>' "$WORK/joined"; then
-  echo "$WORK/joined still has conflict marks: take them out and run this block again. Nothing was copied"
-else
-  cp "$WORK/joined" "$MOUNT/$SUB/$FILE"
-fi
-```
-
-With `followLocal` it is the repository's version that lost. It is in the last merge that the agent made:
+It is the repository's version that lost, and it is in the history of the branch, so the history of the file at your Git host shows it. In a
+clone of the branch, or in the shell of the sync pod, it is in the last merge that the agent made:
 
 <!-- tested: find-the-version-of-the-repository-that-lost -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
 MERGE=$(git log --merges -1 --format=%H HEAD)
 # The commits that came from the repository, and one file as the repository had it:
 git log --format='%h %an %s' "$MERGE^1..$MERGE^2"
 git show "$MERGE^2:$FILE"
 ```
 
-A file that an update removed from your directory, with no conflict, is got back from the recovery ref that the update made, which
+### A file that an update removed
+
+A file that an update removed from your directory, with no conflict, comes back from the recovery ref that the update made, which
 [the deletion guard](deletion-guard.md#getting-files-back) shows how to read.
 
 ## A branch that was rewritten under a Treebind that only pulls
@@ -452,14 +437,13 @@ that is not on it any more, the `Pull` check says `Diverged` and nothing is writ
 agent asks again at every interval and finds the same. Nothing is lost: the files are as they were.
 
 The agent does not move a checkout onto a history that does not contain it. If the files of the branch as it is now are what you want
-on the volume, you do, in the same pod as above. This writes the files of the branch over the files of your directory, those with an
+on the volume, you do, in the shell [as above](#running-a-command-on-the-volume). This writes the files of the branch over the files of your directory, those with an
 edit that is not committed too, and removes the files that the old commit had and the branch has not, so it is for a directory that
 only the repository writes. It keeps the old commit first:
 
 <!-- tested: make-the-volume-the-branch -->
 ```sh
-export GIT_DIR="$MOUNT/.treebind/git" GIT_WORK_TREE="$MOUNT/$SUB"
-git update-ref "refs/treebind/recovery/by-hand-$(date +%Y%m%d-%H%M%S)" HEAD
+git update-ref "refs/treebind/recovery/by-hand-$(git rev-parse --short HEAD)" HEAD
 git reset --hard "refs/remotes/origin/$BRANCH"
 ```
 

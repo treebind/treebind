@@ -268,7 +268,7 @@ With the chart:
 
 ```sh
 helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
-  --namespace treebind-system --reuse-values --set webhook.enabled=true
+  --namespace treebind-system --reset-then-reuse-values --set webhook.enabled=true
 ```
 
 With kustomize, add `config/components/sidecar-webhook` in an overlay of `config/default`. [RBAC](rbac.md#the-webhook-of-the-sidecar-optional) says how, and what to

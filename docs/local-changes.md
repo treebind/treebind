@@ -134,8 +134,8 @@ See [ADR 0073](adr/0073-the-agent-leaves-out-of-its-commits-a-file-larger-than-a
   version that it has. A file that is removed is committed as a removal, whatever its size was. So a file above the limit that
   your application **renames or rotates** is removed under its old name in the repository and left out under the new one:
   the repository, and every Treebind that pulls from it, no longer has the file, and your volume still does.
-- **From the release that brings it**, every Treebind has the limit, 100 MiB, whether it says so or not. If yours syncs files
-  above that to a host that takes them, set `maxMiB` or `mode: disabled` before you update.
+- **Since `v0.1.0-beta.1`** every Treebind has the limit, 100 MiB, whether it says so or not. If yours syncs files
+  above that to a host that takes them, set `maxMiB` or `mode: disabled` before you upgrade from an older release.
 - **A commit that was made before** and holds a file that the host refuses is not rewritten: the setting keeps the file out
   of the commits to come. See [the recovery page](recovering-from-a-conflict-or-a-rejected-push.md) for the commits that wait.
 - **What it does not do.** It does not limit what a pull brings in, it does not count the size of the repository, and it

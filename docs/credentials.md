@@ -10,6 +10,14 @@ The sync agent reaches a repository with one credential, in a Secret that the sy
 | `https://` on GitHub | `githubApp` | A [GitHub App](#a-github-app): the agent makes a token of one repository, and no token is made by a person |
 | `https://`, public | nothing | No credential |
 
+**Which one to take?** All of them reach one repository and nothing else, when you make them as this page says.
+
+- **A token** is the quickest: a few clicks, and [two commands](#the-secret-and-the-treebind). It belongs to a person and ends on a date, so it has to be made again.
+- **A deploy key** belongs to the repository, does not end, and works with every Git host that has ssh. It needs one thing more, the keys of the host:
+  [the commands](quickstart.md#using-your-own-repository).
+- **A GitHub App** belongs to an organization and does not end. Take it for many repositories of GitHub, or for [pull requests](pull-requests.md) in the name of the
+  App.
+
 Whoever may create or change a Treebind in a namespace can use these credentials, and can send a token, or any other one-line
 value of a Secret there, to a server of their choice: [what those rights give](rbac.md#what-the-right-to-create-a-treebind-gives).
 
@@ -191,7 +199,8 @@ for an App only on a host that the installation of the operator allows:
   host names (three labels or more, as `ghe.example.org`) with their port when it is not 443:
 
   ```sh
-  helm upgrade treebind charts/treebind --reuse-values --set 'agent.githubAppHosts={ghe.example.org}'
+  helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
+    --namespace treebind-system --reset-then-reuse-values --set 'agent.githubAppHosts={ghe.example.org}'
   ```
 
   With the kustomize install, set the variable `AGENT_GITHUB_APP_HOSTS` of the operator, host names separated by commas. The chart

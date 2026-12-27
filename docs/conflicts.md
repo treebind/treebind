@@ -45,8 +45,11 @@ With `followRemote` the commits that your directory had are kept before anything
 has them. They are never pushed. The last 20 are kept. The `Conflict` check names the ref, and, with this policy, the message of the
 `Conflict` condition says that your commits are only on the volume, so that you do not have to read the log of the sync pod to learn it.
 
-```
-git --git-dir=<mount>/.treebind/git show refs/treebind/local/00000001:dashboards/sales.json
+This prints a file as your directory had it, by its path in the repository
+([more of it, and how to put the file back](recovering-from-a-conflict-or-a-rejected-push.md#getting-your-version-back)):
+
+```sh
+kubectl -n <namespace> exec <name>-sync-0 -- git --git-dir=/work/.treebind/git show refs/treebind/local/00000001:sales.json
 ```
 
 When the two sides were only brought together, with no conflict, your commits are kept in the same way, with `followRemote` and
@@ -58,9 +61,6 @@ your directory is on the branch as well, and the ref only keeps the commits as t
 With `followLocal` your commits are in the history of the branch, and the repository's version of a file that lost is in
 the commits that came from it, except when both sides held the same files: the commits are then under
 `refs/treebind/reconciled/<number>`, as the paragraph above says.
-
-[Recovering from a conflict or a rejected push](recovering-from-a-conflict-or-a-rejected-push.md#getting-your-version-back) has the commands for finding what your directory
-changed, putting a file back and joining the two edits of a file.
 
 ## What the report says
 

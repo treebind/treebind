@@ -144,7 +144,7 @@ default:
 ```sh
 # the chart, at a version that has the value rbac.helpers.aggregate
 helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
-  --namespace treebind-system --reuse-values --set rbac.helpers.enabled=true --set rbac.helpers.aggregate=true
+  --namespace treebind-system --reset-then-reuse-values --set rbac.helpers.enabled=true --set rbac.helpers.aggregate=true
 ```
 
 A version other than the installed one (the APP VERSION of `helm list --namespace treebind-system`) upgrades the whole
@@ -238,7 +238,7 @@ It is off by default:
 ```sh
 # the chart, at the version that is installed (the APP VERSION of helm list --namespace treebind-system)
 helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
-  --namespace treebind-system --reuse-values --set rbac.volumeRead.enabled=true
+  --namespace treebind-system --reset-then-reuse-values --set rbac.volumeRead.enabled=true
 ```
 
 For kustomize, add `config/components/volume-read` in an overlay of `config/default`, with `components:` in its
@@ -272,7 +272,7 @@ authorities of them all. The certificate is not kept in a Secret, and the role s
 ```sh
 # the chart
 helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version <version> \
-  --namespace treebind-system --reuse-values --set webhook.enabled=true
+  --namespace treebind-system --reset-then-reuse-values --set webhook.enabled=true
 ```
 
 With `rbac.namespaced` the configuration is called for the namespaces of `rbac.namespaces`, so that two operators that

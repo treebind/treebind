@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Upgrades the Helm chart from the newest release to the checkout on a kind cluster, as a user does with
-# `helm upgrade --reuse-values`, and proves that a Treebind that was syncing keeps syncing and that nothing is lost: the
+# `helm upgrade --reset-then-reuse-values`, and proves that a Treebind that was syncing keeps syncing and that nothing is lost: the
 # risk that a change to the CRD or to the behaviour of the operator or the agent breaks the objects that a cluster has
 # stored (R-15). It installs the published chart of the release, from where that release is (hack/published-chart.sh),
 # applies a Treebind that syncs in both directions against the ssh remote of hack/dev-ssh.sh, and records what the upgrade must
@@ -68,7 +68,7 @@ TREEBIND=upgrade
 SYNC_POD="$TREEBIND-sync-0"
 APP_POD="$TREEBIND-app"
 CLAIM="$TREEBIND-data"
-# A value that the release is installed with, and that --reuse-values has to carry over to the upgrade.
+# A value that the release is installed with, and that --reset-then-reuse-values has to carry over to the upgrade.
 USER_VALUE_SET=manager.resources.limits.memory=192Mi
 USER_VALUE_WANT=192Mi
 # Which images the cluster has, and what the chart passes them as, is set by build_images.
@@ -427,13 +427,13 @@ echo "spec $spec_before"
 step "building the operator and the agent image of the checkout into the cluster"
 build_images
 
-step "upgrading to the chart of the checkout with --reuse-values, $MAX_UNAVAILABLE sync pods at a time"
+step "upgrading to the chart of the checkout with --reset-then-reuse-values, $MAX_UNAVAILABLE sync pods at a time"
 upgraded=$SECONDS
 before="$(replacing_now)"
 expect "the Treebinds whose sync pod is not ready before the upgrade" 0 "${before%% *}"
 sample &
 sampler=$!
-"$HELM" upgrade "$RELEASE" charts/treebind --namespace "$NAMESPACE" --reuse-values \
+"$HELM" upgrade "$RELEASE" charts/treebind --namespace "$NAMESPACE" --reset-then-reuse-values \
   --set "manager.image.repository=${OPERATOR_IMAGE%:*}" --set "manager.image.tag=${OPERATOR_IMAGE##*:}" \
   --set "agent.image.repository=${AGENT_IMAGE%:*}" --set "agent.image.tag=${AGENT_IMAGE##*:}" \
   --set "agent.maxUnavailable=$MAX_UNAVAILABLE" \
@@ -446,7 +446,7 @@ expect "the agent image of the operator" "$AGENT_IMAGE" \
 expect "the ready replicas of the operator" 2 "$(operator_field '{.status.readyReplicas}')"
 expect "the sync pods that the operator replaces at a time" "$MAX_UNAVAILABLE" \
   "$(operator_field '{.spec.template.spec.containers[0].env[?(@.name=="AGENT_MAX_UNAVAILABLE")].value}')"
-expect "$USER_VALUE_SET after --reuse-values" "$USER_VALUE_WANT" "$(operator_field '{.spec.template.spec.containers[0].resources.limits.memory}')"
+expect "$USER_VALUE_SET after --reset-then-reuse-values" "$USER_VALUE_WANT" "$(operator_field '{.spec.template.spec.containers[0].resources.limits.memory}')"
 ok "the operator runs the checkout ($operator_before -> $OPERATOR_IMAGE) and the value of the release is kept"
 
 step "the stored objects after the upgrade"

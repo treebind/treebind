@@ -431,10 +431,10 @@ func TestTheCommandsForAPushOutOfTheScopeTakeThePlantedCommitOff(t *testing.T) {
 	_, err := w.push()
 	_ = w.wantFailure(err, ReasonPushOutOfScope)
 
-	if shown := strings.TrimSpace(w.runPage("check-the-tracking-ref", nil)); shown != before || w.remoteTip() != before {
+	if shown := strings.TrimSpace(w.runPage("check-the-tracking-ref")); shown != before || w.remoteTip() != before {
 		t.Fatalf("the block printed %q, want the tip of the repository %s", shown, before)
 	}
-	w.runPage("drop-the-commits-that-wait", []string{"date"})
+	w.runPage("drop-the-commits-that-wait")
 	if w.head() != before {
 		t.Fatalf("HEAD = %s, want %s", w.head(), before)
 	}

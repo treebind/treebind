@@ -244,7 +244,7 @@ writes JSON to its output:
   keeps although the file no longer has it.
 - `error` says why the application does not have the change.
 
-**What it has to keep to.** The bridge cannot check these, and changes get lost when one is not kept:
+**What it has to keep to.** The bridge cannot see that one of these is broken, and changes get lost then. [`check`](#try-a-driver) tries most of them:
 
 1. `list` gives every object, or fails. What is missing counts as removed. Read all pages of an API that gives pages.
 2. Every write in the application gives the object another revision, also one that brings the old content back, and one that saves an edit without
@@ -268,8 +268,40 @@ the last line is the reason that people see. Write no secret there.
 
 It has the environment of the container and no input besides the one above. The decisions behind this are in
 [ADR 0097](adr/0097-the-bridge-compares-an-application-and-a-directory-with-what-both-last-agreed-on.md),
-[ADR 0100](adr/0100-a-driver-is-a-command-that-the-bridge-runs-for-each-call.md) and
-[ADR 0101](adr/0101-the-bridge-is-a-program-beside-the-application-with-one-endpoint.md).
+[ADR 0100](adr/0100-a-driver-is-a-command-that-the-bridge-runs-for-each-call.md),
+[ADR 0101](adr/0101-the-bridge-is-a-program-beside-the-application-with-one-endpoint.md) and
+[ADR 0117](adr/0117-the-protocol-of-the-drivers-is-the-contract-of-an-adapter.md).
+
+**A driver goes on working with later versions of the bridge.** Ignore a field of the input that you do not know, because more of them can come. Any other change that a
+driver has to follow is named in the release notes as a breaking one.
+
+### Try a driver
+
+> **Not in a release yet.** `check` comes with the release after `v0.1.0-beta.4`.
+
+`check` uses the driver of the settings as the bridge does, and says which rule it breaks. Run it in the container of the bridge, with an application for tests
+in which nobody works at that moment:
+
+```sh
+treebind-bridge check
+treebind-bridge check one.json two.json
+```
+
+Without files it only reads. The two files are two versions of one object that the application does not have. The command makes that object, changes it, tries to
+write and to remove it at an old revision, and removes it at the end. Take a file that the bridge wrote, give it another ID, and change something in the second one.
+
+```
+ok      a list can be used (objects: 12)
+ok      the next list is the same
+ok      an object is made, and is in the next list
+...
+FAILED  an object that has changed since is not written: it was written over
+```
+
+It ends with 0 when no rule is broken, and with 1 when one is, so it can be a test of your driver.
+
+It cannot see whether `list` leaves something out every time (1), whether an object is gone for a moment (5), and whether the driver ends when the application
+hangs (8). A bridge that runs for the same application takes the object for one that a person made, and commits it and its removal.
 
 ## What it does not do
 

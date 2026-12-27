@@ -24,6 +24,7 @@ import (
 
 	"github.com/treebind/treebind/internal/agent/commit"
 	"github.com/treebind/treebind/internal/agent/scan"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -31,7 +32,7 @@ const aDatabase = "wal.db"
 
 // inUse is a scan that finds a database whose changes are not committed because it is in use.
 func inUse() scanAnswer {
-	return scanAnswer{result: scan.Result{InUse: []scan.Database{{Path: aDatabase, Beside: aDatabase + "-wal"}}}}
+	return scanAnswer{result: scan.Result{InUse: []sqlite.Database{{Path: aDatabase, Beside: aDatabase + "-wal"}}}}
 }
 
 func wantLeftOut(t *testing.T, r *running, when string, want ...status.LeftOut) {
@@ -231,4 +232,21 @@ func TestAFileThatIsTooLargeIsTheSecondReasonOfTheReport(t *testing.T) {
 
 	w.next(t, found(changed(fileOne, scan.Modified, 1), changed(fileTwo, scan.Modified, 1)))
 	wantLeftOut(t, r, "after a commit that does not list the file any more", status.LeftOut{Reason: status.LeftOutUnreadable, Count: 1})
+}
+
+func TestAFileIsLeftOutByWhatItHoldsAndByTheSpec(t *testing.T) {
+	l := newLeftOut(func(path string) bool { return path != "excluded.txt" })
+	l.committed(nil, commit.Result{
+		Secrets: []commit.Secret{{Path: "secret.yaml"}}, Large: []commit.LargeFile{{Path: "large.bin"}}, Unreadable: []string{"shut.txt"},
+		Blocked: []commit.Blocked{{Path: "taken.d"}},
+	})
+	for path, want := range map[string]struct{ inGit, added bool }{
+		"secret.yaml": {true, true}, "large.bin": {true, true}, "shut.txt": {true, true}, "taken.d": {true, true}, fileOne: {},
+		// One that Git adds may be hidden from Git here.
+		"excluded.txt": {inGit: true},
+	} {
+		if inGit, added := l.has(path, true), l.has(path, false); inGit != want.inGit || added != want.added {
+			t.Errorf("%s is left out: %v in Git and %v when Git adds it, want %+v", path, inGit, added, want)
+		}
+	}
 }

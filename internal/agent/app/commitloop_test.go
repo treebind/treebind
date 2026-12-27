@@ -35,6 +35,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/pull"
 	"github.com/treebind/treebind/internal/agent/scan"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -662,7 +663,7 @@ func TestNamesTheDatabasesInUseThatAScanLeftOut(t *testing.T) {
 
 	w.next(t, scanAnswer{result: scan.Result{
 		Left: map[paths.Reason]int{paths.LiveDatabase: 1, paths.DatabaseSidecar: 2},
-		InUse: []scan.Database{
+		InUse: []sqlite.Database{
 			{Path: "a.db", Beside: "a.db-wal"}, {Path: "b.db", Beside: "b.db-journal"},
 			{Path: "c.db", Beside: "c.db-wal"}, {Path: "d.db", Beside: "d.db-wal"},
 		},
@@ -709,7 +710,7 @@ func TestSaysWhichFilesWereLeftForADatabaseUntilNoDatabaseIsInUse(t *testing.T) 
 	if got, _ := commitCheck(t, r); got.Message != want {
 		t.Errorf("message = %q, want %q", got.Message, want)
 	}
-	inUse := scanAnswer{result: scan.Result{InUse: []scan.Database{{Path: "app.db", Beside: "app.db-wal"}}}}
+	inUse := scanAnswer{result: scan.Result{InUse: []sqlite.Database{{Path: "app.db", Beside: "app.db-wal"}}}}
 	w.next(t, inUse)
 	if got, _ := commitCheck(t, r); got.Message != want {
 		t.Errorf("message = %q while the database is in use, want %q", got.Message, want)

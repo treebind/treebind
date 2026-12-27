@@ -24,9 +24,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -69,9 +71,17 @@ type mover struct {
 	strict bool
 	// back says that the move is that of a Back, so that the commit before is the one that the update went to.
 	back bool
-	// dry says that nothing is written, and from is then the commit before.
-	dry  bool
-	from string
+	// dry says that nothing is written.
+	dry bool
+	// from and to are the commit before and the one after. One of them can be empty, for none.
+	from, to string
+	// databases has what the move does with each database that it has come to, signs the file that says of one that it is open, and used the ones that a
+	// look that writes nothing has found so.
+	databases map[string]verdict
+	signs     map[string]string
+	used      map[string]bool
+	// replaced are the directories in whose place a file or a link comes.
+	replaced []string
 	// last is what goesFirst found last.
 	last struct {
 		path string
@@ -93,15 +103,38 @@ type mover struct {
 	whole bool
 }
 
-// kept leaves a file to the application.
-func (m *mover) kept(name string) error {
+// kept leaves a file to the application. The change is the one that found it in the way, and of is what the move does with the database that it is of.
+func (m *mover) kept(name string, c change, of verdict) error {
+	if m.leaves(name, c, of) {
+		m.left[name] = true
+		return nil
+	}
 	if n := len(m.did.Kept); n == 0 || m.did.Kept[n-1] != name {
 		m.did.Kept = append(m.did.Kept, name)
 	}
 	if m.strict {
-		return &InTheWay{Paths: m.did.Kept}
+		return m.inTheWay()
 	}
 	return nil
+}
+
+// inTheWay is the error of the files that are kept.
+func (m *mover) inTheWay() error {
+	maps.DeleteFunc(m.signs, func(database, _ string) bool { return m.databases[database] == leavesAll })
+	return &InTheWay{Paths: m.did.Kept, Open: slices.Sorted(maps.Values(m.signs))}
+}
+
+// leaves says whether the move goes on without a file that is in its way. It does not for one that others depend on: a file in the place of a directory,
+// which a submodule is too, or in a directory that gives its place to a file.
+func (m *mover) leaves(name string, c change, of verdict) bool {
+	switch {
+	case m.back, m.o.Leave == nil, name != c.path, c.new.submodule(),
+		slices.ContainsFunc(m.replaced, func(directory string) bool { return strings.HasPrefix(name, directory+"/") }):
+		return false
+	case of != noDatabase:
+		return of == leavesAll
+	}
+	return m.o.Leave(name, !c.old.none())
 }
 
 // denied says whether the volume does not let the agent write a file while an update is undone. The file is left then: it is whole, and the
@@ -158,7 +191,7 @@ func (m *mover) check(ctx context.Context, c change) error {
 		m.folded = append(m.folded, i)
 		return nil
 	}
-	return m.kept(i.path)
+	return m.kept(i.path, c, i.verdict)
 }
 
 // unfold names the new files that are in the way on a volume that takes two names that differ in their case for one. What is there under the
@@ -184,7 +217,7 @@ func (m *mover) unfold(ctx context.Context, from, to string) error {
 		return nil
 	})
 	for _, i := range m.folded {
-		_ = m.kept(i.path)
+		_ = m.kept(i.path, i.change, i.verdict)
 	}
 	slices.Sort(m.did.Kept)
 	return err
@@ -221,7 +254,7 @@ func (m *mover) remove(ctx context.Context, c change) error {
 	}
 	switch is {
 	case neither:
-		return m.kept(i.path)
+		return m.kept(i.path, c, i.verdict)
 	case before:
 		m.changed(i.in)
 		m.did.Removed++
@@ -263,14 +296,14 @@ func (m *mover) write(ctx context.Context) (err error) {
 		switch is {
 		case neither:
 			// The others of the group are looked at too, so that an error names them all.
-			_ = m.kept(i.path)
+			_ = m.kept(i.path, c, i.verdict)
 		case before:
 			items, ids = append(items, i), append(ids, c.new.id)
 		}
 	}
 	m.waiting = m.waiting[:0]
 	if m.strict && len(m.did.Kept) > 0 {
-		return &InTheWay{Paths: m.did.Kept}
+		return m.inTheWay()
 	}
 
 	few := len(items) <= fewFiles
@@ -279,13 +312,13 @@ func (m *mover) write(ctx context.Context) (err error) {
 	err = m.o.Git.Blobs(ctx, m.o.Timeout, ids, func(n int, size int64, content io.Reader) error {
 		err := m.aside(items[n], size, content, few)
 		if inTheWay, blocked := errors.AsType[*notDirectory](err); blocked {
-			err = m.kept(inTheWay.path)
+			err = m.kept(inTheWay.path, items[n].change, noDatabase)
 		} else if err == nil {
 			group, bytes = append(group, items[n]), bytes+size
 		} else {
 			err = fmt.Errorf("%s cannot be written: %w", items[n].path, err)
 			if m.denied(err) {
-				err = m.kept(items[n].path)
+				err = m.kept(items[n].path, items[n].change, items[n].verdict)
 			}
 		}
 		if err != nil || bytes < GroupBytes && n < len(items)-1 {
@@ -358,7 +391,7 @@ func (m *mover) put(ctx context.Context, group []*item, onDisk bool) error {
 			return fmt.Errorf("%s cannot be put in its place: %w", i.path, err)
 		}
 		if !put {
-			if err := errors.Join(i.in.names.Remove(asideOf(i.base())), m.kept(i.path)); err != nil {
+			if err := errors.Join(i.in.names.Remove(asideOf(i.base())), m.kept(i.path, i.change, i.verdict)); err != nil {
 				return err
 			}
 			continue
@@ -382,7 +415,7 @@ func (m *mover) finish() error {
 	for _, name := range m.submodules {
 		_, err := m.directory(name, true)
 		if inTheWay, blocked := errors.AsType[*notDirectory](err); blocked {
-			err = m.kept(inTheWay.path)
+			err = m.kept(inTheWay.path, change{}, noDatabase)
 		}
 		if err = errors.Join(err, m.release()); err != nil {
 			return err

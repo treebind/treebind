@@ -18,8 +18,10 @@ kubectl describe treebind <name>
 ## What it does
 
 - **It never writes over your application's edits.** An update that would change a file that has a local edit
-  or that the application removed, or that would put a file where the application made one of its own, is not applied at
-  all, unless the application did the same as the update. A file that the application replaced by a link, in the place of its directory, is a removal of the files below it. A file that a
+  or that the application removed, or that would put a file where the application made one of its own, waits until the edit is
+  committed, and nothing of it is applied before, unless the application did the same as the update. An edit that is never committed does not
+  hold up the others: [that file is left as it is](#files-that-an-update-leaves-alone). A file that the application replaced by a link, in the
+  place of its directory, is a removal of the files below it. A file that a
   `.gitignore` hides is the application's too. Every other local edit stays as it is. The agent looks at each file again right before
   it replaces it, so this holds for what your application writes while an update is applied, too: the update is undone then.
 - **Your application never reads a part of a file.** The agent writes each file beside the one that it replaces, under a name like
@@ -231,7 +233,7 @@ from the conditions of the Treebind and says what to do.
 
 | Reason | What it means | What to do | The next pull |
 | :-- | :-- | :-- | :-- |
-| `Blocked` | A file that the update changes has a local edit or was removed, or an untracked file is in its way. The message names some of them. Nothing was written | Commit, revert or remove the files; put back a file that you removed, or let a `bidirectional` Treebind commit the removal. The next pull goes on | At the interval |
+| `Blocked` | A file that the update changes has a local edit, was removed or is of a [SQLite database that is open](local-changes.md#sqlite-databases), or an untracked file is in its way. The message names some of them. Nothing was written | Commit, revert or remove the files; put back a file that you removed, or let a `bidirectional` Treebind commit the removal. The next pull goes on. A `bidirectional` Treebind does not wait for good for a file [that it never commits](#files-that-an-update-leaves-alone) | At the interval |
 | `Diverged` | Your directory and the branch each have commits that the other lacks, and the Treebind only pulls, so it has no policy to say which side wins. The message says how many. Nothing was written. A branch that was force-pushed looks like this | Nothing is lost. Decide which side is right: [recovering from a conflict or a rejected push](recovering-from-a-conflict-or-a-rejected-push.md#a-branch-that-was-rewritten-under-a-treebind-that-only-pulls) says how to make the volume follow the branch | At the interval |
 | `RepositoryMismatch` | The checkout has no history in common with the branch: it is of another repository. Only the first pull that fetches after a start that had [no room](git-directory.md#room-on-the-claim) to fetch says this; a start with room says it in the `Checkout` check. Nothing was applied | Set the URL back, or empty `.treebind/git` to start again ([the checkout](checkout.md)) | At the interval |
 | `BranchGone` | The repository has no such branch any more | Put the branch back, or set `spec.repository.branch` to one it has | At the interval |
@@ -251,6 +253,30 @@ from the conditions of the Treebind and says what to do.
 | `InsufficientSpace` | The claim has too little [room](git-directory.md#room-on-the-claim): nothing was fetched, applied or resolved, or the volume refused a write, one of the writer lock included, because it was full or over its quota. The agent removes the temporary object files that Git left, and the message names them | Make the claim larger, or free room on it ([room on the claim](git-directory.md#room-on-the-claim)) | At the interval when nothing was written; longer, up to ten minutes, after a write that the volume refused |
 | `PullFailed` | The agent could not read or write the volume, as for one that turned read-only, or the checkout is not what a pull expects, or it could not set up what pulls, or it could not remove a lock file that a killed Git left | The message says which | Longer, up to ten minutes |
 | `Refused` | The update was not applied, or lock files were not removed, because the agent could not check that it still holds the writer lock | The agent stops with the exit code 3 if the lock is lost, and its pod's restart waits for the lock again | Longer, up to ten minutes |
+
+### Files that an update leaves alone
+
+Some files are never committed, so an update that changes one of them would wait for good. In a `bidirectional` Treebind **the update goes on
+without the file**: it brings all others, and this one stays on the volume as your application has it. The `Pull` check and the log of the
+sync pod name it.
+
+| The file | When the update goes on without it |
+| :-- | :-- |
+| One that your application does not stop writing, such as a log or a state that is saved every few seconds | When it has been written for two intervals and the settle time, a bit over a minute with the defaults, with no pause as long as the settle time |
+| One that is [left out](local-changes.md): by `spec.paths`, or because it holds a secret, is too large or cannot be read | At once |
+| A [SQLite database that an application has open](local-changes.md#sqlite-databases), and the files beside it | At the third pull in a row that finds it open. When the update brings another version of the database and nothing is in its log, the update waits until the application closes it or writes to it |
+
+If the file can be committed at a later time, it is, as your application left it. The version of the repository is in the history of the
+branch.
+
+- **To take a log out of the repository**, name it in `spec.paths.exclude` first, and remove it from the repository after that. If you only
+  remove it, your application's log is committed again when it pauses.
+- **To bring a database from the repository to the volume**, stop your application before you push it. No `app.db-wal` or `app.db-shm` may be left
+  beside it then. An application that was killed leaves them: open and close the database once, as with `sqlite3 app.db .tables`.
+
+An update still waits, and the check says `Blocked`, for a file that is where the update needs a directory, and for a new file of the
+repository that would take the place of one that a `.gitignore` or `spec.paths` keeps out of it. A Treebind that only pulls never commits, so
+it waits for every file.
 
 ## A budget for each Git host
 
@@ -333,7 +359,8 @@ host from a pod of their own.
   back from it.
 - **A conflict is resolved by an update, so it is refused for what an update is refused for.** A file that has a local edit or was removed and
   that the resolution would change, an untracked file in its way, too many deletions and a lost lock are `Blocked`,
-  `TooManyDeletions` and `Refused` for a resolution as they are for an update, and nothing is written.
+  `TooManyDeletions` and `Refused` for a resolution as they are for an update, and nothing is written. A resolution
+  [leaves the same files alone](#files-that-an-update-leaves-alone) as an update.
 - **A pull that is `Blocked`, `Diverged` or `TooManyDeletions` is tried again at every interval**, and is logged
   once. It costs one question to the repository while the tip does not change.
 - **Changing `spec.sync.interval` replaces the sync pod.** The new pod uses the new interval.

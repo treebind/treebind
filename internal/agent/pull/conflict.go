@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/diskspace"
 	"github.com/treebind/treebind/internal/agent/git"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 // Policy says which side wins when the checkout and the repository each have commits that the other lacks
@@ -323,9 +325,15 @@ func (p *Puller) compare(ctx context.Context, head, tip string) (comparison, err
 		}
 		found.sameTree = same
 	}
+	split, err := p.splitDatabases(ctx, []string{head, tip}, lost, byPath)
+	if err != nil {
+		return comparison{}, p.fail(ReasonPullFailed, unlisted, err)
+	}
 	for _, change := range lost {
 		other, both := byPath[change.path]
 		switch {
+		case !both && split[databaseOf(change.path)]:
+			found.overridden++
 		case !both:
 			found.carry = append(found.carry, change)
 		case other.newMode != change.newMode || other.newID != change.newID:
@@ -333,6 +341,68 @@ func (p *Puller) compare(ctx context.Context, head, tip string) (comparison, err
 		}
 	}
 	return found, nil
+}
+
+// databaseOf is the path of the database that a file is a part of when it is part of one: the one that SQLite keeps it beside, or the
+// file itself.
+func databaseOf(path string) string {
+	if name := sqlite.Of(path); name != "" {
+		return name
+	}
+	return path
+}
+
+// splitDatabases names the SQLite databases of which each side changed another file. SQLite reads a log with the database that it
+// was written for, and with another one it gives a broken database, so the files of these are taken from the side that wins, all of
+// them (docs/adr/0111). Hardly any resolution has a file that may be one, and only for those Git is asked.
+func (p *Puller) splitDatabases(ctx context.Context, commits []string, lost []touch, won map[string]touch) (map[string]bool, error) {
+	changed := make(map[string]bool, len(won))
+	for path := range won {
+		changed[databaseOf(path)] = true
+	}
+	split := map[string]bool{}
+	for _, change := range lost {
+		name := databaseOf(change.path)
+		if _, both := won[change.path]; both || !changed[name] {
+			continue
+		}
+		if _, known := split[name]; known {
+			continue
+		}
+		for _, commit := range commits {
+			is, err := p.isDatabase(ctx, commit, name)
+			if err != nil {
+				return nil, err
+			}
+			split[name] = split[name] || is
+		}
+	}
+	return split, nil
+}
+
+// isDatabase says whether a commit has a SQLite database at the path.
+func (p *Puller) isDatabase(ctx context.Context, commit, name string) (bool, error) {
+	listed, err := p.git.List(ctx, "ls-tree", "-z", "--full-tree", commit, "--", ":(literal)"+name)
+	if err != nil || len(listed) != 1 {
+		return false, err
+	}
+	// <mode> SP <type> SP <id> TAB <path>
+	about, _, _ := strings.Cut(listed[0], "\t")
+	fields := strings.Fields(about)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return false, nil
+	}
+	is := false
+	err = p.git.Blobs(ctx, p.o.FetchTimeout, fields[2:], func(_ int, size int64, content io.Reader) error {
+		if size < int64(len(sqlite.Header)) {
+			return nil
+		}
+		header := make([]byte, len(sqlite.Header))
+		_, err := io.ReadFull(content, header)
+		is = string(header) == sqlite.Header
+		return err
+	})
+	return is, err
 }
 
 // sameTree says whether two commits have the same tree, which is the id of all of their files and modes. It only reads.

@@ -34,6 +34,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/treebind/treebind/internal/agent/git"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 // state is what is at the place of a file, told by what the two commits of a move have there.
@@ -58,15 +59,23 @@ type item struct {
 	in *directory
 	// found is what is at its place, or nil for nothing.
 	found fs.FileInfo
+	// sqlite says that what was found begins as a SQLite database does, database is the one that the file is of, or empty, and verdict what the move
+	// does with that.
+	sqlite   bool
+	database string
+	verdict  verdict
 }
 
 func (i *item) base() string { return path.Base(i.path) }
 
 // look says what is at the place of the file. When something is in the way of the directory of the file, the item has the path of that. What
-// the agent may not look at can be anything, so it is the application's.
+// the agent may not look at can be anything, so it is the application's, and so is every file of a database that is.
 func (m *mover) look(ctx context.Context, c change) (*item, state, error) {
 	i := &item{change: c}
 	is, err := m.lookAt(ctx, i)
+	if err == nil && is != after && i.path == c.path {
+		is, err = m.asDatabase(ctx, i, is)
+	}
 	switch {
 	case errors.Is(err, fs.ErrPermission):
 		return i, neither, nil
@@ -120,6 +129,12 @@ func (m *mover) lookAt(ctx context.Context, i *item) (is state, err error) {
 // now it is compared again, because an application can save a file as it is, or give it another time.
 func (m *mover) whileStill(ctx context.Context, i *item, do func() (bool, error)) (bool, error) {
 	for range looks {
+		if i.verdict == putsAll {
+			// The application can have opened the database since.
+			if open, err := m.opened(ctx, i); err != nil || open {
+				return false, err
+			}
+		}
 		if done, err := do(); done || err != nil {
 			return done, err
 		}
@@ -150,17 +165,17 @@ func (m *mover) nothing(c change) state {
 }
 
 // goesFirst says, when nothing is written, whether the commit before has a file or a link at the path. It goes before the files come that
-// are below the path.
+// are below the path, unless it is one to leave.
 func (m *mover) goesFirst(ctx context.Context, name string) (bool, error) {
-	if !m.dry || m.from == "" {
+	if !m.dry || m.from == "" || m.left[name] {
 		return false, nil
 	}
 	if m.last.path != name {
-		found, err := m.o.Git.List(ctx, "ls-tree", "-z", "--full-tree", m.from, "--", ":(literal)"+name)
+		found, err := m.entryOf(ctx, m.from, name)
 		if err != nil {
 			return false, err
 		}
-		m.last.path, m.last.goes = name, len(found) == 1 && strings.Contains(found[0], " blob ")
+		m.last.path, m.last.goes = name, !found.none()
 	}
 	return m.last.goes, nil
 }
@@ -181,6 +196,9 @@ func (m *mover) lookInside(ctx context.Context, i *item) (state, error) {
 	err := hollow(i.in, i.path, goes, false)
 	if errors.Is(err, syscall.ENOTEMPTY) {
 		return neither, nil
+	}
+	if len(goes) > 0 {
+		m.replaced = append(m.replaced, i.path)
 	}
 	return before, err
 }
@@ -205,9 +223,11 @@ func (m *mover) compare(ctx context.Context, i *item) (state, error) {
 		}
 		defer func() { _ = file.Close() }()
 		sum = hashOf(like, i.found.Size())
-		if _, err := io.Copy(sum, file); err != nil {
+		begins := &begin{}
+		if _, err := io.Copy(io.MultiWriter(sum, begins), file); err != nil {
 			return neither, err
 		}
+		i.sqlite = string(begins.bytes[:]) == sqlite.Header
 	default:
 		return neither, nil
 	}

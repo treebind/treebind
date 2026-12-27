@@ -45,6 +45,7 @@ import (
 	"github.com/treebind/treebind/internal/agent/git"
 	"github.com/treebind/treebind/internal/agent/paths"
 	"github.com/treebind/treebind/internal/agent/scan"
+	"github.com/treebind/treebind/internal/agent/sqlite"
 )
 
 const (
@@ -561,7 +562,7 @@ func databaseRule(root *os.Root, p string, held content) (paths.Reason, error) {
 	if held.kind != fileType {
 		return paths.Synced, nil
 	}
-	reason, _, err := scan.LookDatabase(root, p)
+	reason, _, err := sqlite.Look(root, p)
 	return reason, err
 }
 

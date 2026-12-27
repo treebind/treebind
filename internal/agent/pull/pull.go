@@ -250,6 +250,12 @@ type Options struct {
 	// fetched for want of room (checkout.Result.Uncompared). A tip that shares no history with the checkout is then refused, as the
 	// checkout refuses it (docs/adr/0017), until one that does has been seen.
 	Uncompared bool
+	// Leave says of a file that the application has changed, made or removed, and that an update changes too, whether the update goes on
+	// without it. The file stays as the application has it, as an edit of what the update brings. inGit says that the checkout has the file,
+	// and is false for one that the update adds: a file that is to stay out of the repository is not to be left then, because it would be an
+	// edit of a file of the branch from then on. An update waits for every such file, and for a database in use, when Leave is nil
+	// (docs/adr/0111).
+	Leave func(path string, inGit bool) bool
 }
 
 // Result is what a pull that worked did.
@@ -276,6 +282,8 @@ type Result struct {
 	// Repaired says what the pull put right before it began, such as an update that was cut off or an index that
 	// could not be read (docs/adr/0028), in words for the check. It is empty when there was nothing to put right.
 	Repaired string
+	// Left are the files that the update went on without (Options.Leave).
+	Left []string
 }
 
 // Puller pulls into one checkout. It is not safe for concurrent use: one pull runs at a time.
@@ -288,6 +296,8 @@ type Puller struct {
 	projector *subtree.Projector
 	// uncompared is Options.Uncompared until a tip that shares history with the checkout has been seen.
 	uncompared bool
+	// files puts the files of the updates in the synced directory. It is one for all pulls, because it knows for how long a database has been in use.
+	files *place.Files
 }
 
 const (
@@ -337,6 +347,7 @@ func New(o Options) (*Puller, error) {
 		return nil, fmt.Errorf("pull: Git cannot be set up: %w", err)
 	}
 	p := &Puller{o: o, git: runner, uncompared: o.Uncompared}
+	p.files = p.placer(false)
 	if o.Path != "" {
 		// The projector refuses a path that the CRD refuses.
 		if p.projector, err = subtree.New(subtree.Options{Layout: o.Layout, Git: o.Git, Path: o.Path, Branch: o.Branch}); err != nil {
@@ -698,7 +709,7 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	if err := p.checkDeletions(ctx, from, to); err != nil {
 		return Result{}, err
 	}
-	if err := p.placer(false).Check(ctx, from, to); err != nil {
+	if err := p.files.Check(ctx, from, to); err != nil {
 		return Result{}, p.notPlaced(err)
 	}
 	// An update that does not fit is not begun, so that it does not have to be undone (R-30).
@@ -737,7 +748,8 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	applying, applied := drained(ctx, p.o.Drain)
 	defer applied()
 
-	if err := p.place(applying, from, to); err != nil {
+	left, err := p.place(applying, from, to)
+	if err != nil {
 		// Some of the files may be those of the update, and the journal stays for the repair to put them back, which the agent runs
 		// at once (Puller.Recover) and the next pull begins with.
 		failure := p.notPlaced(err)
@@ -756,7 +768,8 @@ func (p *Puller) apply(ctx context.Context, from, to string, how move) (Result, 
 	if warning := p.tidyRecovery(ctx, refs); warning != "" {
 		warnings = append(warnings, warning)
 	}
-	return Result{Outcome: Advanced, Branch: p.o.Branch, From: from, To: to, Recovery: recovery, Warning: strings.Join(warnings, "; ")}, nil
+	return Result{Outcome: Advanced, Branch: p.o.Branch, From: from, To: to, Recovery: recovery, Warning: strings.Join(warnings, "; "),
+		Left: left}, nil
 }
 
 // drained returns the context of a command that a stop of ctx does not cut off, and the function that
@@ -789,34 +802,39 @@ func drained(ctx context.Context, drain time.Duration) (context.Context, func())
 func (p *Puller) placer(parts bool) *place.Files {
 	return place.New(place.Options{
 		Layout: p.o.Layout, Git: p.git, Timeout: p.o.FetchTimeout, IgnoreMode: p.o.Git.IgnoreFileMode, FoldsCase: p.o.FoldsCase, Parts: parts,
+		Leave: p.o.Leave,
 	})
 }
 
 // place brings the files, the index and the branch from one commit to the other. The branch is last, so that a checkout that is at a
-// commit has its files.
-func (p *Puller) place(ctx context.Context, from, to string) error {
-	files := p.placer(false)
-	if err := files.Put(ctx, from, to); err != nil {
-		return err
+// commit has its files. It returns the files that it went on without.
+func (p *Puller) place(ctx context.Context, from, to string) ([]string, error) {
+	if err := p.files.Put(ctx, from, to); err != nil {
+		return nil, err
 	}
-	if err := files.Index(ctx, to); err != nil {
-		return err
+	if err := p.files.Index(ctx, to); err != nil {
+		return nil, err
 	}
 	if from == "" {
 		// The branch has no commit, and Git checks that it still has none.
 		from = strings.Repeat("0", len(to))
 	}
 	_, err := p.git.Run(ctx, "update-ref", headsPrefix+p.o.Branch, to, from)
-	return err
+	return p.files.Left(), err
 }
 
 // notPlaced is the failure of an update whose files could not be put in place. The files that the application has changed, made or
 // removed are the reason Blocked, and are named.
 func (p *Puller) notPlaced(err error) *Error {
 	if found, ok := errors.AsType[*place.InTheWay](err); ok {
+		open := ""
+		if len(found.Open) > 0 {
+			open = fmt.Sprintf(". %s says that an application has a database open, or was killed when it had: stop the application, or open and close the "+
+				"database once", NameSome(found.Open))
+		}
 		return p.fail(ReasonBlocked, "the checkout was not updated, because %d file(s) that the update changes have a local edit, were "+
-			"removed, or have something else in their place: %s. Treebind does not write over them; let them be committed, or put "+
-			"them back as they were, and the next pull goes on", len(found.Paths), NameSome(found.Paths))
+			"removed, are of a database that is open, or have something else in their place: %s. Treebind does not write over them; let them be committed, "+
+			"or put them back as they were, and the next pull goes on%s", len(found.Paths), NameSome(found.Paths), open)
 	}
 	return p.fail(ReasonPullFailed, "the checkout in %s cannot be updated: %v", p.o.Layout.WorkTree, err)
 }

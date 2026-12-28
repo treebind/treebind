@@ -108,7 +108,7 @@ the application. A field that is not known is an error.
 | Field | Left out | What it is |
 | :-- | :-- | :-- |
 | `app` | | An application that the bridge knows, `n8n` or `grafana`. It stands for `object`, and for the driver that comes with the program |
-| `driver` | | [The command](#write-a-driver) that reads and writes the application. With `app` it takes the place of the one that comes along |
+| `driver` | | [The command](writing-a-driver.md) that reads and writes the application. With `app` it takes the place of the one that comes along |
 | `object.id` | | The field of an object that has its ID |
 | `object.keep` | | The fields that go into the file, besides the ID. Name what people make, and leave out times, counters and names of people. What is left out stays as it is in the application |
 | `onConflict` | `report` | `report`, `git` or `app`. `report` changes neither side. With one of the others that side wins, and the change of the other one is written over |
@@ -264,82 +264,8 @@ The reasons of an object that is not in step:
 
 ## Write a driver
 
-A driver is a command in any language. The bridge runs it once for each call, with a verb as the last argument. It reads JSON from its input and
-writes JSON to its output:
-
-| Verb | It reads | It writes |
-| :-- | :-- | :-- |
-| `list` | Nothing | `{"objects": [{"id", "revision", "edited", "body"}]}` |
-| `put` | `{"objects": [{"id", "revision", "body"}]}` | `{"results": [{"id", "now": {"revision", "edited", "body"}, "error"}]}` |
-| `remove` | `{"objects": [{"id", "revision"}]}` | `{"results": [{"id", "now", "error"}]}` |
-
-- `id` starts with a letter or a digit and has only letters, digits, `.`, `_` and `-`, at most 128 of them.
-- `body` is the object, as the application gives it. The bridge picks the fields itself.
-- `revision` is any text that is another one after every write. It is empty in `put` for an object that is to be made.
-- `edited` is `true` when the application holds an edit that is not published. It can be left out.
-- `now` is the object as the call left it, also when somebody changed it right after that: what they did is in the next list. Leave it out when nothing was
-  written. What you leave out of its `body` goes to the file with the next pass, unless the file has changed by then: that is for a field that the application
-  keeps although the file no longer has it.
-- `error` says why the application does not have the change.
-
-**What it has to keep to.** The bridge cannot see that one of these is broken, and changes get lost then. [`check`](#try-a-driver) tries most of them:
-
-1. `list` gives every object, or fails. What is missing counts as removed. Read all pages of an API that gives pages.
-2. Every write in the application gives the object another revision, also one that brings the old content back, and one that saves an edit without
-   publishing it.
-3. What a call wrote is in every list after it.
-4. `put` and `remove` do not touch an object that is no longer at the revision they were given. They give an `error` for it.
-5. An object that is written keeps its ID, and is never gone for a moment: change it, and do not remove it and make it again. One that takes several calls
-   to make is not in the list before the last one, where that is possible. When the driver is stopped in between, the bridge then makes it anew.
-6. An object that is written keeps the fields that are not in `body`.
-7. Each object that it was given has a result. One at which the driver did not even begin, because the application went away, has an `error` and no `now`.
-   When the driver cannot tell what became of one, it leaves the result out, and the bridge looks again. Once a result is written, nothing more is done with
-   its object.
-8. The driver ends by itself. Give each of its requests a time limit, because the bridge does not end a driver that takes long.
-9. It leaves no process behind.
-
-**Write each result as soon as you are done with its object,** and not all of them at the end. The bridge puts it into its ledger a moment later, and then it counts,
-also when the driver fails or the pod stops. What became of the other objects the bridge has to find out by itself, and where it cannot it asks a person.
-
-**When it fails,** it ends with a code that is not 0. Nothing of a list is used then. What it writes to its error output is in the log of the bridge, and
-the last line is the reason that people see. Write no secret there.
-
-It has the environment of the container and no input besides the one above. The decisions behind this are in
-[ADR 0097](adr/0097-the-bridge-compares-an-application-and-a-directory-with-what-both-last-agreed-on.md),
-[ADR 0100](adr/0100-a-driver-is-a-command-that-the-bridge-runs-for-each-call.md),
-[ADR 0101](adr/0101-the-bridge-is-a-program-beside-the-application-with-one-endpoint.md) and
-[ADR 0117](adr/0117-the-protocol-of-the-drivers-is-the-contract-of-an-adapter.md).
-
-**A driver goes on working with later versions of the bridge.** Ignore a field of the input that you do not know, because more of them can come. Any other change that a
-driver has to follow is named in the release notes as a breaking one.
-
-### Try a driver
-
-> **Not in a release yet.** `check` comes with the release after `v0.1.0-beta.4`.
-
-`check` uses the driver of the settings as the bridge does, and says which rule it breaks. Run it in the container of the bridge, with an application for tests
-in which nobody works at that moment:
-
-```sh
-treebind-bridge check
-treebind-bridge check one.json two.json
-```
-
-Without files it only reads. The two files are two versions of one object that the application does not have. The command makes that object, changes it, tries to
-write and to remove it at an old revision, and removes it at the end. Take a file that the bridge wrote, give it another ID, and change something in the second one.
-
-```
-ok      a list can be used (objects: 12)
-ok      the next list is the same
-ok      an object is made, and is in the next list
-...
-FAILED  an object that has changed since is not written: it was written over
-```
-
-It ends with 0 when no rule is broken, and with 1 when one is, so it can be a test of your driver.
-
-It cannot see whether `list` leaves something out every time (1), whether an object is gone for a moment (5), and whether the driver ends when the application
-hangs (8). A bridge that runs for the same application takes the object for one that a person made, and commits it and its removal.
+An application that the bridge does not know needs a driver: a command in any language that lists its objects, writes them and removes them.
+[Write a driver for an application](writing-a-driver.md) has one of some fifty lines to start from, the rules, and the command that tries it.
 
 ## What it does not do
 

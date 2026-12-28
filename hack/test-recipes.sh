@@ -220,7 +220,7 @@ recipe_n8n() {
   run "$page" clean-up
 }
 
-# check_the_driver_of_n8n tries the driver with this n8n and two versions of a workflow that it does not have (docs/bridge.md, Try a driver). That is a
+# check_the_driver_of_n8n tries the driver with this n8n and two versions of a workflow that it does not have (docs/writing-a-driver.md). That is a
 # workflow of the page with other names, since n8n publishes only one workflow for a path. The bridge beside it may commit it, so nothing counts commits after this.
 check_the_driver_of_n8n() {
   local workflow version

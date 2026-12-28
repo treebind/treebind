@@ -5,8 +5,8 @@ page says which real hosts a release was run against, and what they did.
 
 | Host | Way in | Version | Date | Result | To Git | From Git |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| github.com | ssh, a key | v0.1.0-beta.4 | 2026-12-27 | Passed | 7 s | 7 s |
-| github.com | https, a token | v0.1.0-beta.4 | 2026-12-27 | Passed | 6 s | 6 s |
+| github.com | ssh, a key | v0.1.0-beta.5 | 2026-12-28 | Passed | 7 s | 8 s |
+| github.com | https, a token | v0.1.0-beta.5 | 2026-12-28 | Passed | 5 s | 3 s |
 | gitlab.com | | | | Not tested ([#412](https://github.com/treebind/treebind/issues/412)) | | |
 
 *Passed* means that every step of [the run](#what-the-run-does) passed. The last two columns are how long one change took from the application

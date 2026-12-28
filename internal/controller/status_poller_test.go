@@ -41,6 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
@@ -574,6 +575,33 @@ var _ = Describe("The status poller", func() {
 		Expect(result).To(Equal(reconcile.Result{}))
 		Expect(unreachable()).To(BeNil())
 		Expect(poller.failingSince).To(BeEmpty())
+	})
+
+	It("asks again soon for the name of a pod that is ready, which a DNS server may still say is not there", func() {
+		agents.set(errPodNotRunning)
+
+		result := poll()
+		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
+		within(result.RequeueAfter, statusPollRetryInterval)
+
+		setReady := func(status metav1.ConditionStatus) {
+			GinkgoHelper()
+			got := get()
+			meta.SetStatusCondition(&got.Status.Conditions, metav1.Condition{
+				Type: treebindv1alpha1.ConditionReady, Status: status, Reason: "Test",
+			})
+			Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
+		}
+		setReady(metav1.ConditionTrue)
+		within(poll().RequeueAfter, statusPollReadyPodWait)
+
+		// An agent that does not answer may take the time of a poll to say so.
+		agents.set(errNoConnection)
+		within(poll().RequeueAfter, statusPollRetryInterval)
+
+		agents.set(errPodNotRunning)
+		setReady(metav1.ConditionFalse)
+		within(poll().RequeueAfter, statusPollRetryInterval)
 	})
 
 	It("writes no condition for a name that cannot name a sync pod, and tries again", func() {
@@ -1201,8 +1229,8 @@ func (c *capturedEvents) taken() []capturedEvent {
 func (c *capturedEvents) summaries() []string {
 	taken := c.taken()
 	got := make([]string, 0, len(taken))
-	for _, event := range taken {
-		got = append(got, event.eventType+" "+event.reason+" "+event.action)
+	for _, one := range taken {
+		got = append(got, one.eventType+" "+one.reason+" "+one.action)
 	}
 	return got
 }
@@ -1236,6 +1264,43 @@ func currentReport(treebind *treebindv1alpha1.Treebind, agreed string, given ...
 	report.Treebind = status.Treebind{Namespace: treebind.Namespace, Name: treebind.Name}
 	report.TemplateHash = hashVariableOf(statefulSet.Spec.Template)
 	return report
+}
+
+// A poll changes the status, so a change of the status starts none, except the one that says that there is an agent to ask.
+func TestWhatStartsAPoll(t *testing.T) {
+	const ready, synced = treebindv1alpha1.ConditionReady, treebindv1alpha1.ConditionSynced
+	of := func(generation int64, conditions ...metav1.Condition) *treebindv1alpha1.Treebind {
+		treebind := &treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Generation: generation}}
+		treebind.Status.Conditions = conditions
+		return treebind
+	}
+	is := func(kind string, value metav1.ConditionStatus) metav1.Condition {
+		return metav1.Condition{Type: kind, Status: value}
+	}
+	for _, change := range []struct {
+		name     string
+		old, now *treebindv1alpha1.Treebind
+		want     bool
+	}{
+		{"the spec changed", of(1), of(2), true},
+		{"nothing changed", of(1), of(1), false},
+		{"the pod became ready", of(1, is(ready, metav1.ConditionFalse)), of(1, is(ready, metav1.ConditionTrue)), true},
+		{"the first Ready is True", of(1), of(1, is(ready, metav1.ConditionTrue)), true},
+		{"the pod is ready still", of(1, is(ready, metav1.ConditionTrue)), of(1, is(ready, metav1.ConditionTrue)), false},
+		{"the pod is not ready any more", of(1, is(ready, metav1.ConditionTrue)), of(1, is(ready, metav1.ConditionFalse)), false},
+		{
+			"a poll wrote what it saw",
+			of(1, is(ready, metav1.ConditionTrue), is(synced, metav1.ConditionUnknown)),
+			of(1, is(ready, metav1.ConditionTrue), is(synced, metav1.ConditionTrue)), false,
+		},
+	} {
+		if got := startsAPoll().Update(event.UpdateEvent{ObjectOld: change.old, ObjectNew: change.now}); got != change.want {
+			t.Errorf("%s: it starts a poll: %v, want %v", change.name, got, change.want)
+		}
+	}
+	if !startsAPoll().Create(event.CreateEvent{Object: of(1)}) {
+		t.Error("a new Treebind starts no poll")
+	}
 }
 
 func TestThePollerWillNotStartWithoutWhatItNeeds(t *testing.T) {

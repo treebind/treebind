@@ -14,6 +14,7 @@
   rule for a repository URL (#298) into the API before the breaking release
 - Extended by: [0069](0069-a-repository-is-never-reached-over-plain-http.md), which decides that plain `http://` is never
   allowed and refuses it in the API now
+- Extended by: [0118](0118-the-api-group-is-treebind-github-io.md), which names the group
 
 ## Context
 

@@ -113,7 +113,7 @@ spec:
 You need Kubernetes 1.35 or later and [Helm](https://helm.sh).
 
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.5 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.6 \
   --namespace treebind-system --create-namespace --wait
 ```
 
@@ -152,7 +152,7 @@ Each recipe sets up an application that you may run, and is tested the same way.
 
 Treebind is beta, and its releases are pre-releases. Keep your own backups of what is on a claim, and read this before you use it with anything that matters.
 
-- **The API will change once more.** It is `v1alpha1`, and the group `treebind.github.io` is a placeholder ([#15](https://github.com/treebind/treebind/issues/15)). When the group changes you will create every Treebind again; the claims keep their data. Until then a release upgrades in place and keeps your Treebinds ([API versioning](docs/api-versioning.md)).
+- **The API is `v1alpha1`.** Its group is `treebind.github.io` since `v0.1.0-beta.6`. From an earlier release you create every Treebind again, once, and the claims keep their data ([the steps](docs/new-api-group.md)). A later release may still break something, and says so in its notes ([API versioning](docs/api-versioning.md)).
 - **Tested mostly on kind.** Every change of the code runs on kind clusters of one and of three nodes, and against NFS. Four setups are listed as [supported storage](docs/storage-support.md): `local-path` and NFS on kind, EBS and EFS on Amazon EKS. Of the [Git hosts](docs/git-hosts.md), only GitHub was tried, over ssh, with a token and with a GitHub App.
 - **A `ReadWriteOnce` claim on several nodes needs one more field**, [`spec.placement.appSelector`](docs/storage-support.md#access-modes-and-where-the-sync-pod-runs), so that the sync pod runs on the node of your application.
 - **The [sidecar](docs/sidecar.md) is opt-in, and new.** It puts the agent into the pods of the application, for a claim of `ReadWriteOncePod` or for a Job, and has not been tried on a cloud.

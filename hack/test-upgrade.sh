@@ -363,6 +363,15 @@ if [ -z "$FROM_VERSION" ]; then
 fi
 [[ "$FROM_VERSION" =~ $SEMVER ]] ||
   fail "FROM_VERSION is '$FROM_VERSION', which is not the version of a release: MAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N, without a leading v"
+# The releases up to this one have the API group treebind.example.org. From them an upgrade creates every Treebind again, by the
+# steps of docs/new-api-group.md, which hack/test-migration.sh runs.
+if [ "$(printf '%s\n' "$FROM_VERSION" "$LAST_RELEASE_OF_THE_OLD_GROUP" | newest_version)" = "$LAST_RELEASE_OF_THE_OLD_GROUP" ]; then
+  echo "the release $FROM_VERSION has the old API group: running the steps of the move instead of a plain upgrade"
+  rm -rf "$scratch"
+  unset KUBECONFIG
+  export KIND KO FROM_VERSION KIND_CLUSTER="$CLUSTER"
+  exec hack/test-migration.sh
+fi
 PUBLISHED_CHART="$(published_chart "$FROM_VERSION")"
 echo "upgrading from $FROM_VERSION of $PUBLISHED_CHART to the checkout"
 

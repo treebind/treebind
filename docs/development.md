@@ -421,6 +421,10 @@ deletes it.
 A change that this test turns red is a change that a cluster feels when it upgrades. Fix the change, or, when the break is meant (the API
 is `v1alpha1`), write what to do in the upgrade notes of the release and adapt the test in the same pull request.
 
+The releases up to `0.1.0-beta.5` have another API group, so an upgrade from one of them creates every Treebind again. From them the target runs
+`hack/test-migration.sh`: it installs the release with two Treebinds, runs the commands of [the page of the move](new-api-group.md) as they are written, and
+checks that the claims, the files on both sides and what the application wrote meanwhile are there afterwards.
+
 ## The conformance suite on kind
 
 `make test-conformance` installs the chart with the images of the checkout on a kind cluster that it creates and deletes, runs
@@ -537,7 +541,7 @@ The look is in `docs/assets/treebind.css` and the front page is `docs/index.md`.
 | `make test-quickstart` | Runs the commands of the quickstart and of the worked examples on a kind cluster, created if missing and deleted after, with the chart and images of the checkout, or of the release with `RELEASED=1` (`hack/test-quickstart.sh`) | Available |
 | `make test-recipes` | Runs the commands of the recipes, or of the ones in `RECIPES`, on a kind cluster, created if missing and deleted after (`hack/test-recipes.sh`, [above](#the-recipes)) | Available |
 | `make test-git-host` | Runs a sync against a repository for tests on a real Git host, with a credential that you give, on a kind cluster, created if missing and deleted after (`hack/test-git-host.sh`, [the page](git-hosts.md)) | Available |
-| `make test-upgrade` | Installs the newest release (or `FROM_VERSION`) on a kind cluster, created if missing and deleted after, syncs a Treebind, upgrades to the checkout and checks that nothing is lost (`hack/test-upgrade.sh`) | Available |
+| `make test-upgrade` | Installs the newest release (or `FROM_VERSION`) on a kind cluster, created if missing and deleted after, syncs a Treebind, upgrades to the checkout and checks that nothing is lost (`hack/test-upgrade.sh`, or `hack/test-migration.sh` from a release with the old API group) | Available |
 | `make test-conformance` / `make test-conformance-nfs` | Runs the storage conformance suite on a kind cluster, created if missing and deleted after, against local-path or against an NFS server in the cluster ([above](#the-conformance-suite-on-kind)) | Available |
 | `make footprint` | Measures the CPU time and the memory of the sync agent and of the operator, idle and while they sync, without a cluster ([above](#the-footprint)) | Available |
 | `make cleanup-test-e2e` | Deletes the kind cluster used by the e2e suite | Available |

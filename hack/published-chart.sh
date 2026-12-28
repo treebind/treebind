@@ -8,6 +8,7 @@
 SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[0-9]+)?$'
 LAST_RELEASE_OF_THE_OLD_OWNER=0.1.0-beta.1
 OLD_OWNER=mohanedmoh
+LAST_RELEASE_OF_THE_OLD_GROUP=0.1.0-beta.5
 NEW_OWNER=treebind
 CHART_REPOSITORY=$NEW_OWNER/charts/treebind
 

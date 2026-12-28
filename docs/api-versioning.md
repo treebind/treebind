@@ -1,7 +1,7 @@
 # API versioning and deprecation
 
-Treebind's releases are beta, and its API is not: it is `v1alpha1`, under the placeholder group `treebind.github.io`, and
-may still break. Compatibility is promised from `v1beta1` on.
+Treebind's releases are beta, and its API is not: it is `v1alpha1`, in the group `treebind.github.io`, and may still break.
+Compatibility is promised from `v1beta1` on.
 
 ## What is covered
 
@@ -23,7 +23,7 @@ secret, and its notes say so.
 | Stage | What may change | How you are told |
 | :-- | :-- | :-- |
 | `v1alpha1`, today | Anything, except that a patch release has fixes only ([versions](releasing.md#versions-and-tags)) | No notice ahead. The release notes say what breaks and what to do |
-| One breaking release, before `v1beta1` ([ADR 0041](adr/0041-what-the-breaking-release-before-beta-changes-in-the-api.md)) | The API group, and the removals and stricter rules planned with it | The release notes. You create your Treebinds again; the claims keep their data |
+| `v0.1.0-beta.6` ([ADR 0041](adr/0041-what-the-breaking-release-before-beta-changes-in-the-api.md)) | The API group changed, with the removals and stricter rules planned for it | [The steps of the move](new-api-group.md). You create your Treebinds again, once; the claims keep their data |
 | `v1beta1`, then `v1` | Compatible changes only | [Deprecation](#deprecation-and-removal) |
 
 The first release that serves `v1beta1` serves it beside `v1alpha1`, with the same schema and conversion `None`, so you

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-08
 - Issue: #268
+- Superseded in part by: [0118](0118-the-api-group-is-treebind-github-io.md), after which no Treebind is stored with such an address, and the operator does not look for one
 - Decides: the question that [ADR 0041](0041-what-the-breaking-release-before-beta-changes-in-the-api.md) left open under
   "Plain `http://`"
 - Supersedes: the part of [ADR 0018](0018-the-operator-tells-the-agent-which-repository-to-sync-with.md) in which the CRD

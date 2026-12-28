@@ -116,6 +116,7 @@ nav:
   - Operate:
       - Read the sync status: agent-status.md
       - Pause the sync of a volume: suspend.md
+      - Move to the new API group: new-api-group.md
       - Fix a sync that stopped: recovering-from-a-conflict-or-a-rejected-push.md
       - When a node is drained or lost: node-loss-and-drain.md
       - Run more than one operator: operator-replicas.md

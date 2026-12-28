@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-10
 - Issue: #15
+- Superseded by: [0118](0118-the-api-group-is-treebind-github-io.md), which names the group
 
 ## Context
 

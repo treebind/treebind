@@ -142,7 +142,7 @@ docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" \
   -e "TREEBIND_REPO_URL=ssh://git@$sshd:2222/srv/check.git" -e TREEBIND_REPO_BRANCH=main \
   -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 -e TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts \
   -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc \
-  -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check \
+  -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check \
   -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager \
   "$image" > /dev/null
 for _ in $(seq 60); do
@@ -178,7 +178,7 @@ for reason in HostKeyMismatch HostKeyUnknown; do
     -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 \
     -e "TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts.$reason" \
     -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc \
-    -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check \
+    -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check \
     -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager \
     "$image" > /dev/null
   line=""
@@ -209,7 +209,7 @@ docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" --tmpfs /work:mod
   -e TREEBIND_MOUNT_PATH=/work -e TREEBIND_SYNC_DIRECTION=pull \
   -e "TREEBIND_REPO_URL=https://$sshd:8443/check.git" -e TREEBIND_REPO_BRANCH=main \
   -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc \
-  -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check \
+  -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check \
   -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager \
   "$image" > /dev/null
 line=""
@@ -235,7 +235,7 @@ for ca in server.pem garbage.pem; do
     -e TREEBIND_MOUNT_PATH=/work -e TREEBIND_SYNC_DIRECTION=pull \
     -e "TREEBIND_REPO_URL=https://$sshd:8443/check.git" -e TREEBIND_REPO_BRANCH=main \
     -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc \
-    -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check \
+    -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check \
     -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager \
     "$image" > /dev/null
   line=""
@@ -271,7 +271,7 @@ docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" --tmpfs /work:mod
   -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 -e TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts \
   -e TREEBIND_COMMIT_SIGNING_KEY_FILE=/etc/treebind/signing/signing \
   -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc \
-  -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check \
+  -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check \
   -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager \
   "$image" > /dev/null
 for _ in $(seq 60); do
@@ -322,7 +322,7 @@ verifying=(docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" --tmpf
   -e "TREEBIND_REPO_URL=ssh://git@$sshd:2222/srv/check.git" -e TREEBIND_REPO_BRANCH=main
   -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 -e TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts
   -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc
-  -e TREEBIND_STATUS_AUDIENCE=treebind.example.org/check/check
+  -e TREEBIND_STATUS_AUDIENCE=treebind.github.io/check/check
   -e TREEBIND_STATUS_SUBJECT=system:serviceaccount:treebind-system:treebind-controller-manager)
 "${verifying[@]}" -e TREEBIND_VERIFY_ALLOWED_SIGNERS_FILE=/etc/treebind/verify/allowed_signers "$image" > /dev/null
 for _ in $(seq 60); do

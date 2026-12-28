@@ -766,7 +766,7 @@ type HookSecretRef struct {
 type PlacementSpec struct {
 	// mode is standalone to run the sync pod on its own, or sidecar to run the
 	// sync container inside the application's pods, which have the label
-	// treebind.example.org/treebind with the name of the Treebind as its value. The
+	// treebind.github.io/treebind with the name of the Treebind as its value. The
 	// operator then makes no sync pod: a pod of the application that has the label is
 	// the one that gets the container, and the Ready condition says when none does.
 	// A claim that asks for ReadWriteOncePod can be used this way. The fields of

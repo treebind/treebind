@@ -68,7 +68,7 @@ For each `Treebind` the operator runs one small pod, the *sync pod*, which mount
 A Treebind is one small manifest. This one keeps a claim the same as a public repository, and has every field that you must give:
 
 ```yaml
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: site, namespace: web}
 spec:
@@ -83,7 +83,7 @@ spec:
 To bring the application's edits back to Git, it syncs in both directions and needs a credential that may push:
 
 ```yaml
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: automations, namespace: home}
 spec:
@@ -152,7 +152,7 @@ Each recipe sets up an application that you may run, and is tested the same way.
 
 Treebind is beta, and its releases are pre-releases. Keep your own backups of what is on a claim, and read this before you use it with anything that matters.
 
-- **The API will change once more.** It is `v1alpha1`, and the group `treebind.example.org` is a placeholder ([#15](https://github.com/treebind/treebind/issues/15)). When the group changes you will create every Treebind again; the claims keep their data. Until then a release upgrades in place and keeps your Treebinds ([API versioning](docs/api-versioning.md)).
+- **The API will change once more.** It is `v1alpha1`, and the group `treebind.github.io` is a placeholder ([#15](https://github.com/treebind/treebind/issues/15)). When the group changes you will create every Treebind again; the claims keep their data. Until then a release upgrades in place and keeps your Treebinds ([API versioning](docs/api-versioning.md)).
 - **Tested mostly on kind.** Every change of the code runs on kind clusters of one and of three nodes, and against NFS. Four setups are listed as [supported storage](docs/storage-support.md): `local-path` and NFS on kind, EBS and EFS on Amazon EKS. Of the [Git hosts](docs/git-hosts.md), only GitHub was tried, over ssh, with a token and with a GitHub App.
 - **A `ReadWriteOnce` claim on several nodes needs one more field**, [`spec.placement.appSelector`](docs/storage-support.md#access-modes-and-where-the-sync-pod-runs), so that the sync pod runs on the node of your application.
 - **The [sidecar](docs/sidecar.md) is opt-in, and new.** It puts the agent into the pods of the application, for a claim of `ReadWriteOncePod` or for a Job, and has not been tried on a cloud.

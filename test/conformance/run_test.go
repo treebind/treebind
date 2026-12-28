@@ -51,7 +51,7 @@ const (
 
 	operatorNamespace  = "treebind-system"
 	operatorDeployment = "treebind-controller-manager"
-	treebindCRD        = "treebinds.treebind.example.org"
+	treebindCRD        = "treebinds.treebind.github.io"
 
 	// The remote of hack/dev-ssh.sh: its Deployment and Service, the bare repository that it makes and the branch of it.
 	remoteDeployment = "git-remote-ssh"

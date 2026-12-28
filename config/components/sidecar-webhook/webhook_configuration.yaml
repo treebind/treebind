@@ -14,7 +14,7 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: treebind-sidecar
 webhooks:
-- name: pods.treebind.example.org
+- name: pods.treebind.github.io
   admissionReviewVersions:
   - v1
   clientConfig:
@@ -27,7 +27,7 @@ webhooks:
   # Only the pods that ask for the agent, and never the namespace of the operator or kube-system.
   objectSelector:
     matchExpressions:
-    - key: treebind.example.org/treebind
+    - key: treebind.github.io/treebind
       operator: Exists
   namespaceSelector:
     matchExpressions:

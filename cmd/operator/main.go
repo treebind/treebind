@@ -502,7 +502,7 @@ func main() {
 		HealthProbeBindAddress: probeAddr,
 		Cache:                  controller.CacheOptions(namespaces),
 		LeaderElection:         enableLeaderElection,
-		LeaderElectionID:       "c4984a8a.example.org",
+		LeaderElectionID:       "c4984a8a.treebind.github.io",
 		LeaseDuration:          &leaseDuration,
 		RenewDeadline:          &renewDeadline,
 		RetryPeriod:            &retryPeriod,

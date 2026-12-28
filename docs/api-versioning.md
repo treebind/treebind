@@ -1,6 +1,6 @@
 # API versioning and deprecation
 
-Treebind's releases are beta, and its API is not: it is `v1alpha1`, under the placeholder group `treebind.example.org`, and
+Treebind's releases are beta, and its API is not: it is `v1alpha1`, under the placeholder group `treebind.github.io`, and
 may still break. Compatibility is promised from `v1beta1` on.
 
 ## What is covered

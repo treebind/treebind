@@ -47,7 +47,7 @@ import (
 const (
 	// templateHashAnnotation records the hash of the pod template the operator
 	// last wrote to the StatefulSet.
-	templateHashAnnotation = "treebind.example.org/template-hash"
+	templateHashAnnotation = "treebind.github.io/template-hash"
 
 	defaultMountPath    = "/work"
 	sshMountPath        = "/etc/treebind/ssh"

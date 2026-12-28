@@ -430,7 +430,7 @@ While a Treebind waits, its sync pod runs on with the agent image and the settin
 - `Ready` stays `True`, and its message says that a change of the operator's own waits to replace the sync pod, and how
   many are replaced at a time.
 - `Synced`, `Conflict`, `FilesLeftOut`, `GitHostReachable`, `VolumeRoomLow`, `PullsDelayed` and `HookFailed` go on saying what the pod reports, and not `AgentOutdated`: the
-  template that it runs is of the current spec. The annotation `treebind.example.org/template-generation` of the
+  template that it runs is of the current spec. The annotation `treebind.github.io/template-generation` of the
   StatefulSet `<name>-sync` names the generation of the Treebind whose spec its template is of. At the upgrade from a
   release older than 0.0.1-alpha.6, whose templates are others, the operator cannot tell that, and a Treebind that waits
   says `AgentOutdated` until its turn.
@@ -445,13 +445,13 @@ A new issuer or service account of the operator's token (`--status-issuer`, `--s
 chart's service account) replaces every sync pod at once: an agent checks the token against the ones of its template, so a
 pod that waited for its turn would refuse the operator, and its Treebind would say `AgentUnreachable` until then.
 
-The operator keeps what it replaces on the StatefulSets (the annotation `treebind.example.org/replacing-until`), so an
+The operator keeps what it replaces on the StatefulSets (the annotation `treebind.github.io/replacing-until`), so an
 operator that restarts, or another replica that takes the lead, goes on where the one before stopped. To see which sync
 pods are being replaced:
 
 ```sh
 kubectl get statefulsets -A -l app.kubernetes.io/managed-by=treebind-operator \
-  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.example\.org/replacing-until'
+  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.github\.io/replacing-until'
 ```
 
 The rest of this section is about the upgrades to the releases that changed the template or the API.

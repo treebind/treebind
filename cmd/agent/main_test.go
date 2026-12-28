@@ -98,7 +98,7 @@ func environment(extra map[string]string) func(string) string {
 		config.EnvNamespace:      "apps",
 		config.EnvName:           "dashboards",
 		config.EnvStatusIssuer:   "https://kubernetes.default.svc.cluster.local",
-		config.EnvStatusAudience: "treebind.example.org/apps/dashboards",
+		config.EnvStatusAudience: "treebind.github.io/apps/dashboards",
 		config.EnvStatusSubject:  "system:serviceaccount:treebind-system:treebind-controller-manager",
 		config.EnvStatusAddr:     "127.0.0.1:0",
 		config.EnvMountPath:      "/work",

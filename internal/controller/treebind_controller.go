@@ -122,9 +122,9 @@ func (r *TreebindReconciler) clock() time.Time {
 // or a StorageClass by its name, for the driver in status.volume, only with the optional role of
 // config/components/volume-read, which no marker here names, so that the manager role does not grant it
 // (volume_driver.go). The ConfigMap of the keys is in statuskeys.go. rbac_exact_test.go holds each list.
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds,verbs=get;list;watch
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds/status,verbs=update
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds/finalizers,verbs=update
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds,verbs=get;list;watch
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds/status,verbs=update
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;delete

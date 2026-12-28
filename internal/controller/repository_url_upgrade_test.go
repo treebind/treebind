@@ -43,7 +43,7 @@ import (
 // treebindCRD reads the CRD of this build.
 func treebindCRD() *unstructured.Unstructured {
 	GinkgoHelper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.example.org_treebinds.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.github.io_treebinds.yaml"))
 	Expect(err).NotTo(HaveOccurred())
 	crd := &unstructured.Unstructured{}
 	Expect(yaml.Unmarshal(data, &crd.Object)).To(Succeed())

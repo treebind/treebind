@@ -214,7 +214,7 @@ kubectl -n demo create secret generic n8n-api-key --from-file=key=/dev/stdin
 <!-- tested: apply-the-treebind -->
 ```sh
 kubectl apply -f - <<'EOF'
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: n8n, namespace: demo}
 spec:

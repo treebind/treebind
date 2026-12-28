@@ -172,7 +172,7 @@ spec:
   resources:
     requests: {storage: 100Mi}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: quickstart, namespace: demo}
 spec:
@@ -431,7 +431,7 @@ Or, to keep the cluster, remove what this page made. The namespaces go first, wh
 ```sh
 kubectl delete namespace demo git-server
 helm uninstall treebind --namespace treebind-system
-kubectl delete crd treebinds.treebind.example.org
+kubectl delete crd treebinds.treebind.github.io
 kubectl delete namespace treebind-system
 ```
 
@@ -441,7 +441,7 @@ deleting the CRD deletes every Treebind of the cluster.
 
 ## What this page does not show
 
-- **Treebind is beta.** Its releases are pre-releases, and its API is `v1alpha1`. The API group, `treebind.example.org`, is a
+- **Treebind is beta.** Its releases are pre-releases, and its API is `v1alpha1`. The API group, `treebind.github.io`, is a
   placeholder that will change before a stable release ([#15](https://github.com/treebind/treebind/issues/15)), and with it
   the `apiVersion` of every Treebind, which you will then have to create again; the claims keep their data. Keep your own
   backups of what is on a claim.

@@ -139,7 +139,7 @@ kubectl -n git-server exec deploy/git-server -- su git -c 'git init -q --bare /s
 <!-- tested: apply-the-treebind -->
 ```sh
 kubectl apply -f - <<'EOF'
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: home-assistant, namespace: demo}
 spec:

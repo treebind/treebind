@@ -199,7 +199,7 @@ spec:
   ports:
   - {name: bridge, port: 8377, targetPort: bridge}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: grafana-bridge, namespace: demo}
 spec:
@@ -265,7 +265,7 @@ spec:
   resources:
     requests: {storage: 100Mi}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: grafana-copy, namespace: demo}
 spec:

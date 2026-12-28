@@ -34,7 +34,7 @@ annotations:
   artifacthub.io/crds: |
     - kind: Treebind
       version: v1alpha1
-      name: treebinds.treebind.example.org
+      name: treebinds.treebind.github.io
       displayName: Treebind
       description: A Git repository kept in sync with the files of an application on a PersistentVolumeClaim.
   artifacthub.io/links: |

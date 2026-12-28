@@ -45,7 +45,7 @@ const (
 	susClaimMount = "/claim"
 	susInterval   = "5s"
 	// susHold is a finalizer that keeps the sync pod from being gone, as a node that does not answer does.
-	susHold = "treebind.example.org/e2e-hold"
+	susHold = "treebind.github.io/e2e-hold"
 	// susQuiet is how long nothing may be synced for the sync to count as paused: a few intervals.
 	susQuiet = 20 * time.Second
 )
@@ -85,7 +85,7 @@ spec:
     persistentVolumeClaim:
       claimName: ` + susClaim + `
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: ` + susName + `

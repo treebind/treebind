@@ -33,7 +33,7 @@ const (
 
 	subject  = "system:serviceaccount:treebind-system:treebind-controller-manager"
 	issuer   = "https://kubernetes.default.svc.cluster.local"
-	audience = "treebind.example.org/apps/dashboards"
+	audience = "treebind.github.io/apps/dashboards"
 	repoURL  = httpsRepoURL
 	sshURL   = "ssh://git@example.com/acme/dashboards.git"
 	keyFile  = "/etc/treebind/ssh/id_ed25519"
@@ -666,7 +666,7 @@ func TestFromEnvReportsEveryProblemAtOnce(t *testing.T) {
 
 func TestFromEnvTrimsWhatAFileOrAManifestLeavesAround(t *testing.T) {
 	env := complete()
-	env[EnvStatusAudience] = " treebind.example.org/apps/dashboards\n"
+	env[EnvStatusAudience] = " treebind.github.io/apps/dashboards\n"
 	env[EnvStatusSubject] = subject + "\r\n"
 	env[EnvStatusIssuer] = "\thttps://kubernetes.default.svc.cluster.local "
 

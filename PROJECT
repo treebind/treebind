@@ -3,7 +3,7 @@
 # and allow the plugins properly work.
 # More info: https://book.kubebuilder.io/reference/project-config.html
 cliVersion: 4.16.0
-domain: example.org
+domain: github.io
 layout:
 - go.kubebuilder.io/v4
 projectName: treebind
@@ -13,7 +13,7 @@ resources:
     crdVersion: v1
     namespaced: true
   controller: true
-  domain: example.org
+  domain: github.io
   group: treebind
   kind: Treebind
   path: github.com/treebind/treebind/api/v1alpha1

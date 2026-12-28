@@ -725,7 +725,7 @@ type printerColumn struct {
 }
 
 func TestGeneratedCRDPrinterColumns(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.example.org_treebinds.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.github.io_treebinds.yaml"))
 	if err != nil {
 		t.Fatalf("read the generated CRD: %v", err)
 	}

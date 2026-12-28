@@ -1,15 +1,12 @@
-{{- if .Values.crd.enabled }}
+---
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    {{- if .Values.crd.keep }}
-    "helm.sh/resource-policy": keep
-    {{- end }}
     controller-gen.kubebuilder.io/version: v0.22.0
-  name: treebinds.treebind.example.org
+  name: treebinds.treebind.github.io
 spec:
-  group: treebind.example.org
+  group: treebind.github.io
   names:
     kind: Treebind
     listKind: TreebindList
@@ -435,9 +432,9 @@ spec:
                     type: integer
                   messageTemplate:
                     description: |-
-                      messageTemplate is the commit message, as a Go text/template. {{ "{{" }}.Files{{ "}}" }} is the path of the file when the
-                      commit holds one, and else how many there are, as in "3 files"; {{ "{{" }}.Count{{ "}}" }} is the number alone. It is
-                      "treebind: sync {{ "{{" }}.Files{{ "}}" }}" when this is not set. Only the built-in functions of the package are there, so a
+                      messageTemplate is the commit message, as a Go text/template. {{.Files}} is the path of the file when the
+                      commit holds one, and else how many there are, as in "3 files"; {{.Count}} is the number alone. It is
+                      "treebind: sync {{.Files}}" when this is not set. Only the built-in functions of the package are there, so a
                       template cannot run a program or read a file. The whitespace around the message is trimmed, and the first line
                       is the subject.
                     maxLength: 4096
@@ -867,7 +864,7 @@ spec:
                     description: |-
                       mode is standalone to run the sync pod on its own, or sidecar to run the
                       sync container inside the application's pods, which have the label
-                      treebind.example.org/treebind with the name of the Treebind as its value. The
+                      treebind.github.io/treebind with the name of the Treebind as its value. The
                       operator then makes no sync pod: a pod of the application that has the label is
                       the one that gets the container, and the Ready condition says when none does.
                       A claim that asks for ReadWriteOncePod can be used this way. The fields of
@@ -1675,4 +1672,3 @@ spec:
     storage: true
     subresources:
       status: {}
-{{- end }}

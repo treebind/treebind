@@ -117,7 +117,7 @@ kubectl -n treebind-system create serviceaccount metrics-probe
 kubectl create clusterrolebinding metrics-probe --clusterrole=treebind-metrics-reader --serviceaccount=treebind-system:metrics-probe
 TOKEN=$(kubectl -n treebind-system create token metrics-probe)
 # The pod that holds the lease is the one that has the metrics of the Treebinds:
-LEADER=$(kubectl -n treebind-system get lease c4984a8a.example.org -o jsonpath='{.spec.holderIdentity}' | cut -d_ -f1)
+LEADER=$(kubectl -n treebind-system get lease c4984a8a.treebind.github.io -o jsonpath='{.spec.holderIdentity}' | cut -d_ -f1)
 kubectl -n treebind-system port-forward "pod/$LEADER" 8443:8443 &
 FORWARD=$!
 # The port-forward listens a moment after it starts, so ask until it answers, for 10 seconds at most:

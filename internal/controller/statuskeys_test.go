@@ -191,7 +191,7 @@ func TestTheAgentAcceptsTheKeysTheOperatorPublishes(t *testing.T) {
 	if err := verifier.Verify(signToken(t, other, testKeyID, claims(statusAudience(treebind)))); err == nil {
 		t.Error("the agent accepts a token signed by a key that is not in the published set")
 	}
-	if err := verifier.Verify(signToken(t, testSigningKey(), testKeyID, claims("treebind.example.org/apps/other"))); err == nil {
+	if err := verifier.Verify(signToken(t, testSigningKey(), testKeyID, claims("treebind.github.io/apps/other"))); err == nil {
 		t.Error("the agent accepts a token for the audience of another Treebind")
 	}
 }

@@ -22,7 +22,7 @@ The Treebind changes in one field. Everything else is as for any Treebind, and `
 mount:
 
 ```yaml
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: dashboards, namespace: apps}
 spec:
@@ -57,7 +57,7 @@ spec:
     metadata:
       labels:
         app: dashboards
-        treebind.example.org/treebind: dashboards     # the name of the Treebind
+        treebind.github.io/treebind: dashboards     # the name of the Treebind
     spec:
       containers:
       - name: app
@@ -79,7 +79,7 @@ spec:
   template:
     metadata:
       labels:
-        treebind.example.org/treebind: dashboards
+        treebind.github.io/treebind: dashboards
     spec:
       restartPolicy: Never
       containers:
@@ -183,7 +183,7 @@ pod by name. The other agents say that they wait, in the check `Lock` of their r
 | `Ready` | Reason | Means | What to do |
 | :-- | :-- | :-- | :-- |
 | `False` | `NoAgentPod` | No pod that has the label is alive: none exists, or the pods that did are done or being deleted, as those of a Job that ended | Start the application. Nothing is wrong with the Treebind |
-| `False` | `PodsWithoutSidecar` | A live pod that has the label has no agent. Either it was made while the webhook was down, or while the operator was installed without it, or the webhook **declined** it ([when a pod gets no agent](#when-a-pod-gets-no-agent)) | Look at `kubectl get pod <pod> -o jsonpath='{.metadata.annotations}'` for `treebind.example.org/sidecar-declined` first: a pod that was declined has the same fault when it is made again. Otherwise restart the pods: `kubectl rollout restart deployment/dashboards`. The message names them |
+| `False` | `PodsWithoutSidecar` | A live pod that has the label has no agent. Either it was made while the webhook was down, or while the operator was installed without it, or the webhook **declined** it ([when a pod gets no agent](#when-a-pod-gets-no-agent)) | Look at `kubectl get pod <pod> -o jsonpath='{.metadata.annotations}'` for `treebind.github.io/sidecar-declined` first: a pod that was declined has the same fault when it is made again. Otherwise restart the pods: `kubectl rollout restart deployment/dashboards`. The message names them |
 | `False` | `SyncPodNotReady` | The pods have the agent and no agent runs yet, or none has synced yet | Wait; `kubectl logs <pod> -c treebind-agent` says what it does |
 | `False` | `NotSynced` | `Synced` is `False` for a reason that a person puts right, as for a sync pod ([Ready](agent-status.md#ready)) | The reason that the message names |
 | `True` | `SyncPodReady` | At least one agent runs and the Treebind has synced once, which the status records in `lastSyncedCommit`. It goes back to `False` for the reasons above, and for no other, which is how it differs from the readiness of a sync pod | Nothing |
@@ -209,7 +209,7 @@ has the check `Lock` waiting. The agents that wait do not log their wait.
 
 The webhook never refuses a pod, whatever is wrong: the application starts first (R-45). A pod that has the label and gets no agent is
 let in as it was, with a warning that `kubectl` shows when the pod is made, and with the reason in the annotation
-`treebind.example.org/sidecar-declined` of the pod. The reasons:
+`treebind.github.io/sidecar-declined` of the pod. The reasons:
 
 | Reason in the warning | What to do |
 | :-- | :-- |
@@ -244,7 +244,7 @@ metadata: {name: allow-treebind-status, namespace: apps}
 spec:
   podSelector:
     matchExpressions:
-    - {key: treebind.example.org/treebind, operator: Exists}
+    - {key: treebind.github.io/treebind, operator: Exists}
   policyTypes: [Ingress]
   ingress:
   - from:

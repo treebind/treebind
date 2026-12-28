@@ -1081,7 +1081,7 @@ var _ = Describe("Treebind Controller", func() {
 		})
 
 		It("does not recreate the sync objects of a Treebind that is being deleted", func() {
-			const holdFinalizer = "treebind.example.org/test-hold"
+			const holdFinalizer = "treebind.github.io/test-hold"
 			reconcileOnce()
 
 			held := get()

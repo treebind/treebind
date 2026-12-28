@@ -59,7 +59,7 @@ func blockOf(t *testing.T, page, language, start string) string {
 func treebindOfTheReloadGuide(t *testing.T) *treebindv1alpha1.Treebind {
 	t.Helper()
 	treebind := &treebindv1alpha1.Treebind{}
-	if err := yaml.UnmarshalStrict([]byte(blockOf(t, pageOf(t, reloadHookPage), "yaml", "apiVersion: treebind.example.org/v1alpha1\n")), treebind); err != nil {
+	if err := yaml.UnmarshalStrict([]byte(blockOf(t, pageOf(t, reloadHookPage), "yaml", "apiVersion: treebind.github.io/v1alpha1\n")), treebind); err != nil {
 		t.Fatalf("the Treebind of docs/%s does not parse: %v", reloadHookPage, err)
 	}
 	return treebind
@@ -151,7 +151,7 @@ func TestTheReloadGuideSaysTheLimitsOfTheCall(t *testing.T) {
 			t.Errorf("docs/%s does not say %q", reloadHookPage, want)
 		}
 	}
-	schema := readRepoFile(t, "config", "crd", "bases", "treebind.example.org_treebinds.yaml")
+	schema := readRepoFile(t, "config", "crd", "bases", "treebind.github.io_treebinds.yaml")
 	_, headers, _ := strings.Cut(schema, "headers are added to the request")
 	if _, most, _ := strings.Cut(headers, "maxItems: "); !strings.HasPrefix(most, "16\n") {
 		t.Error("the CRD takes another number of headers than the page says")

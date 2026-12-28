@@ -143,7 +143,7 @@ kubectl get secret grafana-webhook --namespace apps -o jsonpath='{.data.secret}'
 ```
 
 ```yaml
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: grafana

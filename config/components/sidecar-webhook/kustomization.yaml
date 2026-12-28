@@ -1,5 +1,5 @@
 # An optional webhook that puts the agent into the pods of an application that carry the label
-# treebind.example.org/treebind, for a Treebind in the placement mode sidecar. Add it to an overlay of
+# treebind.github.io/treebind, for a Treebind in the placement mode sidecar. Add it to an overlay of
 # config/default, as test/e2e/testdata/sidecar-webhook does:
 #
 #   components:

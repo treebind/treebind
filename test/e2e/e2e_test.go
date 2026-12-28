@@ -64,7 +64,7 @@ const volumeReadOverlay = "test/e2e/testdata/volume-read"
 // PodDisruptionBudget lets a drain evict one of them at a time (NFR-21).
 const (
 	controllerReplicas      = 2
-	leaseName               = "c4984a8a.example.org"
+	leaseName               = "c4984a8a.treebind.github.io"
 	podDisruptionBudgetName = "treebind-controller-manager"
 	controllerPodSelector   = "control-plane=controller-manager"
 )
@@ -134,7 +134,7 @@ metadata:
 data:
   known_hosts: github.com ssh-ed25519 AAAA
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: ` + syncTreebindName + `
@@ -194,7 +194,7 @@ metadata:
 data:
   known_hosts: github.com ssh-ed25519 AAAA
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: ` + restrictedName + `
@@ -659,7 +659,7 @@ var _ = Describe("Manager", Ordered, func() {
 			}
 
 			By("getting a token as the operator, for its own service account and for no other")
-			const audience = "treebind.example.org/e2e/token"
+			const audience = "treebind.github.io/e2e/token"
 			mint := func(account, accountNamespace string) (string, error) {
 				cmd := exec.Command("kubectl", "create", "token", account, "-n", accountNamespace,
 					"--audience="+audience, "--duration=10m", asOperator)

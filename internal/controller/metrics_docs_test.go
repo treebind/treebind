@@ -422,7 +422,7 @@ func TestTheCommandsThatListTheEventsNameTheTreebindAsKubectlKnowsIt(t *testing.
 			} `json:"names"`
 		} `json:"spec"`
 	}
-	if err := yaml.Unmarshal([]byte(readRepoFile(t, dirConfig, "crd", "bases", "treebind.example.org_treebinds.yaml")),
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, dirConfig, "crd", "bases", "treebind.github.io_treebinds.yaml")),
 		&crd); err != nil {
 		t.Fatal(err)
 	}

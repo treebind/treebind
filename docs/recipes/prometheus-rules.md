@@ -49,7 +49,7 @@ spec:
   resources:
     requests: {storage: 100Mi}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: prometheus-rules, namespace: demo}
 spec:

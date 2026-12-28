@@ -32,7 +32,7 @@ source "$root/hack/kind-images.sh"
 
 RELEASE=treebind
 NAMESPACE=treebind-system
-CRD=treebinds.treebind.example.org
+CRD=treebinds.treebind.github.io
 APP_NAMESPACE=chart-smoke
 REMOTE_NAMESPACE=treebind-dev
 REMOTE_REPOSITORY=/srv/sample.git
@@ -98,7 +98,7 @@ spec:
   accessModes: [ReadWriteOnce]
   resources: {requests: {storage: 100Mi}}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: smoke, namespace: $APP_NAMESPACE}
 spec:

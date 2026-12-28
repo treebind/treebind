@@ -44,7 +44,7 @@ const (
 	// remoteService is the Service of the remote, by which a Treebind reaches it.
 	remoteService = remoteDeployment
 	// remoteAwaySelector is the selector of the Service while the remote is away: a label that no pod has.
-	remoteAwaySelector = `{"treebind.example.org/e2e":"remote-away"}`
+	remoteAwaySelector = `{"treebind.github.io/e2e":"remote-away"}`
 
 	awayAppFile    = "while-away-app.txt"
 	awayAppContent = "written while the remote was away"

@@ -44,12 +44,12 @@ help: ## Display this help.
 ##@ Development
 
 # The API reference is written from the generated CRD, which has the doc comments, defaults and validation of the Go types.
-API_DOCS = go run ./hack/crd-ref config/crd/bases/treebind.example.org_treebinds.yaml docs/api-reference.md
+API_DOCS = go run ./hack/crd-ref config/crd/bases/treebind.github.io_treebinds.yaml docs/api-reference.md
 
 .PHONY: manifests
 manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects, the chart's copies of the CRD and the role, and the API reference.
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases
-	hack/sync-chart-crd.sh config/crd/bases/treebind.example.org_treebinds.yaml charts/treebind/templates/crd/treebinds.treebind.example.org.yaml
+	hack/sync-chart-crd.sh config/crd/bases/treebind.github.io_treebinds.yaml charts/treebind/templates/crd/treebinds.treebind.github.io.yaml
 	hack/sync-chart-rbac.sh config/rbac/role.yaml charts/treebind/templates/rbac/manager-role.yaml
 	$(API_DOCS)
 

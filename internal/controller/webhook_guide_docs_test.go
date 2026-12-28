@@ -146,7 +146,7 @@ func TestTheRouteOfTheGuideSendsTheDeliveryToTheServiceOfTheReceiver(t *testing.
 
 // The Treebind of the page is one that the API takes, with a webhook of a provider that the API knows and a Secret key.
 func TestTheTreebindOfTheGuideIsOneThatTheAPITakes(t *testing.T) {
-	document := example(t, readRepoFile(t, docsDir, webhookPage), "treebind.example.org/v1alpha1", "Treebind")
+	document := example(t, readRepoFile(t, docsDir, webhookPage), "treebind.github.io/v1alpha1", "Treebind")
 	data, err := yaml.Marshal(document)
 	if err != nil {
 		t.Fatal(err)

@@ -337,7 +337,7 @@ var _ = Describe("A suspended Treebind", func() {
 		}}
 		pod := makePod("app-1", func(pod *corev1.Pod) {
 			pod.Labels = labels
-			pod.Finalizers = []string{"treebind.example.org/test"}
+			pod.Finalizers = []string{"treebind.github.io/test"}
 			pod.Spec.InitContainers = agent
 		})
 		makePod("app-2", func(pod *corev1.Pod) { pod.Labels = labels })

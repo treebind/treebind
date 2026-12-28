@@ -749,7 +749,7 @@ func TestAgentEnvironment(t *testing.T) {
 		}},
 		{Name: "TREEBIND_STATUS_ADDR", Value: ":8080"},
 		{Name: "TREEBIND_STATUS_ISSUER", Value: testIssuer},
-		{Name: "TREEBIND_STATUS_AUDIENCE", Value: "treebind.example.org/" + testNamespace + "/" + testTreebindName},
+		{Name: "TREEBIND_STATUS_AUDIENCE", Value: "treebind.github.io/" + testNamespace + "/" + testTreebindName},
 		{Name: "TREEBIND_STATUS_SUBJECT", Value: testSubject},
 		{Name: "TREEBIND_STATUS_KEYS_FILE", Value: "/etc/treebind/status/jwks.json"},
 		{Name: "TREEBIND_PULL_FLOOR_FILE", Value: "/etc/treebind/status/pull-floor"},
@@ -833,7 +833,7 @@ func TestTheAgentAcceptsTheEnvironmentItIsGiven(t *testing.T) {
 				t.Fatalf("the agent refuses the environment of its own pod: %v", err)
 			}
 			if config.Namespace != testNamespace || config.Name != testTreebindName ||
-				config.StatusAudience != "treebind.example.org/"+testNamespace+"/"+testTreebindName {
+				config.StatusAudience != "treebind.github.io/"+testNamespace+"/"+testTreebindName {
 				t.Errorf("the agent reads %+v", config)
 			}
 			// The mount path in the environment is where the volume is mounted.
@@ -886,7 +886,7 @@ func TestEveryAgentIsCalledWithItsOwnAudience(t *testing.T) {
 	if len(audiences) != 3 {
 		t.Errorf("two Treebinds share an audience: %v", audiences)
 	}
-	if want := "treebind.example.org/" + first.Namespace + "/first"; statusAudience(first) != want {
+	if want := "treebind.github.io/" + first.Namespace + "/first"; statusAudience(first) != want {
 		t.Errorf("audience = %s, want %s", statusAudience(first), want)
 	}
 }

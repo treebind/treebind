@@ -52,7 +52,7 @@ func walk(t *testing.T, node any, path ...any) any {
 // The agent refuses an address that the API server takes, and the pod then fails to start with a message that the user
 // has to find. CEL and Go both read RE2, so one pattern is one set of addresses; the port range is the same two numbers.
 func TestTheRuleOfTheAPIAndTheAgentTakeTheSameProxyAddresses(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.example.org_treebinds.yaml"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "crd", "bases", "treebind.github.io_treebinds.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

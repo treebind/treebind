@@ -19,14 +19,14 @@ Build the images and give them to the chart with manager.image.* and agent.image
 To verify the installation:
 
   kubectl -n {{ .Release.Namespace }} get pods
-  kubectl get crd treebinds.treebind.example.org
+  kubectl get crd treebinds.treebind.github.io
 {{- if .Values.crd.enabled }}
 {{- if .Values.crd.keep }}
 
 The CRD is kept when you uninstall the release (crd.keep), and so are the Treebinds and their
 sync pods. To remove them as well, delete the Treebinds and then the CRD:
 
-  kubectl delete crd treebinds.treebind.example.org
+  kubectl delete crd treebinds.treebind.github.io
 {{- end }}
 {{- end }}
 

@@ -66,7 +66,7 @@ const (
 	// nodesAppNodeLabel is the label of the workers that the application of a spec may run on. The specs move the application by
 	// putting the label on a worker and taking it off another, which, unlike a change of the node selector of its Deployment, does
 	// not replace its pod: the pod is replaced when a spec says so, by a drain or by a rollout.
-	nodesAppNodeLabel = "e2e.treebind.example.org/application"
+	nodesAppNodeLabel = "e2e.treebind.github.io/application"
 	// nodesAppLabel is the label of the pods of the application, which spec.placement.appSelector selects.
 	nodesAppLabel = "app.kubernetes.io/name"
 
@@ -579,7 +579,7 @@ spec:
     requests:
       storage: 100Mi
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: ` + t.name + `

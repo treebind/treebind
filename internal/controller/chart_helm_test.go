@@ -386,7 +386,7 @@ func TestRealHelmRendersTheCRDThatControllerGenGenerated(t *testing.T) {
 		t.Fatalf("helm template wrote %d CRDs, want 1:\n%s", len(documents), output)
 	}
 	got := strings.TrimSpace(regexp.MustCompile(`(?m)^# Source: .*\n`).ReplaceAllString(documents[0], ""))
-	want := strings.TrimSpace(strings.TrimPrefix(readRepoFile(t, dirConfig, "crd", "bases", "treebind.example.org_treebinds.yaml"), "---\n"))
+	want := strings.TrimSpace(strings.TrimPrefix(readRepoFile(t, dirConfig, "crd", "bases", "treebind.github.io_treebinds.yaml"), "---\n"))
 	if got == want {
 		return
 	}

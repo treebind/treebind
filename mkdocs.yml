@@ -96,6 +96,7 @@ nav:
       - API versions and deprecation: api-versioning.md
       - Supported Kubernetes versions: kubernetes-support.md
       - Supported storage: storage-support.md
+      - Tested Git hosts: git-hosts.md
       - Metrics and events: metrics-and-events.md
   - How it works:
       - What happens at start: checkout.md

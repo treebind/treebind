@@ -56,7 +56,7 @@ const (
 	scSeedFile  = "hello.txt"
 	scBranch    = "main"
 	// sidecarLabelKey is the label that a pod carries to ask for the agent, with the name of the Treebind as its value.
-	sidecarLabelKey = "treebind.example.org/treebind"
+	sidecarLabelKey = "treebind.github.io/treebind"
 	// sidecarContainer is the name of the agent in the pod of the application.
 	sidecarContainer = "treebind-agent"
 )
@@ -87,7 +87,7 @@ spec:
     requests:
       storage: 100Mi
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   name: ` + scName + `

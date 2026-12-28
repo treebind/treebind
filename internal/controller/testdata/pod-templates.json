@@ -1,6 +1,6 @@
 {
   "a Treebind that authenticates as a GitHub App": {
-    "templateHash": "b6582cda5530cb2ce2f06a83ed0f90ee6e7bf0df9dd698e25946799799d6fa20",
+    "templateHash": "9265d2dac1a6704517364cd3832ee23ab8a33e8cf74a72e0302d481ff044c366",
     "template": {
       "metadata": {
         "labels": {
@@ -126,7 +126,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -142,7 +142,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "a0abe5f76f1bdf25284e4f3980ff1e1529ee82e1811bf85c39c18f734c88db8a"
+                "value": "86f0ba432e20df06c57ded4fae9633e25f164b24cf2abe9b888e36eca0aec7cf"
               }
             ],
             "resources": {
@@ -216,7 +216,7 @@
     }
   },
   "a Treebind that calls its application": {
-    "templateHash": "8b06e901c9ef74f2228d832698c7afb90aa347812f743d4f5cc464369dad2008",
+    "templateHash": "b64fa28062adc83dac641ba6739c723276bc87f3775d796cf8bff5971d422629",
     "template": {
       "metadata": {
         "labels": {
@@ -310,7 +310,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -338,7 +338,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "4c508358e73e71eebe8900d6ac1b0be3dc52f97fc7d40adb405927ab20010613"
+                "value": "67ec93db33b2826b9a070e681178be4d6377133a5328a3d5f46c5821c01cb820"
               }
             ],
             "resources": {
@@ -403,7 +403,7 @@
     }
   },
   "a Treebind that calls its application with every setting": {
-    "templateHash": "f57cb609cbbd8a5d96f4ee4919f91a6e2d878dd5cff0d6d0c27ad20b162a3a52",
+    "templateHash": "15e21cbec3d3b86da2f9543c1f1f731ba7ad7de37cf39ffd46d4fff455e494a4",
     "template": {
       "metadata": {
         "labels": {
@@ -511,7 +511,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -563,7 +563,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "b67223a752cc1c2c08f7b979a236d1dc88d417d71a00a80a8658d48ce473caf6"
+                "value": "9d8108185cb4f3e6cdd1160c2417dfde6a4b5f2b3578cbb5f59582ac838b1ac9"
               }
             ],
             "resources": {
@@ -633,7 +633,7 @@
     }
   },
   "a Treebind that commits the files that are there": {
-    "templateHash": "7dc287f61694e3cb67b0c6a71bcec53f54b2635ef305513f794e985f90c04d9c",
+    "templateHash": "3c213e3d9d84948fc2a6fd17c841ca7d14580c51840179aa14a3d729ffe41cd3",
     "template": {
       "metadata": {
         "labels": {
@@ -731,7 +731,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -747,7 +747,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "ee29740b300e755ed58a2c687a6bb45c39ab09cdf35393ccca9c3baef9831528"
+                "value": "879e8bd468264abec111fc7b772eb7ebd711d96f6dd33a178395465c9d9cdf2d"
               }
             ],
             "resources": {
@@ -812,7 +812,7 @@
     }
   },
   "a Treebind that makes pull requests": {
-    "templateHash": "bf77830bbc943419256ec085a4ae488c19c79bf63ead98af47c230106401737a",
+    "templateHash": "4d80fdfa4eaec7aa00d84036d48709e70c73f63f0a9a8e6109aedd00a756142d",
     "template": {
       "metadata": {
         "labels": {
@@ -942,7 +942,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -958,7 +958,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "2084eacce192fbd2c4511facf857d89f5d465dcd8896841e5e4885f09e198cb3"
+                "value": "dc93d4c52a246459fba4e79e81fc421d4a7fec2f1b00ccc8ff7e1939df025e78"
               }
             ],
             "resources": {
@@ -1032,7 +1032,7 @@
     }
   },
   "a Treebind that verifies the signatures of SSH": {
-    "templateHash": "dedce981f8b80036bed6a425edb37fface60fa3a2875a5e204796b104f024570",
+    "templateHash": "207dc3eaafab8af9ad2f633b4ee5ddde846d386811f5f66e97413d931f6859d4",
     "template": {
       "metadata": {
         "labels": {
@@ -1151,7 +1151,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -1167,7 +1167,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "61461d32d555b01f2d99b840b90f97c59b1d9c430793c45e8ab2b37cd71d16c4"
+                "value": "ff6a31f19f3722586174dba1d671a281af1938a09235f3959eccae1960d75afb"
               }
             ],
             "resources": {
@@ -1241,7 +1241,7 @@
     }
   },
   "a Treebind that verifies the signatures of SSH and OpenPGP": {
-    "templateHash": "94cdb56bfc6a54e51c722bf4a38e447006a11fce100853b73db459a4bca77713",
+    "templateHash": "7bc87eb77b654eb4db8772fbe2e4eda8a146bff2c7cddf6b0178a431f185740a",
     "template": {
       "metadata": {
         "labels": {
@@ -1376,7 +1376,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -1392,7 +1392,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "d16aff05dfdd4272e062eaa8271650f27b81e4713689b0b0e5dc9f52f2872ea7"
+                "value": "abf36b9919e0911aec6c6a82f88522a7446b093ee37f18c521f449719b597945"
               }
             ],
             "resources": {
@@ -1471,7 +1471,7 @@
     }
   },
   "a Treebind with every setting of the spec": {
-    "templateHash": "46b980876d321826291a93519137ff9fd77354caf82681bcc62a4c85452a77d8",
+    "templateHash": "daa96441b33feabbe1dd9f52a499f399cefa6fc9ff45968531d00ef9e86a0394",
     "template": {
       "metadata": {
         "labels": {
@@ -1619,7 +1619,7 @@
               },
               {
                 "name": "TREEBIND_MOUNT_PATH",
-                "value": "/var/lib/grafana"
+                "value": "/work"
               },
               {
                 "name": "TREEBIND_SUB_PATH",
@@ -1719,7 +1719,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -1735,7 +1735,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "9ed731dc14441087c25fb5091e5c68cdb0ee74640c51a03e67b40bd79e62e17a"
+                "value": "ad132573b0a08e60d92d002dc540d5349e35e904a9a91073c0c218c9f1c676ba"
               }
             ],
             "resources": {
@@ -1751,7 +1751,7 @@
             "volumeMounts": [
               {
                 "name": "data",
-                "mountPath": "/var/lib/grafana"
+                "mountPath": "/work"
               },
               {
                 "name": "status-keys",
@@ -1864,7 +1864,7 @@
     }
   },
   "a Treebind with every setting of the spec and the SELinux ones": {
-    "templateHash": "77c3df11af2960aa7066736a2e19e8be0f5937b816376c78e0064c5405dbac24",
+    "templateHash": "5e705360f9d670f257059cd718a528ce29f5874630b38638680bcef97cd0bd67",
     "template": {
       "metadata": {
         "labels": {
@@ -2012,7 +2012,7 @@
               },
               {
                 "name": "TREEBIND_MOUNT_PATH",
-                "value": "/var/lib/grafana"
+                "value": "/work"
               },
               {
                 "name": "TREEBIND_SUB_PATH",
@@ -2112,7 +2112,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -2128,7 +2128,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "1b1ee4b8f214b47bf23eea8b3a24adfeaee90892c508df2e3092aa5a951cf233"
+                "value": "f7acc884a289c5ead9124930670545719577c768039b5527bccd9e8e539d5773"
               }
             ],
             "resources": {
@@ -2144,7 +2144,7 @@
             "volumeMounts": [
               {
                 "name": "data",
-                "mountPath": "/var/lib/grafana"
+                "mountPath": "/work"
               },
               {
                 "name": "status-keys",
@@ -2261,7 +2261,7 @@
     }
   },
   "the smallest Treebind": {
-    "templateHash": "356c6972ae4d357e49dc7820af7346213b5664cf23ce9d3ddc97dcab544357ef",
+    "templateHash": "2b32c6ebe031ccb9fe0ecb4ac760e15fd77678601f13c15dce174251fa8dcb62",
     "template": {
       "metadata": {
         "labels": {
@@ -2355,7 +2355,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -2371,7 +2371,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "ccf744f03a0f68a052438d1ac25166729210d6782be00f8ee3791bee86966181"
+                "value": "fc3817743a7194483a8621e2ee4137c32f4e1111155eb9cbc6a3ab9e401a6047"
               }
             ],
             "resources": {
@@ -2436,7 +2436,7 @@
     }
   },
   "the smallest Treebind, with any user ID set": {
-    "templateHash": "1af01db9a835e3703573c3fe372a58d5b14b2cf89d0ff8b88035866d40d7f21f",
+    "templateHash": "d28893ad7d07357a1ab0d05c930ceec80384b3e5e2f4d13d66cfe7ff8cd4cdc2",
     "template": {
       "metadata": {
         "labels": {
@@ -2576,7 +2576,7 @@
               },
               {
                 "name": "TREEBIND_STATUS_AUDIENCE",
-                "value": "treebind.example.org/docs/wiki"
+                "value": "treebind.github.io/docs/wiki"
               },
               {
                 "name": "TREEBIND_STATUS_SUBJECT",
@@ -2592,7 +2592,7 @@
               },
               {
                 "name": "TREEBIND_TEMPLATE_HASH",
-                "value": "14726b5fb4070f9f73c16f793f28b461e1c6ea95adb6e1c1e372a0e8eca5312d"
+                "value": "7bfc1402eee1d07b73517ea9a8246708e59ba08c31998b932afd70c0c3d06a8f"
               }
             ],
             "resources": {

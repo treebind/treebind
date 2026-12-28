@@ -59,7 +59,7 @@ branch, or [is to be committed](checkout.md#files-on-both-sides). [The checkout]
 
    ```sh
    helm uninstall treebind --namespace treebind-system
-   kubectl delete crd treebinds.treebind.example.org
+   kubectl delete crd treebinds.treebind.github.io
    kubectl delete namespace treebind-system
    ```
 

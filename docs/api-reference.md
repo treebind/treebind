@@ -6,9 +6,9 @@ Each field has a section of its own, named by its path from the top of the objec
 
 ## Treebind
 
-- API group: `treebind.example.org`
+- API group: `treebind.github.io`
 - Version: `v1alpha1`
-- apiVersion: `treebind.example.org/v1alpha1`
+- apiVersion: `treebind.github.io/v1alpha1`
 - Kind: `Treebind`, and `TreebindList` for a list
 - Resource: `treebinds`, singular `treebind`, namespaced
 - Subresources: `status`
@@ -58,6 +58,7 @@ Validation rules:
 
 - agent.network.httpsProxy needs an https:// url: ssh does not go through a proxy (`!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.httpsProxy) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')`)
 - agent.network.caBundleConfigMapRef needs an https:// url: ssh checks the host key of known\_hosts, not a certificate (`!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.caBundleConfigMapRef) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')`)
+- commit is only for a bidirectional Treebind: a Treebind that only pulls makes no commits (`!has(self.commit) || self.sync.direction == 'bidirectional'`)
 - sync.existingFiles commit needs sync.direction bidirectional: a Treebind that only pulls commits nothing (`!has(self.sync.existingFiles) || self.sync.existingFiles != 'commit' || self.sync.direction == 'bidirectional'`)
 - sync.pullRequest needs sync.direction bidirectional: the pull request is of the commits that the agent makes, and a Treebind that only pulls makes none (`!has(self.sync.pullRequest) || self.sync.direction == 'bidirectional'`)
 - sync.pullRequest needs repository.auth.githubApp: the pull request is made with the token of the App, which has the permission to make pull requests (`!has(self.sync.pullRequest) || (has(self.repository.auth) && has(self.repository.auth.githubApp))`)
@@ -696,7 +697,7 @@ matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabe
 
 Type `string`, optional, default `"standalone"`, one of `"standalone"`, `"sidecar"`.
 
-mode is standalone to run the sync pod on its own, or sidecar to run the sync container inside the application's pods, which have the label treebind.example.org/treebind with the name of the Treebind as its value. The operator then makes no sync pod: a pod of the application that has the label is the one that gets the container, and the Ready condition says when none does. A claim that asks for ReadWriteOncePod can be used this way. The fields of spec.agent that say where a pod runs and how it is set up, and appSelector, have no effect in this mode, and the SpecSupported condition names them.
+mode is standalone to run the sync pod on its own, or sidecar to run the sync container inside the application's pods, which have the label treebind.github.io/treebind with the name of the Treebind as its value. The operator then makes no sync pod: a pod of the application that has the label is the one that gets the container, and the Ready condition says when none does. A claim that asks for ReadWriteOncePod can be used this way. The fields of spec.agent that say where a pod runs and how it is set up, and appSelector, have no effect in this mode, and the SpecSupported condition names them.
 
 ### `spec.repository`
 
@@ -999,7 +1000,7 @@ interval is how often the agent polls the repository for new commits.
 
 Validation rules:
 
-- interval must be at least 1s (`duration(self) >= duration('1s')`)
+- interval must be at least 5s (`duration(self) >= duration('5s')`)
 
 ### `spec.sync.maxDeletions`
 
@@ -1049,24 +1050,13 @@ Validation rules:
 - claimName is immutable (`self.claimName == oldSelf.claimName`)
 - subPath is immutable (`has(self.subPath) == has(oldSelf.subPath) && (!has(self.subPath) || self.subPath == oldSelf.subPath)`)
 
-Fields: [`claimName`](#spectargetclaimname), [`mountPath`](#spectargetmountpath), [`subPath`](#spectargetsubpath).
+Fields: [`claimName`](#spectargetclaimname), [`subPath`](#spectargetsubpath).
 
 ### `spec.target.claimName`
 
 Type `string`, required, from 1 to 253 characters.
 
 claimName is the name of an existing PersistentVolumeClaim in the same namespace as the Treebind. It cannot be changed after creation.
-
-### `spec.target.mountPath`
-
-Type `string`, optional, at most 1024 characters.
-
-mountPath is where the claim is mounted inside the sync container. It does not affect where the application mounts the claim.
-
-Validation rules:
-
-- mountPath must be an absolute path without '..' (`self.startsWith('/') && !('..' in self.split('/'))`)
-- mountPath must not be '/', hold '//' or a '.' segment, or be on or above a directory of the agent image such as /etc, /usr or /ko-app: the files of the claim would take the place of the agent's programs, certificates or credentials (`!self.contains('//') && !('.' in self.split('/')) && !self.matches('^/(bin|dev|etc|home|ko-app|lib|lib64|proc|root|run|sbin|sys|tmp|usr)(/|$)') && !self.matches('^/(var(/run)?/?)?$') && !self.startsWith('/var/run/')`)
 
 ### `spec.target.subPath`
 

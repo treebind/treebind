@@ -127,11 +127,6 @@ even without the right to create pods
   ([ADR 0063](adr/0063-the-sync-pod-takes-its-selinux-options-and-change-policy-from-spec-agent.md)).
 - **`resources`**: requests and limits, within the quotas and LimitRanges of the namespace.
 
-`spec.target.mountPath`, where the sync container mounts the claim, is theirs to choose within limits: the API refuses `/`, a
-path with `//` or a `.` segment, and a path on or above a directory of the agent image (`/bin`, `/dev`, `/etc`, `/home`,
-`/ko-app`, `/lib`, `/lib64`, `/proc`, `/root`, `/run`, `/sbin`, `/sys`, `/tmp`, `/usr`, `/var` and `/var/run`). The files of
-the claim would otherwise take the place of the programs, the certificates and the credentials of the sync container.
-
 The pod security admission and quotas of the namespace hold for the sync pod as for any other: it is made in that
 namespace, by the StatefulSet controller. What else a person who may create a Treebind can reach through it is in the
 [threat model](threat-model.md#a-person-who-may-create-or-change-a-treebind-3).
@@ -266,7 +261,7 @@ authorities of them all. The certificate is not kept in a Secret, and the role s
   Treebinds, which is less than that. Keep the token of the operator to the operator, and leave the webhook off where
   that is not enough for you.
 - **The configuration never keeps a pod from starting.** `failurePolicy` is `Ignore` and the configuration is called only
-  for pods that carry the label `treebind.example.org/treebind`, outside the namespace of the operator and `kube-system`:
+  for pods that carry the label `treebind.github.io/treebind`, outside the namespace of the operator and `kube-system`:
   with the operator down, a pod starts without the agent and the Treebind says `PodsWithoutSidecar`. For the same reason a
   Treebind in the namespace of the operator cannot use the mode sidecar.
 
@@ -311,8 +306,8 @@ these namespaces`. With no such line, it serves all of them.
 
 ## When it says forbidden
 
-An error of the cache in the log of the operator, such as `treebinds.treebind.example.org is forbidden: User
-"system:serviceaccount:..." cannot list resource "treebinds" in API group "treebind.example.org" at the cluster
+An error of the cache in the log of the operator, such as `treebinds.treebind.github.io is forbidden: User
+"system:serviceaccount:..." cannot list resource "treebinds" in API group "treebind.github.io" at the cluster
 scope`, means that the operator reads at cluster scope with only Roles. It happens when the roles of a namespaced
 install are applied without `--watch-namespaces`, for example in a hand-made manifest. The probes of the pod do
 not look at the cache, so the pod stays `Running` and ready while its cache lists nothing: look at the log and

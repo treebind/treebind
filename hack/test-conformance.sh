@@ -37,9 +37,9 @@ source "$root/hack/kind-images.sh"
 
 RELEASE=treebind
 NAMESPACE=treebind-system
-CRD=treebinds.treebind.example.org
+CRD=treebinds.treebind.github.io
 # The label that every namespace of a run of the suite has (test/conformance/facts).
-RUN_LABEL=treebind.example.org/conformance-run
+RUN_LABEL=treebind.github.io/conformance-run
 # Which images the cluster has, and what the chart passes them as, is set by build_images.
 OPERATOR_IMAGE=
 AGENT_IMAGE=

@@ -17,13 +17,13 @@ metadata:
   name: {{ include "treebind.resourceName" (dict "suffix" "treebind-admin-role" "context" $) }}
 rules:
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds
   verbs:
   - '*'
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds/status
   verbs:

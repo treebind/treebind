@@ -51,7 +51,7 @@ import (
 // It deletes nothing but a sync pod, which its StatefulSet makes again: the garbage collector removes what a
 // deleted Treebind owns.
 const (
-	treebindsGroup = "treebind.example.org"
+	treebindsGroup = "treebind.github.io"
 	verbUpdate     = "update"
 
 	// dirRBAC and dirTreebind are the names of the directories that the roles are read from.

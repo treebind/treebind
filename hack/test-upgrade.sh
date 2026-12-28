@@ -59,7 +59,7 @@ source "$root/hack/published-chart.sh"
 
 RELEASE=treebind
 NAMESPACE=treebind-system
-CRD=treebinds.treebind.example.org
+CRD=treebinds.treebind.github.io
 APP_NAMESPACE=upgrade-smoke
 REMOTE_NAMESPACE=treebind-dev
 REMOTE_REPOSITORY=/srv/sample.git
@@ -107,7 +107,7 @@ diagnose() {
   "$KUBECTL" -n "$NAMESPACE" describe deployment || true
   "$KUBECTL" -n "$NAMESPACE" logs -l control-plane=controller-manager --prefix --tail=60 || true
   "$KUBECTL" -n "$APP_NAMESPACE" get treebind,statefulset,pod,pvc -o wide || true
-  "$KUBECTL" -n "$APP_NAMESPACE" get statefulset -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.example\.org/replacing-until,TEMPLATE-GENERATION:.metadata.annotations.treebind\.example\.org/template-generation' || true
+  "$KUBECTL" -n "$APP_NAMESPACE" get statefulset -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.github\.io/replacing-until,TEMPLATE-GENERATION:.metadata.annotations.treebind\.github\.io/template-generation' || true
   [ ! -s "${scratch:-}/samples" ] || { echo "=== the sync pods that were not ready, by the second after the upgrade"; cat "$scratch/samples"; }
   "$KUBECTL" -n "$APP_NAMESPACE" get treebind "$TREEBIND" -o yaml || true
   "$KUBECTL" -n "$APP_NAMESPACE" describe pod || true
@@ -158,7 +158,7 @@ spec:
   - name: data
     persistentVolumeClaim: {claimName: $CLAIM}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: $TREEBIND, namespace: $APP_NAMESPACE}
 spec:
@@ -194,7 +194,7 @@ spec:
   accessModes: [ReadWriteOnce]
   resources: {requests: {storage: 100Mi}}
 ---
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata: {name: $name, namespace: $APP_NAMESPACE}
 spec:
@@ -363,6 +363,15 @@ if [ -z "$FROM_VERSION" ]; then
 fi
 [[ "$FROM_VERSION" =~ $SEMVER ]] ||
   fail "FROM_VERSION is '$FROM_VERSION', which is not the version of a release: MAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N, without a leading v"
+# The releases up to this one have the API group treebind.example.org. From them an upgrade creates every Treebind again, by the
+# steps of docs/new-api-group.md, which hack/test-migration.sh runs.
+if [ "$(printf '%s\n' "$FROM_VERSION" "$LAST_RELEASE_OF_THE_OLD_GROUP" | newest_version)" = "$LAST_RELEASE_OF_THE_OLD_GROUP" ]; then
+  echo "the release $FROM_VERSION has the old API group: running the steps of the move instead of a plain upgrade"
+  rm -rf "$scratch"
+  unset KUBECONFIG
+  export KIND KO FROM_VERSION KIND_CLUSTER="$CLUSTER"
+  exec hack/test-migration.sh
+fi
 PUBLISHED_CHART="$(published_chart "$FROM_VERSION")"
 echo "upgrading from $FROM_VERSION of $PUBLISHED_CHART to the checkout"
 

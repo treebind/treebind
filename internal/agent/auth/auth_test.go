@@ -42,7 +42,7 @@ import (
 
 const (
 	testIssuer   = "https://kubernetes.default.svc.cluster.local"
-	testAudience = "treebind.example.org/apps/dashboards"
+	testAudience = "treebind.github.io/apps/dashboards"
 	testSubject  = "system:serviceaccount:treebind-system:treebind-controller-manager"
 
 	kidRSA = "rsa-1"
@@ -250,7 +250,7 @@ func TestVerifyChecksTheClaims(t *testing.T) {
 			c[claimSub] = "system:serviceaccount:apps:some-pod"
 		}, errSubject},
 		{"another Treebind's audience", func(c map[string]any) {
-			c[claimAud] = []string{"treebind.example.org/apps/other"}
+			c[claimAud] = []string{"treebind.github.io/apps/other"}
 		}, errAudience},
 		{"the API server's audience", func(c map[string]any) {
 			c[claimAud] = []string{"https://kubernetes.default.svc.cluster.local"}
@@ -483,7 +483,7 @@ func TestServedByTheStatusHandler(t *testing.T) {
 		t.Errorf("a forged token got %d, want 401", code)
 	}
 	elsewhere := goodClaims()
-	elsewhere[claimAud] = []string{"treebind.example.org/apps/other"}
+	elsewhere[claimAud] = []string{"treebind.github.io/apps/other"}
 	if code := get(rsaToken(t, elsewhere)); code != http.StatusUnauthorized {
 		t.Errorf("another Treebind's token got %d, want 401", code)
 	}

@@ -132,7 +132,6 @@ var _ = Describe("Treebind schema", func() {
 			KnownHostsConfigMapRef: &treebindv1alpha1.KeySelector{Name: "git-known-hosts", Key: "known_hosts"},
 		}
 		tb.Spec.Target.SubPath = "dashboards"
-		tb.Spec.Target.MountPath = "/work"
 		tb.Spec.Sync.Interval = &metav1.Duration{Duration: 30 * time.Second}
 		tb.Spec.Sync.SettleTime = &metav1.Duration{Duration: 5 * time.Second}
 		tb.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowRemote
@@ -431,11 +430,11 @@ var _ = Describe("Treebind schema", func() {
 		Entry("with dots inside a release branch name", func(tb *treebindv1alpha1.Treebind) {
 			tb.Spec.Repository.Branch = branchRelease
 		}),
-		Entry("with an absolute mountPath", func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Target.MountPath = "/work"
+		Entry("that only pulls and has no commit block", func(tb *treebindv1alpha1.Treebind) {
+			tb.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
 		}),
-		Entry("with the 1s minimum interval and settle time", func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Sync.Interval = &metav1.Duration{Duration: time.Second}
+		Entry("with the least interval, 5s, and the least settle time, 1s", func(tb *treebindv1alpha1.Treebind) {
+			tb.Spec.Sync.Interval = &metav1.Duration{Duration: 5 * time.Second}
 			tb.Spec.Sync.SettleTime = &metav1.Duration{Duration: time.Second}
 		}),
 		Entry("with relative glob patterns", func(tb *treebindv1alpha1.Treebind) {
@@ -553,12 +552,12 @@ var _ = Describe("Treebind schema", func() {
 		Entry("with a parent segment in the subPath",
 			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Target.SubPath = "../other" },
 			"spec.target.subPath"),
-		Entry("with a relative mountPath",
-			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Target.MountPath = "work" },
-			"spec.target.mountPath"),
-		Entry("with a parent segment in the mountPath",
-			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Target.MountPath = "/work/../etc" },
-			"spec.target.mountPath"),
+		Entry("with a commit block on a Treebind that only pulls",
+			func(tb *treebindv1alpha1.Treebind) {
+				tb.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+				tb.Spec.Commit = &treebindv1alpha1.CommitSpec{}
+			},
+			"commit is only for a bidirectional Treebind"),
 		Entry("with a double dot in the branch",
 			func(tb *treebindv1alpha1.Treebind) { tb.Spec.Repository.Branch = "release..main" },
 			"spec.repository.branch"),

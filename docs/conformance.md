@@ -97,7 +97,7 @@ kubectl get nodes
 <!-- tested: remove-the-release -->
 ```sh
 helm uninstall treebind --namespace treebind-system
-kubectl delete crd treebinds.treebind.example.org
+kubectl delete crd treebinds.treebind.github.io
 kubectl delete namespace treebind-system
 ```
 
@@ -153,7 +153,7 @@ interrupted. The report is written in each of those cases too.
 ## What it makes, and what it removes
 
 Each run makes two namespaces with a random suffix, `treebind-conformance-<id>` and `treebind-conformance-<id>-remote`, both
-with the label `treebind.example.org/conformance-run`. In them: a claim of the class and the mode (`1Gi`), the pod of an
+with the label `treebind.github.io/conformance-run`. In them: a claim of the class and the mode (`1Gi`), the pod of an
 application that mounts it with a `subPath` and with `fsGroup: 65532`, as [what the volume needs](pod-security.md#what-the-volume-needs)
 asks of an application, a Treebind that syncs the claim in both directions, its sync pod, and the ssh remote with a repository of
 one commit. The checks of failure add a pod that lists the writer lock, and a second Treebind on the claim with
@@ -171,8 +171,8 @@ provisioner to remove the volume. What it could not remove is in the report unde
 
 <!-- tested: find-what-a-run-left -->
 ```sh
-kubectl get namespace -l treebind.example.org/conformance-run
-kubectl delete namespace -l treebind.example.org/conformance-run
+kubectl get namespace -l treebind.github.io/conformance-run
+kubectl delete namespace -l treebind.github.io/conformance-run
 ```
 
 `KEEP=1` leaves the namespaces on purpose, and the report says so.

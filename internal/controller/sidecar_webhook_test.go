@@ -243,7 +243,7 @@ func TestTheWebhookAllowsAnObjectThatIsNotAPod(t *testing.T) {
 const rawPod = `{
   "apiVersion": "v1", "kind": "Pod",
   "metadata": {"generateName": "grafana-", "namespace": "default", "creationTimestamp": null,
-    "labels": {"treebind.example.org/treebind": "grafana"}, "annotations": {"team": "dashboards"}},
+    "labels": {"treebind.github.io/treebind": "grafana"}, "annotations": {"team": "dashboards"}},
   "spec": {
     "futurePodField": {"kept": true},
     "initContainers": [{"name": "migrate", "image": "grafana:1", "futureContainerField": 7,

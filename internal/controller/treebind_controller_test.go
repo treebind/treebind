@@ -41,6 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
 var _ = Describe("Treebind Controller", func() {
@@ -296,7 +297,7 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(pod.Containers).To(HaveLen(1))
 			Expect(pod.Containers[0].Image).To(Equal(testImage))
 			Expect(pod.Containers[0].VolumeMounts).To(ConsistOf(
-				corev1.VolumeMount{Name: dataVolumeName, MountPath: defaultMountPath},
+				corev1.VolumeMount{Name: dataVolumeName, MountPath: claimMountPath},
 				corev1.VolumeMount{Name: statusKeysVolumeName, MountPath: statusKeysMountPath, ReadOnly: true}))
 			Expect(pod.Volumes).To(HaveLen(2))
 			Expect(pod.Volumes[0].Name).To(Equal(dataVolumeName))
@@ -306,9 +307,8 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(pod.AutomountServiceAccountToken).To(HaveValue(BeFalse()))
 		})
 
-		It("mounts the claim at the requested path and the credentials the spec names", func() {
+		It("mounts the claim and the credentials the spec names", func() {
 			resource := get()
-			resource.Spec.Target.MountPath = testCustomPath
 			resource.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
 				SSHKeySecretRef:        sshKeyRef(),
 				KnownHostsConfigMapRef: knownHostsRef(),
@@ -319,7 +319,7 @@ var _ = Describe("Treebind Controller", func() {
 
 			pod := getStatefulSet().Spec.Template.Spec
 			Expect(pod.Containers[0].VolumeMounts).To(ConsistOf(
-				corev1.VolumeMount{Name: dataVolumeName, MountPath: testCustomPath},
+				corev1.VolumeMount{Name: dataVolumeName, MountPath: claimMountPath},
 				corev1.VolumeMount{Name: statusKeysVolumeName, MountPath: statusKeysMountPath, ReadOnly: true},
 				corev1.VolumeMount{Name: sshVolumeName, MountPath: sshMountPath, ReadOnly: true},
 				corev1.VolumeMount{Name: knownHostsVolumeName, MountPath: knownHostsMountPath, ReadOnly: true},
@@ -363,13 +363,14 @@ var _ = Describe("Treebind Controller", func() {
 			hash := getStatefulSet().Annotations[templateHashAnnotation]
 
 			resource := get()
-			resource.Spec.Target.MountPath = testCustomPath
+			resource.Spec.Repository.Branch = branchRelease
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
 			statefulSet := getStatefulSet()
 			Expect(statefulSet.Annotations[templateHashAnnotation]).NotTo(Equal(hash))
-			Expect(statefulSet.Spec.Template.Spec.Containers[0].VolumeMounts[0].MountPath).To(Equal(testCustomPath))
+			Expect(statefulSet.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
+				corev1.EnvVar{Name: agentconfig.EnvRepoBranch, Value: branchRelease}))
 			hash = statefulSet.Annotations[templateHashAnnotation]
 
 			resource = get()
@@ -1081,7 +1082,7 @@ var _ = Describe("Treebind Controller", func() {
 		})
 
 		It("does not recreate the sync objects of a Treebind that is being deleted", func() {
-			const holdFinalizer = "treebind.example.org/test-hold"
+			const holdFinalizer = "treebind.github.io/test-hold"
 			reconcileOnce()
 
 			held := get()

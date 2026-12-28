@@ -145,14 +145,9 @@ func TestTheAgentAcceptsTheRepositoriesTheOperatorCanPutInThePod(t *testing.T) {
 			tb.Spec.Repository.URL = sshRepositoryURL
 			tb.Spec.Repository.Auth = newSSHAuth()
 		}},
-		{"an ssh repository in capitals, which a Treebind stored before the CRD refused it has", func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Repository.URL = upperSSHRepositoryURL
-			tb.Spec.Repository.Auth = newSSHAuth()
-		}},
 		{"no branch", func(tb *treebindv1alpha1.Treebind) { tb.Spec.Repository.Branch = "" }},
-		{"a sub path and a custom mount path", func(tb *treebindv1alpha1.Treebind) {
+		{"a sub path", func(tb *treebindv1alpha1.Treebind) {
 			tb.Spec.Target.SubPath = subPathNested
-			tb.Spec.Target.MountPath = testCustomPath
 		}},
 	}
 	for _, tt := range tests {
@@ -311,10 +306,8 @@ var _ = Describe("repository.url", func() {
 		Expect(agentErr).To(MatchError(ContainSubstring("NFR-15")))
 	})
 
-	// The other way round they differ on purpose: the API server holds the form of the address and the agent does not. A
-	// Treebind that was stored before the rule says FetchFailed, and an agent that refused its address would exit at start
-	// for ever instead. The agent gets the rule with the breaking release (docs/adr/0067), and then this says so.
-	It("is refused by the API server for its form, which the agent still takes", func() {
+	// No Treebind of this group is older than the rule for the form of an address, so the agent has it too (docs/adr/0041).
+	It("is refused for its form by the API server and by the agent", func() {
 		ctx := context.Background()
 		for _, address := range []string{
 			"ssh:/h/a.git", "ssh:///a.git", "ssh://git@/a.git", "ssh:", "https://:443/a.git", upperSSHRepositoryURL,
@@ -325,7 +318,7 @@ var _ = Describe("repository.url", func() {
 
 			Expect(ok).To(BeFalse(), address)
 			Expect(err).To(MatchError(ContainSubstring(repositoryURLForm)), address)
-			Expect(agentErr).NotTo(HaveOccurred(), address)
+			Expect(agentErr).To(HaveOccurred(), address)
 		}
 	})
 })

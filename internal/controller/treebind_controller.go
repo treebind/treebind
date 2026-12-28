@@ -122,9 +122,9 @@ func (r *TreebindReconciler) clock() time.Time {
 // or a StorageClass by its name, for the driver in status.volume, only with the optional role of
 // config/components/volume-read, which no marker here names, so that the manager role does not grant it
 // (volume_driver.go). The ConfigMap of the keys is in statuskeys.go. rbac_exact_test.go holds each list.
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds,verbs=get;list;watch
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds/status,verbs=update
-// +kubebuilder:rbac:groups=treebind.example.org,resources=treebinds/finalizers,verbs=update
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds,verbs=get;list;watch
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds/status,verbs=update
+// +kubebuilder:rbac:groups=treebind.github.io,resources=treebinds/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;delete
@@ -159,10 +159,6 @@ const awaitingReportMessage = "No report from the sync agent has been received y
 // A suspended Treebind has no sync pod, and the operator does nothing else with its sync objects: Ready is False with
 // Suspending until nothing of Treebind can write to the claim and with Suspended from then on, whatever else is wrong with its
 // spec or its claim (suspend.go). It is said to be free no longer before the pod is started again.
-//
-// A Treebind whose repository address has the scheme http gets no sync objects, because the agent refuses it at
-// start: Ready is False with the reason UnsupportedRepositoryScheme, and no error is returned, since only a change of
-// the spec puts it right.
 //
 // When it cannot create or update the sync objects it still writes the status,
 // with Ready False and the reason ReconcileFailed, and then returns the error so

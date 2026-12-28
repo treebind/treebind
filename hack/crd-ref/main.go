@@ -20,7 +20,7 @@ limitations under the License.
 // source of truth and no module beyond those that go.mod has. It refuses a keyword of the schema that it does not show,
 // so that a validation that a new marker or a newer controller-gen adds is not left out of the page in silence.
 //
-//	go run ./hack/crd-ref config/crd/bases/treebind.example.org_treebinds.yaml docs/api-reference.md
+//	go run ./hack/crd-ref config/crd/bases/treebind.github.io_treebinds.yaml docs/api-reference.md
 package main
 
 import (

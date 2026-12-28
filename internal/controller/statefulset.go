@@ -47,9 +47,10 @@ import (
 const (
 	// templateHashAnnotation records the hash of the pod template the operator
 	// last wrote to the StatefulSet.
-	templateHashAnnotation = "treebind.example.org/template-hash"
+	templateHashAnnotation = "treebind.github.io/template-hash"
 
-	defaultMountPath    = "/work"
+	// claimMountPath is where the agent has the claim, in the sync pod and in a sidecar.
+	claimMountPath      = "/work"
 	sshMountPath        = "/etc/treebind/ssh"
 	knownHostsMountPath = "/etc/treebind/known-hosts"
 	tokenMountPath      = "/etc/treebind/token"
@@ -399,8 +400,6 @@ func agentTemplateHash(treebind *treebindv1alpha1.Treebind, agent agentSettings)
 // application's: the volumes and the mounts of the Secrets and the ConfigMaps that the spec names, and the environment of the
 // agent. The sync pod and the sidecar are both made of it, so that the two cannot drift (docs/adr/0041).
 type agentPieces struct {
-	// mountPath is where the claim is mounted, in its shortest form.
-	mountPath string
 	// volumes and mounts are those that come after the volume of the claim and its mount.
 	volumes []corev1.Volume
 	mounts  []corev1.VolumeMount
@@ -434,14 +433,6 @@ func authEnv(auth *treebindv1alpha1.AuthSpec) []corev1.EnvVar {
 // agentPiecesOf returns the pieces that the spec and the settings of the operator say, for an agent that serves its status
 // on the port.
 func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, port int32) (agentPieces, error) {
-	mountPath := treebind.Spec.Target.MountPath
-	if mountPath == "" {
-		mountPath = defaultMountPath
-	}
-	// The agent refuses a path that is not in its shortest form, such as /work/,
-	// which the spec allows and the kubelet treats like /work.
-	mountPath = path.Clean(mountPath)
-
 	var volumes []corev1.Volume
 	var mounts []corev1.VolumeMount
 
@@ -563,7 +554,7 @@ func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, por
 			FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"},
 		}},
 		// The mount itself takes the path as it is, and the variable is expanded by the kubelet (escapeForTheKubelet).
-		{Name: agentconfig.EnvMountPath, Value: escapeForTheKubelet(mountPath)},
+		{Name: agentconfig.EnvMountPath, Value: claimMountPath},
 	}
 	// The variable is left out when the whole claim is synced, so that a pod template
 	// that never had a sub path does not change, and its pod is not replaced, when the
@@ -654,7 +645,7 @@ func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, por
 		corev1.EnvVar{Name: agentconfig.EnvStatusKeysFile, Value: path.Join(statusKeysMountPath, statusKeysFile)},
 		corev1.EnvVar{Name: agentconfig.EnvPullFloorFile, Value: path.Join(statusKeysMountPath, pace.Key)},
 	)
-	return withPostPull(agentPieces{mountPath: mountPath, volumes: volumes, mounts: mounts, env: env}, postPullOf(treebind))
+	return withPostPull(agentPieces{volumes: volumes, mounts: mounts, env: env}, postPullOf(treebind))
 }
 
 // podTemplateWithoutHash returns the pod template that the spec and the settings of the operator say, without the variable
@@ -672,7 +663,7 @@ func podTemplateWithoutHash(treebind *treebindv1alpha1.Treebind, agent agentSett
 			},
 		},
 	}}, pieces.volumes...)
-	mounts := append([]corev1.VolumeMount{{Name: dataVolumeName, MountPath: pieces.mountPath}}, pieces.mounts...)
+	mounts := append([]corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}}, pieces.mounts...)
 	env := pieces.env
 
 	runAsNonRoot, noEscalation, readOnlyRoot, noToken := true, false, true, false

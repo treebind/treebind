@@ -213,7 +213,7 @@ else
   registry="ghcr.io/$(published_owner "$TREEBIND_VERSION")"
   images="release $TREEBIND_VERSION: $registry/treebind-operator:v$TREEBIND_VERSION, $registry/treebind-agent:v$TREEBIND_VERSION"
 fi
-k wait --for=condition=Established crd/treebinds.treebind.example.org --timeout=60s
+k wait --for=condition=Established crd/treebinds.treebind.github.io --timeout=60s
 
 step "making the namespace $SOAK_NAMESPACE"
 soak_render <"$here/manifests/app-namespace.yaml" | k apply -f -

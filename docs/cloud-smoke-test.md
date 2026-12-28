@@ -46,7 +46,7 @@ The pages for the three clouds are [EKS](cloud-smoke-test-eks.md), [AKS](cloud-s
   ([Pod Security](pod-security.md)). The ssh remote runs `sshd` as root, and a pod that lists the writer lock runs as root with the
   claim read-only; neither is privileged. A cluster with a policy that refuses such pods has to let the namespaces of the run have
   them. Each run makes two, `treebind-conformance-<id>` and `treebind-conformance-<id>-remote`, with a new `<id>` each time and the
-  label `treebind.example.org/conformance-run` ([what it makes](conformance.md#what-it-makes-and-what-it-removes)), so an exception
+  label `treebind.github.io/conformance-run` ([what it makes](conformance.md#what-it-makes-and-what-it-removes)), so an exception
   has to match them by that prefix or that label, and be in place before the run. Each cloud page says what its cloud documents
   about policy.
 
@@ -126,7 +126,7 @@ Nothing of a test should stay in the account. In this order:
 
 1. **Look for what the suite left.** It removes its namespaces and waits for the volume to go; a run that was killed leaves them
    ([what it makes, and what it removes](conformance.md#what-it-makes-and-what-it-removes)). `kubectl get namespace -l
-   treebind.example.org/conformance-run` lists them.
+   treebind.github.io/conformance-run` lists them.
 2. **Delete the claims and wait until `kubectl get pv` shows no volume of the test.** A volume that a class made goes with its claim
    when the class's reclaim policy is `Delete`, which is what a class without one has
    ([Kubernetes: reclaim policy](https://kubernetes.io/docs/concepts/storage/storage-classes/#reclaim-policy)). A class with `Retain`

@@ -59,14 +59,14 @@ const (
 	// replacingUntilAnnotation is on a StatefulSet whose pod template the operator wrote for a change of its own, and says
 	// until when the replacement of its pod counts against the limit, in RFC 3339. The reconcile of its Treebind takes it
 	// away once the replacement is done, or once the time is past.
-	replacingUntilAnnotation = "treebind.example.org/replacing-until"
+	replacingUntilAnnotation = "treebind.github.io/replacing-until"
 	// templateGenerationAnnotation names the generation of the Treebind whose spec the template of the StatefulSet is of. Every
 	// pass that goes through writes it: with the template, and also when the template that the spec gives is the one that is
 	// there, or when the template waits for a change of the operator's own, whose spec is the one it names. A write that
 	// failed leaves the generation before, so that the next pass still sees a change of the spec, which the generation that
 	// the status has observed would not say: the reconcile writes it also after a pass that failed. The status poller takes
 	// a report of the template for one of the spec while the generation is the Treebind's (status_poller.go).
-	templateGenerationAnnotation = "treebind.example.org/template-generation"
+	templateGenerationAnnotation = "treebind.github.io/template-generation"
 
 	// replacementWait is how long a replacement for a change of the operator's own counts against the limit, beyond the
 	// sync interval of its Treebind, when the new pod does not become ready. A new pod is ready after its first pull, which

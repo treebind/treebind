@@ -377,7 +377,7 @@ kubectl -n <namespace> exec <name>-sync-0 -- git --git-dir=/work/.treebind/git f
 kubectl -n <namespace> exec <name>-sync-0 -- git --git-dir=/work/.treebind/git show refs/treebind/local/00000001:sales.json
 ```
 
-`/work` is where the sync pod has the claim, unless `spec.target.mountPath` says otherwise. Compare what is printed with the file that
+`/work` is where the sync pod has the claim. Compare what is printed with the file that
 won, and change the file as you always do, in the application or with a commit. Your version becomes the repository's that way, and if you want
 parts of both, you see what you join.
 

@@ -58,7 +58,7 @@ import (
 // first away, so that the new sync pod has one place to go and the old one is not replaced by a change of the template.
 const (
 	// nodesSyncNodeLabel is the label of the workers that the sync pod of these specs may run on.
-	nodesSyncNodeLabel = "e2e.treebind.example.org/sync"
+	nodesSyncNodeLabel = "e2e.treebind.github.io/sync"
 	// lockWatch is the pod that prints the slots of the writer lock (lockWatchScript), on the second worker.
 	lockWatch = "lock-watch"
 

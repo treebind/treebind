@@ -93,7 +93,7 @@ func reportOf(holds bool, message string) *status.Report {
 // nothingAnswered is the message of a poll that got no answer.
 const nothingAnswered = "nothing answered"
 
-var sidecarTarget = statusclient.Target{Namespace: testNamespace, Name: testTreebindName, Audience: "treebind.example.org/apps/grafana"}
+var sidecarTarget = statusclient.Target{Namespace: testNamespace, Name: testTreebindName, Audience: "treebind.github.io/apps/grafana"}
 
 func TestThePollTakesTheReportOfTheSidecarThatHoldsTheLock(t *testing.T) {
 	agents := &podAgents{reports: map[string]*status.Report{

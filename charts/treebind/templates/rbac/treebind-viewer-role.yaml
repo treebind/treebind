@@ -21,7 +21,7 @@ metadata:
   name: {{ include "treebind.resourceName" (dict "suffix" "treebind-viewer-role" "context" $) }}
 rules:
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds
   verbs:
@@ -29,7 +29,7 @@ rules:
   - list
   - watch
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds/status
   verbs:

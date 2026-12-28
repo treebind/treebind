@@ -12,7 +12,7 @@ metadata:
     app.kubernetes.io/instance: {{ .Release.Name }}
   name: {{ include "treebind.resourceName" (dict "suffix" "sidecar" "context" $) }}
 webhooks:
-- name: pods.treebind.example.org
+- name: pods.treebind.github.io
   admissionReviewVersions:
   - v1
   clientConfig:
@@ -24,7 +24,7 @@ webhooks:
   matchPolicy: Equivalent
   objectSelector:
     matchExpressions:
-    - key: treebind.example.org/treebind
+    - key: treebind.github.io/treebind
       operator: Exists
   namespaceSelector:
     matchExpressions:

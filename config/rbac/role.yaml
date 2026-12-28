@@ -53,7 +53,7 @@ rules:
   - create
   - patch
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds
   verbs:
@@ -61,7 +61,7 @@ rules:
   - list
   - watch
 - apiGroups:
-  - treebind.example.org
+  - treebind.github.io
   resources:
   - treebinds/finalizers
   - treebinds/status

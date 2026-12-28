@@ -46,7 +46,6 @@ const (
 	testClaimName    = "grafana-data"
 	testTreebindName = "grafana"
 	testSyncName     = "grafana-sync"
-	testCustomPath   = "/data/grafana"
 	testNamespace    = "apps"
 	testPodName      = "grafana-sync-0"
 	// The field of the pod that the downward API gives its name from.
@@ -136,65 +135,50 @@ func TestDesiredStatefulSetVolumes(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		mountPath   string
 		auth        *treebindv1alpha1.AuthSpec
 		wantVolumes []corev1.Volume
 		wantMounts  []corev1.VolumeMount
 	}{
 		{
-			name:        "the claim is mounted at /work by default and nothing else is",
+			name:        "the claim is mounted at /work and nothing else is",
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: defaultMountPath}, keysMount},
-		},
-		{
-			name:        "a custom mountPath is used as given",
-			mountPath:   testCustomPath,
-			wantVolumes: []corev1.Volume{dataVolume, keysVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: testCustomPath}, keysMount},
-		},
-		{
-			name:        "a mountPath that is not in its shortest form is cleaned, as the agent needs it",
-			mountPath:   "/data//grafana/",
-			wantVolumes: []corev1.Volume{dataVolume, keysVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: testCustomPath}, keysMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount},
 		},
 		{
 			name:        "an empty auth block mounts nothing",
 			auth:        &treebindv1alpha1.AuthSpec{},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: defaultMountPath}, keysMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount},
 		},
 		{
 			name:        "an SSH key Secret is mounted read-only with mode 0444",
 			auth:        &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, sshVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: defaultMountPath}, keysMount, sshMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, sshMount},
 		},
 		{
 			// A directory and no subPath, so that the kubelet updates the token when the Secret changes (docs/adr/0049).
 			name:        "a token Secret is mounted read-only as a directory with mode 0444",
 			auth:        &treebindv1alpha1.AuthSpec{TokenSecretRef: tokenRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, tokenVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: defaultMountPath}, keysMount, tokenMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, tokenMount},
 		},
 		{
 			name:        "a known hosts ConfigMap is mounted read-only",
 			auth:        &treebindv1alpha1.AuthSpec{KnownHostsConfigMapRef: knownHostsRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, hostsVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: defaultMountPath}, keysMount, hostsMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, hostsMount},
 		},
 		{
-			name:        "both are mounted next to a custom mountPath",
-			mountPath:   testCustomPath,
+			name:        "both are mounted next to the claim",
 			auth:        &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, sshVolume, hostsVolume},
-			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: testCustomPath}, keysMount, sshMount, hostsMount},
+			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, sshMount, hostsMount},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			treebind := newTreebind(testTreebindName)
-			treebind.Spec.Target.MountPath = tt.mountPath
 			treebind.Spec.Repository.Auth = tt.auth
 
 			pod := mustDesiredStatefulSet(t, treebind, testImage).Spec.Template.Spec
@@ -442,20 +426,9 @@ func TestTemplateHash(t *testing.T) {
 	}{
 		{name: "the same input gives the same hash", mutate: none, image: testImage},
 		{
-			name:   "the default mountPath and an explicit /work are the same template",
-			mutate: func(tb *treebindv1alpha1.Treebind) { tb.Spec.Target.MountPath = defaultMountPath },
-			image:  testImage,
-		},
-		{
 			name:       "another image changes it",
 			mutate:     none,
 			image:      "example.com/treebind-agent:v2",
-			wantChange: true,
-		},
-		{
-			name:       "another mountPath changes it",
-			mutate:     func(tb *treebindv1alpha1.Treebind) { tb.Spec.Target.MountPath = testCustomPath },
-			image:      testImage,
 			wantChange: true,
 		},
 		{
@@ -641,11 +614,13 @@ func TestTemplateHashFollowsTheCapOnDeletions(t *testing.T) {
 //
 // Every sync pod now mounts the floor under its pull interval and is told where it is (docs/adr/0091), which
 // replaces every sync pod once more, at the upgrade that brings the agent that reads it. The hashes are of that too.
+//
+// The audience of the status token has the API group in its name (docs/adr/0118), and the claim is at /work for every
+// Treebind (docs/adr/0041). No pod is replaced for these two: every Treebind is created again under the new group.
 func TestATemplateWithoutListsIsTheOneOfTheOperatorBefore(t *testing.T) {
 	full := func() *treebindv1alpha1.Treebind {
 		treebind := newTreebind(testTreebindName)
 		treebind.Namespace = testNamespace
-		treebind.Spec.Target.MountPath = testCustomPath
 		treebind.Spec.Target.SubPath = subPathNested
 		treebind.Spec.Repository.URL = "ssh://git@example.com/acme/dashboards.git"
 		treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
@@ -660,9 +635,9 @@ func TestATemplateWithoutListsIsTheOneOfTheOperatorBefore(t *testing.T) {
 	}{
 		"a Treebind with the defaults": {
 			func() *treebindv1alpha1.Treebind { return newTreebind(testTreebindName) },
-			"bcffc7f3f1c679d57568056446c6b900ab5f47b388b38af38eb083cf94873de1",
+			"7ad9aa67748551a2882557a3817fde582e75d8989e88846d0fdc6af6cc085a48",
 		},
-		"a Treebind with every other field": {full, "9beff5e483875ef5c38b2eebf43ae99e5f3ce2b432c5842299f0fe02579fbdae"},
+		"a Treebind with every other field": {full, "ae7c26f80c3bb11959fb22534dc53bf1e7cc7d54e847cb281494c75097ecad6a"},
 	} {
 		for _, paths := range withoutLists() {
 			treebind := tt.treebind()
@@ -731,7 +706,6 @@ func TestAgentGetsNoKubernetesCredential(t *testing.T) {
 func TestAgentEnvironment(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	treebind.Namespace = testNamespace
-	treebind.Spec.Target.MountPath = testCustomPath
 
 	container, _ := agentContainer(t, treebind)
 
@@ -740,7 +714,7 @@ func TestAgentEnvironment(t *testing.T) {
 		{Name: "TREEBIND_NAMESPACE", ValueFrom: &corev1.EnvVarSource{
 			FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"},
 		}},
-		{Name: "TREEBIND_MOUNT_PATH", Value: testCustomPath},
+		{Name: "TREEBIND_MOUNT_PATH", Value: claimMountPath},
 		{Name: "TREEBIND_REPO_URL", Value: httpsRepositoryURL},
 		{Name: "TREEBIND_REPO_BRANCH", Value: branchMain},
 		{Name: "TREEBIND_SYNC_DIRECTION", Value: "bidirectional"},
@@ -749,7 +723,7 @@ func TestAgentEnvironment(t *testing.T) {
 		}},
 		{Name: "TREEBIND_STATUS_ADDR", Value: ":8080"},
 		{Name: "TREEBIND_STATUS_ISSUER", Value: testIssuer},
-		{Name: "TREEBIND_STATUS_AUDIENCE", Value: "treebind.example.org/" + testNamespace + "/" + testTreebindName},
+		{Name: "TREEBIND_STATUS_AUDIENCE", Value: "treebind.github.io/" + testNamespace + "/" + testTreebindName},
 		{Name: "TREEBIND_STATUS_SUBJECT", Value: testSubject},
 		{Name: "TREEBIND_STATUS_KEYS_FILE", Value: "/etc/treebind/status/jwks.json"},
 		{Name: "TREEBIND_PULL_FLOOR_FILE", Value: "/etc/treebind/status/pull-floor"},
@@ -808,45 +782,36 @@ func TestAgentEnvironmentWithEverySetting(t *testing.T) {
 // not cure that, so what the operator puts in the pod has to pass the agent's own
 // checks. This reads the environment the way the kubelet gives it to the agent.
 func TestTheAgentAcceptsTheEnvironmentItIsGiven(t *testing.T) {
-	for name, mountPath := range map[string]string{
-		"the default mount path": "",
-		"a custom one":           testCustomPath,
-		"one that is not clean":  "/work//data/",
-	} {
-		t.Run(name, func(t *testing.T) {
-			treebind := newTreebind(testTreebindName)
-			treebind.Namespace = testNamespace
-			treebind.Spec.Target.MountPath = mountPath
-			container, _ := agentContainer(t, treebind)
+	treebind := newTreebind(testTreebindName)
+	treebind.Namespace = testNamespace
+	container, _ := agentContainer(t, treebind)
 
-			env := map[string]string{}
-			for _, variable := range container.Env {
-				if variable.ValueFrom != nil {
-					env[variable.Name] = testNamespace // metadata.namespace, the only field the pod reads
-					continue
-				}
-				env[variable.Name] = variable.Value
-			}
-			config, err := agentconfig.FromEnv(func(name string) string { return env[name] })
+	env := map[string]string{}
+	for _, variable := range container.Env {
+		if variable.ValueFrom != nil {
+			env[variable.Name] = testNamespace // metadata.namespace, the only field the pod reads
+			continue
+		}
+		env[variable.Name] = variable.Value
+	}
+	config, err := agentconfig.FromEnv(func(name string) string { return env[name] })
 
-			if err != nil {
-				t.Fatalf("the agent refuses the environment of its own pod: %v", err)
-			}
-			if config.Namespace != testNamespace || config.Name != testTreebindName ||
-				config.StatusAudience != "treebind.example.org/"+testNamespace+"/"+testTreebindName {
-				t.Errorf("the agent reads %+v", config)
-			}
-			// The mount path in the environment is where the volume is mounted.
-			mounted := ""
-			for _, mount := range container.VolumeMounts {
-				if mount.Name == dataVolumeName {
-					mounted = mount.MountPath
-				}
-			}
-			if config.MountPath != mounted {
-				t.Errorf("the agent writes to %s, the claim is mounted at %s", config.MountPath, mounted)
-			}
-		})
+	if err != nil {
+		t.Fatalf("the agent refuses the environment of its own pod: %v", err)
+	}
+	if config.Namespace != testNamespace || config.Name != testTreebindName ||
+		config.StatusAudience != "treebind.github.io/"+testNamespace+"/"+testTreebindName {
+		t.Errorf("the agent reads %+v", config)
+	}
+	// The mount path in the environment is where the volume is mounted.
+	mounted := ""
+	for _, mount := range container.VolumeMounts {
+		if mount.Name == dataVolumeName {
+			mounted = mount.MountPath
+		}
+	}
+	if config.MountPath != mounted {
+		t.Errorf("the agent writes to %s, the claim is mounted at %s", config.MountPath, mounted)
 	}
 }
 
@@ -886,7 +851,7 @@ func TestEveryAgentIsCalledWithItsOwnAudience(t *testing.T) {
 	if len(audiences) != 3 {
 		t.Errorf("two Treebinds share an audience: %v", audiences)
 	}
-	if want := "treebind.example.org/" + first.Namespace + "/first"; statusAudience(first) != want {
+	if want := "treebind.github.io/" + first.Namespace + "/first"; statusAudience(first) != want {
 		t.Errorf("audience = %s, want %s", statusAudience(first), want)
 	}
 }

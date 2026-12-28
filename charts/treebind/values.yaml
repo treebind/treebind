@@ -296,7 +296,7 @@ certManager:
   enabled: false
 
 ## The webhook that puts the agent into the pods of an application that carry the label
-## treebind.example.org/treebind, for a Treebind with spec.placement.mode: sidecar. Without it a
+## treebind.github.io/treebind, for a Treebind with spec.placement.mode: sidecar. Without it a
 ## Treebind in that mode finds no pod with the agent in it and says so in Ready.
 ##
 ## Every replica of the operator makes the certificate of the webhook itself, in memory, and puts its

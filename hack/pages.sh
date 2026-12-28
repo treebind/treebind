@@ -25,7 +25,7 @@ QUICKSTART=docs/quickstart.md
 
 PUBLISHED_CHART=oci://ghcr.io/treebind/charts/treebind
 NAMESPACE=treebind-system
-CRD=treebinds.treebind.example.org
+CRD=treebinds.treebind.github.io
 # The namespaces that the pages make.
 PAGE_NAMESPACES=(demo git-server)
 

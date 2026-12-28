@@ -319,14 +319,6 @@ type TargetSpec struct {
 	// +kubebuilder:validation:XValidation:rule="!self.endsWith('/') && !('.' in self.split('/')) && !('.git' in self.split('/'))",message="subPath must not end with '/' or contain a '.' or '.git' segment"
 	// +kubebuilder:validation:XValidation:rule="self.split('/')[0] != '.treebind'",message="subPath must not start with '.treebind', which the sync agent keeps for its own state"
 	SubPath string `json:"subPath,omitempty"`
-
-	// mountPath is where the claim is mounted inside the sync container. It
-	// does not affect where the application mounts the claim.
-	// +optional
-	// +kubebuilder:validation:MaxLength=1024
-	// +kubebuilder:validation:XValidation:rule="self.startsWith('/') && !('..' in self.split('/'))",message="mountPath must be an absolute path without '..'"
-	// +kubebuilder:validation:XValidation:rule="!self.contains('//') && !('.' in self.split('/')) && !self.matches('^/(bin|dev|etc|home|ko-app|lib|lib64|proc|root|run|sbin|sys|tmp|usr)(/|$)') && !self.matches('^/(var(/run)?/?)?$') && !self.startsWith('/var/run/')",message="mountPath must not be '/', hold '//' or a '.' segment, or be on or above a directory of the agent image such as /etc, /usr or /ko-app: the files of the claim would take the place of the agent's programs, certificates or credentials"
-	MountPath string `json:"mountPath,omitempty"`
 }
 
 // SyncSpec controls when and in which direction files are synced.
@@ -341,7 +333,7 @@ type SyncSpec struct {
 	// +kubebuilder:default="30s"
 	// +kubebuilder:validation:Type=string
 	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1s')",message="interval must be at least 1s"
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('5s')",message="interval must be at least 5s"
 	Interval *metav1.Duration `json:"interval,omitempty"`
 
 	// maxDeletions is the most files that one update may remove from the directory. An update that
@@ -766,7 +758,7 @@ type HookSecretRef struct {
 type PlacementSpec struct {
 	// mode is standalone to run the sync pod on its own, or sidecar to run the
 	// sync container inside the application's pods, which have the label
-	// treebind.example.org/treebind with the name of the Treebind as its value. The
+	// treebind.github.io/treebind with the name of the Treebind as its value. The
 	// operator then makes no sync pod: a pod of the application that has the label is
 	// the one that gets the container, and the Ready condition says when none does.
 	// A claim that asks for ReadWriteOncePod can be used this way. The fields of
@@ -924,6 +916,7 @@ type NetworkSpec struct {
 // TreebindSpec defines the desired state of Treebind.
 // +kubebuilder:validation:XValidation:rule="!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.httpsProxy) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')",message="agent.network.httpsProxy needs an https:// url: ssh does not go through a proxy"
 // +kubebuilder:validation:XValidation:rule="!has(self.agent) || !has(self.agent.network) || !has(self.agent.network.caBundleConfigMapRef) || (isURL(self.repository.url) && url(self.repository.url).getScheme() == 'https')",message="agent.network.caBundleConfigMapRef needs an https:// url: ssh checks the host key of known_hosts, not a certificate"
+// +kubebuilder:validation:XValidation:rule="!has(self.commit) || self.sync.direction == 'bidirectional'",message="commit is only for a bidirectional Treebind: a Treebind that only pulls makes no commits"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.existingFiles) || self.sync.existingFiles != 'commit' || self.sync.direction == 'bidirectional'",message="sync.existingFiles commit needs sync.direction bidirectional: a Treebind that only pulls commits nothing"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.pullRequest) || self.sync.direction == 'bidirectional'",message="sync.pullRequest needs sync.direction bidirectional: the pull request is of the commits that the agent makes, and a Treebind that only pulls makes none"
 // +kubebuilder:validation:XValidation:rule="!has(self.sync.pullRequest) || (has(self.repository.auth) && has(self.repository.auth.githubApp))",message="sync.pullRequest needs repository.auth.githubApp: the pull request is made with the token of the App, which has the permission to make pull requests"
@@ -1170,10 +1163,6 @@ const (
 	// sync objects. The message carries the error, and the sync pod count says
 	// nothing until a reconcile succeeds.
 	ReasonReconcileFailed = "ReconcileFailed"
-	// ReasonUnsupportedRepositoryScheme means spec.repository.url has the scheme http,
-	// which the sync agent refuses at start. The operator creates no sync pod for it and
-	// leaves one that exists as it is, and the message says to use ssh:// or https://.
-	ReasonUnsupportedRepositoryScheme = "UnsupportedRepositoryScheme"
 	// ReasonGitHubAppHostNotAllowed means spec.repository.auth.githubApp is set for a repository whose host is not one that the
 	// installation of the operator allows an App to be used with: github.com, the hosts under ghe.com, and the ones that
 	// the setting agent.githubAppHosts names. The JWT of an App is not narrowed to a repository, so it does not go to a

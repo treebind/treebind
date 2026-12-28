@@ -37,7 +37,7 @@ import (
 
 const (
 	testToken    = "operator-token-s3cret"
-	testAudience = "treebind.example.org/apps/grafana"
+	testAudience = "treebind.github.io/apps/grafana"
 	appsNS       = "apps"
 	grafanaName  = "grafana"
 

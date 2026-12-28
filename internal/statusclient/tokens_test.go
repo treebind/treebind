@@ -229,9 +229,9 @@ func TestEveryAudienceHasItsOwnToken(t *testing.T) {
 	tokens := newTestTokens(api, newFakeClock())
 	ctx := context.Background()
 
-	one, _ := tokens.Token(ctx, "treebind.example.org/apps/one")
-	two, _ := tokens.Token(ctx, "treebind.example.org/apps/two")
-	oneAgain, _ := tokens.Token(ctx, "treebind.example.org/apps/one")
+	one, _ := tokens.Token(ctx, "treebind.github.io/apps/one")
+	two, _ := tokens.Token(ctx, "treebind.github.io/apps/two")
+	oneAgain, _ := tokens.Token(ctx, "treebind.github.io/apps/one")
 
 	if one == two || !strings.HasSuffix(one, "/one") || !strings.HasSuffix(two, "/two") {
 		t.Errorf("tokens = %q and %q, want one for each audience", one, two)
@@ -245,20 +245,20 @@ func TestForgettingATokenAsksForANewOneOnlyForThatAudience(t *testing.T) {
 	api := &tokenAPI{}
 	tokens := newTestTokens(api, newFakeClock())
 	ctx := context.Background()
-	first, _ := tokens.Token(ctx, "treebind.example.org/apps/one")
-	other, _ := tokens.Token(ctx, "treebind.example.org/apps/two")
+	first, _ := tokens.Token(ctx, "treebind.github.io/apps/one")
+	other, _ := tokens.Token(ctx, "treebind.github.io/apps/two")
 
-	tokens.Forget("treebind.example.org/apps/one", first)
+	tokens.Forget("treebind.github.io/apps/one", first)
 
-	renewed, _ := tokens.Token(ctx, "treebind.example.org/apps/one")
-	kept, _ := tokens.Token(ctx, "treebind.example.org/apps/two")
+	renewed, _ := tokens.Token(ctx, "treebind.github.io/apps/one")
+	kept, _ := tokens.Token(ctx, "treebind.github.io/apps/two")
 	if renewed == first {
 		t.Error("the token that was forgotten came back")
 	}
 	if kept != other {
 		t.Error("the token of another audience was forgotten with it")
 	}
-	tokens.Forget("treebind.example.org/apps/never-asked", "no token") // must not panic
+	tokens.Forget("treebind.github.io/apps/never-asked", "no token") // must not panic
 }
 
 func TestForgettingAFormerTokenKeepsTheCurrentOne(t *testing.T) {
@@ -321,26 +321,26 @@ func TestTokensThatRanOutAreForgottenWhenAnotherIsKept(t *testing.T) {
 	api, clock := &tokenAPI{}, newFakeClock()
 	tokens := newTestTokens(api, clock)
 	ctx := context.Background()
-	if _, err := tokens.Token(ctx, "treebind.example.org/apps/gone"); err != nil {
+	if _, err := tokens.Token(ctx, "treebind.github.io/apps/gone"); err != nil {
 		t.Fatal(err)
 	}
 
 	clock.Advance(TokenLifetime - time.Second) // not over, but past the renewal
-	if _, err := tokens.Token(ctx, "treebind.example.org/apps/new"); err != nil {
+	if _, err := tokens.Token(ctx, "treebind.github.io/apps/new"); err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := tokens.kept["treebind.example.org/apps/gone"]; !kept {
+	if _, kept := tokens.kept["treebind.github.io/apps/gone"]; !kept {
 		t.Error("a token that has not run out was forgotten")
 	}
 
 	clock.Advance(tokenPruneEvery)
-	if _, err := tokens.Token(ctx, "treebind.example.org/apps/newer"); err != nil {
+	if _, err := tokens.Token(ctx, "treebind.github.io/apps/newer"); err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := tokens.kept["treebind.example.org/apps/gone"]; kept {
+	if _, kept := tokens.kept["treebind.github.io/apps/gone"]; kept {
 		t.Error("a token that ran out is still kept, so the tokens of deleted Treebinds pile up")
 	}
-	if _, kept := tokens.kept["treebind.example.org/apps/newer"]; !kept {
+	if _, kept := tokens.kept["treebind.github.io/apps/newer"]; !kept {
 		t.Error("the token that was just asked for was forgotten")
 	}
 }
@@ -351,7 +351,7 @@ func TestTokensAreSafeToAskForFromManyGoroutines(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 40 {
 		wg.Go(func() {
-			audience := fmt.Sprintf("treebind.example.org/apps/%d", i%8)
+			audience := fmt.Sprintf("treebind.github.io/apps/%d", i%8)
 			if _, err := tokens.Token(context.Background(), audience); err != nil {
 				t.Error(err)
 			}
@@ -369,7 +369,7 @@ func TestTokensCarryTheNamespaceOfTheOperatorAndNotOfTheTreebind(t *testing.T) {
 	api := &tokenAPI{}
 	tokens := newTestTokens(api, newFakeClock())
 
-	if _, err := tokens.Token(context.Background(), "treebind.example.org/elsewhere/x"); err != nil {
+	if _, err := tokens.Token(context.Background(), "treebind.github.io/elsewhere/x"); err != nil {
 		t.Fatal(err)
 	}
 	if got := api.asked()[0].account.namespace; got != operatorNamespace {

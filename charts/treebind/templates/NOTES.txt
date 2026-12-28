@@ -15,18 +15,27 @@ This chart comes from a checkout, and no release has published an image with the
 Build the images and give them to the chart with manager.image.* and agent.image.* (docs/development.md).
 {{- end }}
 {{- end }}
+{{- /* Only with crd.enabled: whoever installs without the CRD may have no right to read one, and lookup would then fail the upgrade. */}}
+{{- if and .Values.crd.enabled (lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "treebinds.treebind.example.org") }}
+
+THE API GROUP HAS CHANGED, and this cluster has the old one. The operator does not know the Treebinds
+of treebind.example.org any more: their sync pods go on, and their status stands still.
+Create them again in the group treebind.github.io. Your files and claims stay as they are:
+
+  https://github.com/treebind/treebind/blob/main/docs/new-api-group.md
+{{- end }}
 
 To verify the installation:
 
   kubectl -n {{ .Release.Namespace }} get pods
-  kubectl get crd treebinds.treebind.example.org
+  kubectl get crd treebinds.treebind.github.io
 {{- if .Values.crd.enabled }}
 {{- if .Values.crd.keep }}
 
 The CRD is kept when you uninstall the release (crd.keep), and so are the Treebinds and their
 sync pods. To remove them as well, delete the Treebinds and then the CRD:
 
-  kubectl delete crd treebinds.treebind.example.org
+  kubectl delete crd treebinds.treebind.github.io
 {{- end }}
 {{- end }}
 

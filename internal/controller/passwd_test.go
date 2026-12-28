@@ -36,7 +36,6 @@ func arbitraryUserIDSettings() agentSettings {
 // passwdTreebinds are a Treebind as it comes and one with an SSH key, which has more volumes.
 func passwdTreebinds() map[string]*treebindv1alpha1.Treebind {
 	withAuth := newTreebind(testTreebindName)
-	withAuth.Spec.Target.MountPath = testCustomPath
 	withAuth.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(),
 	}

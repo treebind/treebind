@@ -63,8 +63,8 @@ func testConfigurationObject() *admissionregistrationv1.MutatingWebhookConfigura
 	return &admissionregistrationv1.MutatingWebhookConfiguration{
 		ObjectMeta: metav1.ObjectMeta{Name: testConfiguration},
 		Webhooks: []admissionregistrationv1.MutatingWebhook{
-			{Name: "pods.treebind.example.org"},
-			{Name: "more.treebind.example.org"},
+			{Name: "pods.treebind.github.io"},
+			{Name: "more.treebind.github.io"},
 		},
 	}
 }

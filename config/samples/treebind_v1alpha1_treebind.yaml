@@ -1,4 +1,4 @@
-apiVersion: treebind.example.org/v1alpha1
+apiVersion: treebind.github.io/v1alpha1
 kind: Treebind
 metadata:
   labels:
@@ -30,7 +30,6 @@ spec:
   target:
     claimName: grafana-data
     subPath: dashboards
-    mountPath: /work
   sync:
     direction: bidirectional
     interval: 30s

@@ -31,7 +31,7 @@ turned on (`receiver.enabled`): both replicas serve it, since a Service sends a 
 ## How failover works
 
 Every replica runs with `--leader-elect`. It asks for a Lease named
-`c4984a8a.example.org` in the namespace the operator runs in. The replica that holds
+`c4984a8a.treebind.github.io` in the namespace the operator runs in. The replica that holds
 it reconciles and renews it; the others keep trying to take it. The Role that allows
 this is namespaced, so leader election adds no cluster-wide permission.
 

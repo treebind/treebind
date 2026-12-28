@@ -66,7 +66,7 @@ const (
 	knownHostFile = "/etc/treebind/known-hosts/known_hosts"
 	keysFile      = "/etc/treebind/status/jwks.json"
 	issuer        = "https://kubernetes.default.svc.cluster.local"
-	audience      = "treebind.example.org/footprint/footprint"
+	audience      = "treebind.github.io/footprint/footprint"
 	subject       = "system:serviceaccount:treebind-system:treebind-controller-manager"
 	// tail is how long a phase of a sync goes on after the change has arrived, for what the agent does after it.
 	tail = 5 * time.Second

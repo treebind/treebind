@@ -12,6 +12,7 @@
   application, from the API server and with no watch, so that the sync pod follows an application that moved
 - Extended by: [0069](0069-a-repository-is-never-reached-over-plain-http.md), after which the API refuses `http://`, and
   `UnsupportedRepositoryScheme` is for a Treebind that was stored with such an address before
+- Superseded in part by: [0118](0118-the-api-group-is-treebind-github-io.md), which takes `UnsupportedRepositoryScheme` out
 
 ## Context
 

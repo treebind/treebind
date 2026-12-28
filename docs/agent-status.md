@@ -430,7 +430,7 @@ While a Treebind waits, its sync pod runs on with the agent image and the settin
 - `Ready` stays `True`, and its message says that a change of the operator's own waits to replace the sync pod, and how
   many are replaced at a time.
 - `Synced`, `Conflict`, `FilesLeftOut`, `GitHostReachable`, `VolumeRoomLow`, `PullsDelayed` and `HookFailed` go on saying what the pod reports, and not `AgentOutdated`: the
-  template that it runs is of the current spec. The annotation `treebind.example.org/template-generation` of the
+  template that it runs is of the current spec. The annotation `treebind.github.io/template-generation` of the
   StatefulSet `<name>-sync` names the generation of the Treebind whose spec its template is of. At the upgrade from a
   release older than 0.0.1-alpha.6, whose templates are others, the operator cannot tell that, and a Treebind that waits
   says `AgentOutdated` until its turn.
@@ -445,13 +445,13 @@ A new issuer or service account of the operator's token (`--status-issuer`, `--s
 chart's service account) replaces every sync pod at once: an agent checks the token against the ones of its template, so a
 pod that waited for its turn would refuse the operator, and its Treebind would say `AgentUnreachable` until then.
 
-The operator keeps what it replaces on the StatefulSets (the annotation `treebind.example.org/replacing-until`), so an
+The operator keeps what it replaces on the StatefulSets (the annotation `treebind.github.io/replacing-until`), so an
 operator that restarts, or another replica that takes the lead, goes on where the one before stopped. To see which sync
 pods are being replaced:
 
 ```sh
 kubectl get statefulsets -A -l app.kubernetes.io/managed-by=treebind-operator \
-  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.example\.org/replacing-until'
+  -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image,REPLACING-UNTIL:.metadata.annotations.treebind\.github\.io/replacing-until'
 ```
 
 The rest of this section is about the upgrades to the releases that changed the template or the API.
@@ -461,7 +461,7 @@ gains the variable `TREEBIND_TEMPLATE_HASH`, the hash of the rest of the templat
 can tell a report of the current spec from one of the spec before. While a pod is replaced `Ready` says `SyncPodNotReady`, and
 `Synced`, `Conflict`, `FilesLeftOut`, `GitHostReachable`, `VolumeRoomLow`, `PullsDelayed` and `HookFailed` turn `Unknown` until the new pod has pulled: with `AgentOutdated` while the operator reads the old pod,
 and with `SyncPending` once it reads the new one. After that no pod is replaced for a change that the agent does not see, such as
-writing out `mountPath: /work`, which is the default.
+writing out a value that is the default.
 
 A setting of the operator that changes the pod template of every Treebind replaces every sync pod once too, a few at a
 time as above: a new agent image, and turning `AGENT_ARBITRARY_USER_ID` (the chart value `agent.arbitraryUserID`) on or off
@@ -645,7 +645,6 @@ says `the loop of the agent did not beat within what it promised`, with how late
 | The same, for longer | No pull has passed | The `Pull` check: its reason says what is in the way, and [pulling](pull.md) says what to do |
 | The same, with `BranchGone` | The repository has no such branch, or no commit at all yet | Put a commit on the branch, or set `spec.repository.branch` to one that exists. A Treebind that syncs in both directions turns ready by itself when its first commit is pushed |
 | The same, and the `Pull` check is `Skipped` with `NotChecked` | The volume, the lock or the checkout has not passed | The check that failed, in the same report |
-| There is no sync pod, and `Ready` is `False` with `UnsupportedRepositoryScheme` | `spec.repository.url` has the scheme `http://`, which the agent refuses, so the operator creates no sync pod. The API refuses such an address now, so only a Treebind that was stored with one before has it. A sync pod that the Treebind had is left as it was, and `Synced` says `AgentOutdated` for it | Use an `ssh://` or `https://` address: [the checkout](checkout.md#things-to-know) says why |
 | There is no sync pod, and `Ready` is `False` with `GitHubAppHostNotAllowed` | The Treebind uses a [GitHub App](credentials.md#the-hosts-an-app-may-be-used-with), and the host of `spec.repository.url` is not `github.com`, a host under `ghe.com`, or one that the installation names in `agent.githubAppHosts`. The operator creates or changes no sync object, and a sync pod that the Treebind had is left as it was | Ask whoever installed the operator to name the host in `agent.githubAppHosts`, or use a host that is allowed |
 | There is no sync pod, and `Ready` is `False` with `GitHubAppNetworkNotAllowed` | The Treebind uses a [GitHub App](credentials.md#the-hosts-an-app-may-be-used-with) and names both `spec.agent.network.httpsProxy` and `spec.agent.network.caBundleConfigMapRef`, which together could read the JWT of the App. The operator creates or changes no sync object, and a sync pod that the Treebind had is left as it was | Leave one of the two out, or ask whoever installed the operator to set `*` in `agent.githubAppHosts` |
 | There is no new sync pod, and `Ready` is `False` with `UnsupportedAgentUser` | `spec.agent.runAsUser` is `0`, and the sync pod does not run as root. The operator creates or changes no sync object, and a sync pod that the Treebind had is left as it was and runs on: `Synced` and `Conflict` turn `Unknown` with `AgentOutdated`, since its reports are of the template before | Set another user, or leave `runAsUser` out ([the overrides of the sync pod](pod-security.md#the-overrides-of-specagent)) |

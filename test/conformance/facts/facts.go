@@ -57,7 +57,7 @@ const DefaultReportDir = "conformance-report"
 
 // RunLabel is the label that every namespace of a run has, with the id of the run as its value. A run that was killed leaves its
 // namespaces, and they are found and removed by it (docs/conformance.md).
-const RunLabel = "treebind.example.org/conformance-run"
+const RunLabel = "treebind.github.io/conformance-run"
 
 // ConfigFromEnv reads the configuration of a run. get is os.Getenv; base is the directory of the repository, which a relative
 // REPORT_DIR is relative to, because the person who ran make is in it and the tests are not.

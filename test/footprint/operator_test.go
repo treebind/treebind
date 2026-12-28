@@ -55,7 +55,7 @@ const (
 	operatorNamespace = "treebind-system"
 	operatorAccount   = "treebind-controller-manager"
 	// leaseName is the LeaderElectionID of cmd/operator.
-	leaseName = "c4984a8a.example.org"
+	leaseName = "c4984a8a.treebind.github.io"
 	namespace = "footprint"
 )
 

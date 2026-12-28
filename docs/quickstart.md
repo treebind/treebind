@@ -33,7 +33,7 @@ kind create cluster --name treebind
 
 <!-- tested: install -->
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.4 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.5 \
   --namespace treebind-system --create-namespace --wait
 ```
 

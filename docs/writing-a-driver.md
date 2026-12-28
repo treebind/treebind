@@ -156,7 +156,7 @@ The bridge cannot see that one of these is broken, and changes get lost then. [`
 
 ## Try it
 
-> **Not in a release yet.** `check` comes with the release after `v0.1.0-beta.4`.
+> **New in `v0.1.0-beta.5`.** The bridge of an earlier release does not have `check`.
 
 `check` uses the driver of the settings as the bridge does, and says which rule it breaks. Run it in the container of the bridge, with an application for tests
 in which nobody works at that moment:

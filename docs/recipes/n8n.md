@@ -97,7 +97,7 @@ spec:
       terminationGracePeriodSeconds: 240
       initContainers:
       - name: install-the-bridge
-        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.4
+        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.5
         args: [install, /bridge]
         volumeMounts:
         - {name: program, mountPath: /bridge}

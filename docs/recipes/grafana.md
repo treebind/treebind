@@ -172,7 +172,7 @@ spec:
       securityContext: {runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, fsGroupChangePolicy: OnRootMismatch}
       containers:
       - name: bridge
-        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.4
+        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.5
         args: [run]
         env:
         - {name: GRAFANA_URL, value: "http://grafana:3000"}

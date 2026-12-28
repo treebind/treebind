@@ -3,14 +3,15 @@
 Treebind talks plain Git, over ssh or https, so any host that speaks it should work. CI runs against a Git server of its own. This
 page says which real hosts a release was run against, and what they did.
 
-| Host | Way in | Treebind version | Date | Result | From the application to Git | From Git to the application |
+| Host | Way in | Version | Date | Result | To Git | From Git |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | github.com | ssh, a key | v0.1.0-beta.4 | 2026-12-27 | Passed | 7 s | 7 s |
 | github.com | https, a token | v0.1.0-beta.4 | 2026-12-27 | Passed | 6 s | 6 s |
 | gitlab.com | | | | Not tested ([#412](https://github.com/treebind/treebind/issues/412)) | | |
 
-*Passed* means that every step of [the run](#what-the-run-does) passed. The last two columns are how long one change took in that
-run, with an `interval` of 15 seconds and a `settleTime` of 2 seconds. They are one measure each, not a promise.
+*Passed* means that every step of [the run](#what-the-run-does) passed. The last two columns are how long one change took from the application
+to Git and from Git to the application, with an `interval` of 15 seconds and a `settleTime` of 2 seconds. They are one measure each, not a
+promise.
 
 The key was a deploy key of the repository. The token was one that a GitHub App made, given to the Treebind as any other token.
 

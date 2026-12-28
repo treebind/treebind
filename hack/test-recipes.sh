@@ -242,8 +242,6 @@ recipe_n8n() {
 # workflow of the page with other names, since n8n publishes only one workflow for a path. The bridge beside it may commit it, so nothing counts commits after this.
 check_the_driver_of_n8n() {
   local workflow version
-  # The bridge of v0.1.0-beta.4 does not have the command.
-  [ "$RELEASED" != 1 ] || return 0
   step "trying the driver of n8n"
   workflow="$("$KUBECTL" -n git-server exec deploy/git-server -- su git -c 'git -C /srv/git/workflows.git show main:hello.json' | sed 's/"hello"/"checked"/g')"
   for version in one two; do
@@ -273,10 +271,8 @@ recipe_grafana() {
   sleep 70
   commits="$(commits_of alerting)"
   [ "$commits" = 3 ] || fail "the branch has $commits commits"
-  if [ "$RELEASED" != 1 ]; then
-    step "trying the driver of Grafana, which only reads"
-    "$KUBECTL" -n demo exec deploy/grafana-bridge -- /ko-app/bridge check
-  fi
+  step "trying the driver of Grafana, which only reads"
+  "$KUBECTL" -n demo exec deploy/grafana-bridge -- /ko-app/bridge check
   run "$page" clean-up
 }
 

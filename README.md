@@ -36,7 +36,7 @@ Treebind puts such a directory under Git, **in both directions**:
 - A user saves an automation in the application, and Treebind commits and pushes it.
 - Someone merges a change in Git, and Treebind writes it into the application's directory. If the application does not notice new files by itself, Treebind can [tell it to reload](docs/reload-hook.md).
 
-**An application fits when saving in it changes a file**, as Home Assistant and Node-RED do. For n8n, which saves to a database, there is [a bridge](docs/bridge.md). Grafana saves the edits of its UI to a database too, so with Grafana only the changes from Git arrive. [Is it right for me?](docs/when-to-use.md)
+**An application fits when saving in it changes a file**, as Home Assistant and Node-RED do. For one that saves to a database there is [the bridge](docs/bridge.md), which turns what is in there into files: the workflows of n8n in both directions, and the alert rules of Grafana one way, to Git. For another application with an API, [write a driver](docs/writing-a-driver.md). [Is it right for me?](docs/when-to-use.md)
 
 ## How it works
 
@@ -169,6 +169,7 @@ The same pages are a [site with a menu and search](https://treebind.github.io/tr
 | Get started | [Quickstart](docs/quickstart.md) · [Add it to an application that you already run](docs/recipes/existing-application.md) · [Credentials](docs/credentials.md) · [Reaching a Git host: your own authority, a proxy, port 443](docs/restricted-networks.md) · [Examples](#examples) |
 | Writing a Treebind | [API reference](docs/api-reference.md): every field, with its type, default and validation · [API versioning and deprecation](docs/api-versioning.md): what may change, and how you are told |
 | How the sync behaves | [Pulling](docs/pull.md) · [Pulling at once: the webhook of the Git host](docs/webhook.md) · [Local changes and commits](docs/local-changes.md) · [The agent in your pods](docs/sidecar.md) · [Pull requests](docs/pull-requests.md) · [Conflicts](docs/conflicts.md) · [Deletion guard](docs/deletion-guard.md) · [Echo loops](docs/echo-loops.md) |
+| Applications with a database | [The bridge](docs/bridge.md) · [Write a driver for an application](docs/writing-a-driver.md) |
 | When something is wrong | [Recovering from a conflict or a rejected push](docs/recovering-from-a-conflict-or-a-rejected-push.md) · [Reading the agent's status](docs/agent-status.md) · [Pausing the sync to work on the volume](docs/suspend.md) · [A drained or lost node](docs/node-loss-and-drain.md) · [Host keys and their rotation](docs/host-keys.md) · [Network policies and service meshes](docs/network-policies.md) |
 | Running it | [Operator replicas](docs/operator-replicas.md) · [RBAC](docs/rbac.md) · [Pod Security and file ownership](docs/pod-security.md) · [Metrics and events](docs/metrics-and-events.md) · [Deleting a Treebind](docs/deleting-a-treebind.md) · [Kubernetes versions](docs/kubernetes-support.md) · [Storage support](docs/storage-support.md) · [Git hosts](docs/git-hosts.md) · [Footprint](docs/footprint.md) · [Threat model](docs/threat-model.md) · [Trying it on EKS, AKS or GKE](docs/cloud-smoke-test.md) |
 | Design decisions | [Architecture decision records](docs/adr/README.md) |

@@ -9,8 +9,8 @@ Treebind keeps a directory on a [Kubernetes](https://kubernetes.io/) volume clai
 Use it when an application keeps what you care about as text files, people change them through the application, and you
 want those changes in Git as well as changes from Git in the application. That is `direction: bidirectional`.
 
-The question to ask is whether a file changes when you save in the application. Treebind sees files and nothing else, so
-a change that the application saves only to a database does not reach Git as text. Places to look:
+The question to ask is whether a file changes when you save in the application. Treebind sees files and nothing else.
+Places to look:
 
 - [Home Assistant](https://www.home-assistant.io/): its automation editor
   [writes to `automations.yaml`](https://www.home-assistant.io/docs/automation/yaml/). The same page says not to edit that
@@ -20,6 +20,11 @@ a change that the application saves only to a database does not reach Git as tex
   [Projects](https://nodered.org/docs/user-guide/projects/), which commits, pushes and pulls from the editor. Look at that
   first.
 - Applications that keep their content as Markdown files.
+
+**An application that saves to a database needs [the bridge](bridge.md) as well.** It runs beside the application and turns what is in the
+database into files. It knows the workflows of [n8n](recipes/n8n.md), in both directions, and the alert rules of
+[Grafana](recipes/grafana.md), one way, to Git. For another application with an API you can
+[write a driver](writing-a-driver.md).
 
 Provisioned [Grafana](https://grafana.com/) dashboard JSON is only half a fit. Treebind can bring changes from Git to the
 files, but Grafana
@@ -56,7 +61,8 @@ Before you point Treebind at a real directory:
   files of an OCI image or artifact in a Pod, if your container runtime supports it.
 - **The application has a Git integration that understands its data.** Use that.
   [Grafana Git Sync](https://grafana.com/docs/grafana/latest/as-code/git-sync/) works in both directions, from the UI and
-  from the repository, and can require pull requests. It syncs dashboards and folders, and no alerts or data sources. Treebind can open a [pull request](pull-requests.md) for what the
+  from the repository, and can require pull requests. It syncs dashboards and folders, and no alerts or data sources:
+  for the alert rules there is [the bridge](bridge.md#the-alert-rules-of-grafana). Treebind can open a [pull request](pull-requests.md) for what the
   application changed, but it does not review it, and when both sides changed a file, [one whole file wins](conflicts.md).
 - **The data is large, binary or changes all the time.** Treebind fetches
   [the whole history of the branch](checkout.md#memory-and-room-for-a-large-repository) to the volume, does not commit a

@@ -17,6 +17,10 @@ updates:
     # `make secret-rules`, and not by a pull request of its own.
     ignore:
       - dependency-name: github.com/zricethezav/gitleaks/v8
+      # controller-runtime is built for one minor version of the modules of Kubernetes, and brings it with it. A newer one than that
+      # is not tried with it, and may ask for a newer Go too. Their patches still come.
+      - dependency-name: k8s.io/*
+        update-types: [version-update:semver-major, version-update:semver-minor]
     groups:
       go-modules:
         patterns: ["*"]

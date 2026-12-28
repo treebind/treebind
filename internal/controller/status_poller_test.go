@@ -917,7 +917,8 @@ var _ = Describe("The status poller", func() {
 			// of the same template is of the new generation.
 			same := get()
 			generation := same.Generation
-			same.Spec.Target.MountPath = defaultMountPath
+			// An empty block gets the default limit of commits, which the agent has by itself.
+			same.Spec.Commit = &treebindv1alpha1.CommitSpec{}
 			Expect(k8sClient.Update(ctx, same)).To(Succeed())
 			Expect(get().Generation).To(BeNumerically(">", generation))
 			poll()

@@ -142,7 +142,7 @@ func sidecarWithoutHash(treebind *treebindv1alpha1.Treebind, agent agentSettings
 		Env:           pieces.env,
 		Ports:         []corev1.ContainerPort{{Name: sidecarPortName, ContainerPort: sidecarStatusPort, Protocol: corev1.ProtocolTCP}},
 		LivenessProbe: statusProbeOn(status.HealthPath, intstr.FromInt32(sidecarStatusPort)),
-		VolumeMounts:  append([]corev1.VolumeMount{{Name: dataVolumeName, MountPath: pieces.mountPath}}, pieces.mounts...),
+		VolumeMounts:  append([]corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}}, pieces.mounts...),
 		Resources:     resources,
 		SecurityContext: &corev1.SecurityContext{
 			AllowPrivilegeEscalation: &noEscalation,

@@ -26,14 +26,11 @@ import (
 )
 
 // refusal is the Ready condition of a Treebind that the operator makes no sync pod for, and nil for one that it does, in the order
-// of what is checked: an address that the agent refuses at start, so that a pod made for one would only crash
-// (repository_scheme.go), a user that the kubelet would refuse, because the pod keeps runAsNonRoot (agent_overrides.go), and a
+// of what is checked: a user that the kubelet would refuse, because the pod keeps runAsNonRoot (agent_overrides.go), and a
 // GitHub App on a host, or with a route, that the installation does not allow.
 func (r *TreebindReconciler) refusal(treebind *treebindv1alpha1.Treebind) *metav1.Condition {
 	var refused metav1.Condition
 	switch {
-	case usesPlainHTTP(treebind.Spec.Repository.URL):
-		refused = unsupportedRepositorySchemeCondition(treebind.Generation)
 	case runsAsRoot(treebind.Spec.Agent):
 		refused = unsupportedAgentUserCondition(treebind.Generation)
 	case usesGitHubAppOnAHostNotAllowed(treebind, r.GitHubAppHosts):

@@ -187,7 +187,7 @@ const (
 	// server fills in.
 	DefaultSyncInterval = 30 * time.Second
 	// MinSyncInterval is the shortest interval the CRD admits.
-	MinSyncInterval = time.Second
+	MinSyncInterval = 5 * time.Second
 	// DefaultSettleTime and MinSettleTime are the default and the least of spec.sync.settleTime, which a
 	// test holds to what the API server does.
 	DefaultSettleTime = 5 * time.Second
@@ -1023,8 +1023,7 @@ const (
 
 // CheckRepositoryURL returns the scheme of the address of a repository, or the reason it
 // cannot be synced with. It is not stricter than the CRD: a value that the API server accepts
-// and the agent refuses leaves a sync pod that exits at start for ever. It refuses http:// with
-// its reason, for a Treebind that was stored with one before the CRD refused it (docs/adr/0069).
+// and the agent refuses leaves a sync pod that exits at start for ever.
 func CheckRepositoryURL(raw string) (string, error) {
 	for _, c := range raw {
 		if c <= ' ' || c == 0x7f {
@@ -1037,6 +1036,13 @@ func CheckRepositoryURL(raw string) (string, error) {
 	}
 	switch parsed.Scheme {
 	case SchemeSSH, SchemeHTTPS:
+		// url.Parse puts the scheme in lower case, and Git does not: it refuses a transport such as SSH.
+		if !strings.HasPrefix(raw, parsed.Scheme+":") {
+			return "", errors.New("must write its scheme in lower case, which Git requires")
+		}
+		if !strings.HasPrefix(raw, parsed.Scheme+"://") || parsed.Hostname() == "" {
+			return "", errors.New("must start with " + parsed.Scheme + ":// and name a host")
+		}
 		return parsed.Scheme, nil
 	case "http":
 		return "", errors.New("must not use http://: Git over plain http sends everything in the clear, and the agent " +

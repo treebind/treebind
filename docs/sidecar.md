@@ -189,8 +189,8 @@ pod by name. The other agents say that they wait, in the check `Lock` of their r
 | `True` | `SyncPodReady` | At least one agent runs and the Treebind has synced once, which the status records in `lastSyncedCommit`. It goes back to `False` for the reasons above, and for no other, which is how it differs from the readiness of a sync pod | Nothing |
 
 Other reasons take the place of these. `VolumeNotReady` replaces `NoAgentPod` and `SyncPodNotReady` while `VolumeReady` is `False`, and a claim that the operator
-refuses (`ClaimNotFound`, `BlockVolume`, `ReadOnlyClaim`) replaces any of them. A Treebind that the operator refuses for its spec, as for a repository address that the agent
-cannot use (`UnsupportedRepositoryScheme`), has the reason of the refusal, and `ReconcileFailed` says that the operator could not read or write something. The message of each
+refuses (`ClaimNotFound`, `BlockVolume`, `ReadOnlyClaim`) replaces any of them. A Treebind that the operator refuses for its spec, as for a GitHub App on a host
+that the installation does not allow (`GitHubAppHostNotAllowed`), has the reason of the refusal, and `ReconcileFailed` says that the operator could not read or write something. The message of each
 says what to put right.
 
 `Synced` is `Unknown` with `AgentOutdated` when the report that is taken says that the agent was made for another spec, another agent image or another setting of the

@@ -160,10 +160,6 @@ const awaitingReportMessage = "No report from the sync agent has been received y
 // Suspending until nothing of Treebind can write to the claim and with Suspended from then on, whatever else is wrong with its
 // spec or its claim (suspend.go). It is said to be free no longer before the pod is started again.
 //
-// A Treebind whose repository address has the scheme http gets no sync objects, because the agent refuses it at
-// start: Ready is False with the reason UnsupportedRepositoryScheme, and no error is returned, since only a change of
-// the spec puts it right.
-//
 // When it cannot create or update the sync objects it still writes the status,
 // with Ready False and the reason ReconcileFailed, and then returns the error so
 // that the request is retried. An error that a retry makes go away is the

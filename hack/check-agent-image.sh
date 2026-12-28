@@ -266,7 +266,7 @@ docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" --tmpfs /work:mod
   -v "$keys:/etc/treebind/ssh:ro" -v "$keys:/etc/treebind/signing:ro" \
   -e TREEBIND_NAME=check -e TREEBIND_NAMESPACE=check -e TREEBIND_POD_NAME=check-sync-0 \
   -e TREEBIND_MOUNT_PATH=/work -e TREEBIND_SYNC_DIRECTION=bidirectional \
-  -e TREEBIND_SYNC_INTERVAL=1s -e TREEBIND_SYNC_SETTLE_TIME=1s \
+  -e TREEBIND_SYNC_INTERVAL=5s -e TREEBIND_SYNC_SETTLE_TIME=1s \
   -e "TREEBIND_REPO_URL=ssh://git@$sshd:2222/srv/check.git" -e TREEBIND_REPO_BRANCH=main \
   -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 -e TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts \
   -e TREEBIND_COMMIT_SIGNING_KEY_FILE=/etc/treebind/signing/signing \
@@ -318,7 +318,7 @@ verifying=(docker run -d --name "$agent" "${pod[@]}" "${passwd_mount[@]}" --tmpf
   -v "$keys:/etc/treebind/ssh:ro" -v "$keys:/etc/treebind/verify:ro" -v "$claim:/work"
   -e TREEBIND_NAME=check -e TREEBIND_NAMESPACE=check -e TREEBIND_POD_NAME=check-sync-0
   -e TREEBIND_MOUNT_PATH=/work -e TREEBIND_SYNC_DIRECTION=pull
-  -e TREEBIND_SYNC_INTERVAL=1s -e TREEBIND_SYNC_SETTLE_TIME=1s
+  -e TREEBIND_SYNC_INTERVAL=5s -e TREEBIND_SYNC_SETTLE_TIME=1s
   -e "TREEBIND_REPO_URL=ssh://git@$sshd:2222/srv/check.git" -e TREEBIND_REPO_BRANCH=main
   -e TREEBIND_SSH_KEY_FILE=/etc/treebind/ssh/id_ed25519 -e TREEBIND_KNOWN_HOSTS_FILE=/etc/treebind/ssh/known_hosts
   -e TREEBIND_STATUS_ADDR=:8080 -e TREEBIND_STATUS_ISSUER=https://kubernetes.default.svc

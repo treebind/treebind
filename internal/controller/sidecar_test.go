@@ -110,10 +110,9 @@ func TestTheSidecarServesItsStatusOnAPortOfItsOwn(t *testing.T) {
 // no volume of the claim itself.
 func TestTheSidecarMountsTheVolumeOfTheClaimThatThePodHas(t *testing.T) {
 	treebind := sidecarTreebind()
-	treebind.Spec.Target.MountPath = "/var/lib/grafana/"
 	parts := mustDesiredSidecar(t, treebind, testAgent)
 
-	want := corev1.VolumeMount{Name: testClaimVolume, MountPath: "/var/lib/grafana"}
+	want := corev1.VolumeMount{Name: testClaimVolume, MountPath: claimMountPath}
 	if !hasMount(parts.Container, want) {
 		t.Errorf("mounts = %+v, want %+v", parts.Container.VolumeMounts, want)
 	}

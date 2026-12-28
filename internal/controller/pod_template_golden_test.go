@@ -91,7 +91,7 @@ func goldenTreebinds() map[string]struct {
 			TokenSecretRef:         &treebindv1alpha1.KeySelector{Name: "token", Key: "token"},
 		},
 	}
-	full.Spec.Target = treebindv1alpha1.TargetSpec{ClaimName: "wiki-data", SubPath: "team-a", MountPath: "/var/lib/grafana/"}
+	full.Spec.Target = treebindv1alpha1.TargetSpec{ClaimName: "wiki-data", SubPath: "team-a"}
 	full.Spec.Sync = treebindv1alpha1.SyncSpec{
 		Direction: treebindv1alpha1.SyncDirectionBidirectional, Interval: &metav1.Duration{Duration: time.Minute},
 		SettleTime: &metav1.Duration{Duration: 10 * time.Second}, MaxDeletions: &maxDeletions,

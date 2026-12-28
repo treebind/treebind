@@ -78,11 +78,11 @@ run make-the-repository
 run give-the-namespace-the-key
 
 # The manifest of the quickstart, with shorter intervals so that nobody waits on screen.
-echo "==> quickstart: apply-the-manifest (interval 2s, settleTime 1s)"
+echo "==> quickstart: apply-the-manifest (interval 5s, settleTime 1s)"
 block apply-the-manifest \
-  | sed -e 's/interval: 10s/interval: 2s/' -e 's/settleTime: 2s/settleTime: 1s/' \
+  | sed -e 's/interval: 10s/interval: 5s/' -e 's/settleTime: 2s/settleTime: 1s/' \
   > "$work/apply-the-manifest.sh"
-grep -q 'interval: 2s' "$work/apply-the-manifest.sh" \
+grep -q 'interval: 5s' "$work/apply-the-manifest.sh" \
   || { echo "demo.sh: the manifest of the quickstart changed; update the sed lines of this script" >&2; exit 1; }
 ( cd "$work" && bash -euo pipefail "$work/apply-the-manifest.sh" )
 

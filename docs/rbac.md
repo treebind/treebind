@@ -127,11 +127,6 @@ even without the right to create pods
   ([ADR 0063](adr/0063-the-sync-pod-takes-its-selinux-options-and-change-policy-from-spec-agent.md)).
 - **`resources`**: requests and limits, within the quotas and LimitRanges of the namespace.
 
-`spec.target.mountPath`, where the sync container mounts the claim, is theirs to choose within limits: the API refuses `/`, a
-path with `//` or a `.` segment, and a path on or above a directory of the agent image (`/bin`, `/dev`, `/etc`, `/home`,
-`/ko-app`, `/lib`, `/lib64`, `/proc`, `/root`, `/run`, `/sbin`, `/sys`, `/tmp`, `/usr`, `/var` and `/var/run`). The files of
-the claim would otherwise take the place of the programs, the certificates and the credentials of the sync container.
-
 The pod security admission and quotas of the namespace hold for the sync pod as for any other: it is made in that
 namespace, by the StatefulSet controller. What else a person who may create a Treebind can reach through it is in the
 [threat model](threat-model.md#a-person-who-may-create-or-change-a-treebind-3).

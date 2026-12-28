@@ -24,7 +24,7 @@ Beta, for Kubernetes 1.35 or later: read [status and limitations](#status-and-li
   <img src="docs/images/demo.gif" alt="Treebind demo: a file written in a pod becomes a commit in Git, and a commit pushed to Git appears in the pod" width="860">
 </p>
 <p align="center">
-  <sub>Recorded on a local kind cluster with <code>interval: 2s</code> and <code>settleTime: 1s</code>. The defaults are 30s and 5s. Re-record it with <code>hack/demo.sh</code>.</sub>
+  <sub>Recorded on a local kind cluster with an earlier release, <code>interval: 2s</code> and <code>settleTime: 1s</code>. The defaults are 30s and 5s, and the shortest interval is 5s. Re-record it with <code>hack/demo.sh</code>.</sub>
 </p>
 
 ## Why Treebind

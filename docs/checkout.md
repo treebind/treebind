@@ -324,14 +324,11 @@ each.
   [both are to be kept](#files-on-both-sides), or empty the directory. To back up an existing volume, point the Treebind at an empty repository.
 - **`http://` addresses are refused.** Git over plain http sends the files and any token in the clear,
   so the API refuses such an address when the Treebind is written, and says to use `ssh://` or `https://`
-  ([ADR 0069](adr/0069-a-repository-is-never-reached-over-plain-http.md)). A Treebind that was stored with
-  one before keeps it and gets no sync pod: `Ready` is `False` with the reason
-  `UnsupportedRepositoryScheme`. If it had a sync pod, the operator leaves it as it is until the address
-  changes. An agent that is started with such an address anyway exits at start with the reason in its log.
+  ([ADR 0069](adr/0069-a-repository-is-never-reached-over-plain-http.md)). An agent that is started with
+  such an address anyway exits at start with the reason in its log.
 - **An address has its scheme in lower case, then `//` and a host.** The API refuses others when the
   Treebind is written, such as `HTTPS://host/...`, `ssh:/host/...`, `ssh:///...` and the short form
-  `git@host:path`. A Treebind that was stored with such an address before keeps it until
-  `spec.repository.url` is changed. If the address holds a token, revoke the token
+  `git@host:path`. If the address holds a token, revoke the token
   ([ADR 0067](adr/0067-the-api-refuses-a-repository-address-with-no-host-or-a-scheme-in-capitals-now.md)).
 - **Changing the branch or the address of a Treebind replaces its sync pod.** The new pod reopens the
   checkout and refuses one that follows another branch or belongs to another repository.

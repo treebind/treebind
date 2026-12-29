@@ -35,14 +35,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // testScheme knows the pods and the Treebinds.
 var testScheme = func() *runtime.Scheme {
 	built := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(built))
-	utilruntime.Must(treebindv1alpha1.AddToScheme(built))
+	utilruntime.Must(treebindv1beta1.AddToScheme(built))
 	return built
 }()
 
@@ -170,7 +170,7 @@ func TestTheWebhookLeavesAnythingButACreateAlone(t *testing.T) {
 // finds the reason, since the warning goes to the person who made the Deployment and not to the controller that made the pod.
 func TestTheWebhookNeverDeniesAndSaysWhyThereIsNoSidecar(t *testing.T) {
 	standalone := sidecarTreebind()
-	standalone.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
+	standalone.Spec.Placement.Mode = treebindv1beta1.PlacementModeStandalone
 	refused := sidecarTreebind()
 	refused.Spec.Agent = newAgentSpec()
 	root := int64(0)

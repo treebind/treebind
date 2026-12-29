@@ -22,14 +22,14 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 )
 
 func TestAVolumeWithoutRoomIsAReasonOfItsOwnThatWaitsForAPerson(t *testing.T) {
-	for _, direction := range []treebindv1alpha1.SyncDirection{pullOnly, bidirectional} {
-		if WaitsForRepository(treebindv1alpha1.ReasonInsufficientSpace, direction) {
+	for _, direction := range []treebindv1beta1.SyncDirection{pullOnly, bidirectional} {
+		if WaitsForRepository(treebindv1beta1.ReasonInsufficientSpace, direction) {
 			t.Errorf("%s: Ready would stay True on a volume that has no room", direction)
 		}
 		for _, name := range []string{preflight.CheckWritable, app.CheckCheckout, app.CheckPull} {

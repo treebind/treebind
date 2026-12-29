@@ -29,7 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/webhookreceiver"
 )
@@ -80,19 +80,19 @@ func gathered(t fataler, registry prometheus.Gatherer, family string) map[string
 }
 
 // treebindLabels is how gathered writes the labels of a series of the Treebind that has no others.
-func treebindLabels(treebind *treebindv1alpha1.Treebind) string {
+func treebindLabels(treebind *treebindv1beta1.Treebind) string {
 	return "name=" + treebind.Name + ",namespace=" + treebind.Namespace
 }
 
 // conditionLabels is how gathered writes the labels of a series of a condition or of a change of the outcome, in the
 // order of their names: condition, name, namespace, reason, status.
-func conditionLabels(treebind *treebindv1alpha1.Treebind, conditionType, value, reason string) string {
+func conditionLabels(treebind *treebindv1beta1.Treebind, conditionType, value, reason string) string {
 	return "condition=" + conditionType + "," + treebindLabels(treebind) + ",reason=" + reason + ",status=" + value
 }
 
 // metricsTreebind is a Treebind with a UID, as the API server gives it, and with the conditions.
-func metricsTreebind(name, uid string, conditions ...metav1.Condition) *treebindv1alpha1.Treebind {
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+func metricsTreebind(name, uid string, conditions ...metav1.Condition) *treebindv1beta1.Treebind {
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	treebind.Name, treebind.UID = name, types.UID(uid)
 	for _, condition := range conditions {
 		meta.SetStatusCondition(&treebind.Status.Conditions, condition)
@@ -109,12 +109,12 @@ func condition(conditionType string, value metav1.ConditionStatus, reason string
 func TestTheMetricsFollowTheConventionsOfPrometheus(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
 	agreed := metav1.NewTime(agreedAt)
 	treebind.Status.LastSyncTime = &agreed
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced)
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced)
 	m.recordOutcomeChange(treebind, syncEvent{
-		condition: treebindv1alpha1.ConditionSynced, status: yes, reason: reasonInSync,
+		condition: treebindv1beta1.ConditionSynced, status: yes, reason: reasonInSync,
 	})
 	m.recordSync(treebind, nil, agreedAt)
 	m.recordVolume(treebind, &status.Volume{SizeBytes: 100, FreeBytes: 50, GitDirBytes: 5}, true)
@@ -154,7 +154,7 @@ func TestNewMetricsRefusesARegistryThatHasThemAlready(t *testing.T) {
 func TestAConditionHasOneSeriesThatSaysWhatItSaysNow(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, unknown, reasonPending, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, unknown, reasonPending, agreedAt))
 	expect := func(want ...string) {
 		t.Helper()
 		got := slices.Sorted(maps.Keys(gathered(t, registry, metricCondition)))
@@ -169,27 +169,27 @@ func TestAConditionHasOneSeriesThatSaysWhatItSaysNow(t *testing.T) {
 		}
 	}
 
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict)
-	expect(conditionLabels(treebind, treebindv1alpha1.ConditionSynced, "Unknown", reasonPending))
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict)
+	expect(conditionLabels(treebind, treebindv1beta1.ConditionSynced, "Unknown", reasonPending))
 
 	meta.SetStatusCondition(&treebind.Status.Conditions,
-		condition(treebindv1alpha1.ConditionSynced, no, reasonPushRejected, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, no, reasonPushRejected, agreedAt))
 	meta.SetStatusCondition(&treebind.Status.Conditions,
-		condition(treebindv1alpha1.ConditionConflict, no, reasonNoConflict, agreedAt))
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict)
-	expect(conditionLabels(treebind, treebindv1alpha1.ConditionSynced, "False", reasonPushRejected),
-		conditionLabels(treebind, treebindv1alpha1.ConditionConflict, "False", reasonNoConflict))
+		condition(treebindv1beta1.ConditionConflict, no, reasonNoConflict, agreedAt))
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict)
+	expect(conditionLabels(treebind, treebindv1beta1.ConditionSynced, "False", reasonPushRejected),
+		conditionLabels(treebind, treebindv1beta1.ConditionConflict, "False", reasonNoConflict))
 
 	// The same status with another reason is another series too.
 	meta.SetStatusCondition(&treebind.Status.Conditions,
-		condition(treebindv1alpha1.ConditionSynced, no, reasonFetchFailed, agreedAt))
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict)
-	expect(conditionLabels(treebind, treebindv1alpha1.ConditionSynced, "False", reasonFetchFailed),
-		conditionLabels(treebind, treebindv1alpha1.ConditionConflict, "False", reasonNoConflict))
+		condition(treebindv1beta1.ConditionSynced, no, reasonFetchFailed, agreedAt))
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict)
+	expect(conditionLabels(treebind, treebindv1beta1.ConditionSynced, "False", reasonFetchFailed),
+		conditionLabels(treebind, treebindv1beta1.ConditionConflict, "False", reasonNoConflict))
 
-	meta.RemoveStatusCondition(&treebind.Status.Conditions, treebindv1alpha1.ConditionConflict)
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict)
-	expect(conditionLabels(treebind, treebindv1alpha1.ConditionSynced, "False", reasonFetchFailed))
+	meta.RemoveStatusCondition(&treebind.Status.Conditions, treebindv1beta1.ConditionConflict)
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict)
+	expect(conditionLabels(treebind, treebindv1beta1.ConditionSynced, "False", reasonFetchFailed))
 }
 
 // The reconcile of the spec and the poller each record the conditions that they own, from copies of the Treebind
@@ -197,19 +197,19 @@ func TestAConditionHasOneSeriesThatSaysWhatItSaysNow(t *testing.T) {
 func TestEachReconcilerRecordsOnlyTheConditionsItIsGiven(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	polled := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, no, reasonPushRejected, agreedAt),
-		condition(treebindv1alpha1.ConditionReady, yes, treebindv1alpha1.ReasonSyncPodReady, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, no, reasonPushRejected, agreedAt),
+		condition(treebindv1beta1.ConditionReady, yes, treebindv1beta1.ReasonSyncPodReady, agreedAt))
 	reconciled := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt),
-		condition(treebindv1alpha1.ConditionReady, no, treebindv1alpha1.ReasonNotSynced, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt),
+		condition(treebindv1beta1.ConditionReady, no, treebindv1beta1.ReasonNotSynced, agreedAt))
 
-	m.recordConditions(polled, treebindv1alpha1.ConditionSynced)
-	m.recordConditions(reconciled, treebindv1alpha1.ConditionReady)
+	m.recordConditions(polled, treebindv1beta1.ConditionSynced)
+	m.recordConditions(reconciled, treebindv1beta1.ConditionReady)
 
 	got := slices.Sorted(maps.Keys(gathered(t, registry, metricCondition)))
 	want := []string{
-		conditionLabels(polled, treebindv1alpha1.ConditionReady, "False", treebindv1alpha1.ReasonNotSynced),
-		conditionLabels(polled, treebindv1alpha1.ConditionSynced, "False", reasonPushRejected),
+		conditionLabels(polled, treebindv1beta1.ConditionReady, "False", treebindv1beta1.ReasonNotSynced),
+		conditionLabels(polled, treebindv1beta1.ConditionSynced, "False", reasonPushRejected),
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("series %q, want %q", got, want)
@@ -218,8 +218,8 @@ func TestEachReconcilerRecordsOnlyTheConditionsItIsGiven(t *testing.T) {
 
 func TestTheTimeLastSeenInSync(t *testing.T) {
 	poll := agreedAt.Add(time.Hour)
-	inSync := condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt)
-	failed := condition(treebindv1alpha1.ConditionSynced, no, reasonPushRejected, agreedAt.Add(-time.Hour))
+	inSync := condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt)
+	failed := condition(treebindv1beta1.ConditionSynced, no, reasonPushRejected, agreedAt.Add(-time.Hour))
 	tests := []struct {
 		name   string
 		status metav1.Condition
@@ -234,7 +234,7 @@ func TestTheTimeLastSeenInSync(t *testing.T) {
 			inSync, nil, poll, false},
 		{"a poll that read nothing, of a Treebind that is not", failed, nil, agreedAt.Add(-time.Hour), false},
 		{"a Treebind that has no report yet: since the reconcile gave it Synced",
-			condition(treebindv1alpha1.ConditionSynced, unknown, treebindv1alpha1.ReasonAwaitingAgentReport, agreedAt),
+			condition(treebindv1beta1.ConditionSynced, unknown, treebindv1beta1.ReasonAwaitingAgentReport, agreedAt),
 			nil, agreedAt, false},
 	}
 	for _, tt := range tests {
@@ -273,9 +273,9 @@ func TestTheTimeLastSeenInSync(t *testing.T) {
 		m.recordSync(treebind, &inSync, poll)
 		expect(poll)
 		// The status says False since a minute later, which is when Synced changed; the time stays.
-		meta.SetStatusCondition(&treebind.Status.Conditions, condition(treebindv1alpha1.ConditionSynced, no,
+		meta.SetStatusCondition(&treebind.Status.Conditions, condition(treebindv1beta1.ConditionSynced, no,
 			reasonPushRejected, poll.Add(time.Minute)))
-		failedNow := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionSynced)
+		failedNow := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionSynced)
 		m.recordSync(treebind, failedNow, poll.Add(time.Minute))
 		m.recordSync(treebind, nil, poll.Add(2*time.Minute))
 		expect(poll)
@@ -288,7 +288,7 @@ func TestTheTimeLastSeenInSync(t *testing.T) {
 		first := metricsTreebind(testTreebindName, "one", inSync)
 		m.recordSync(first, &inSync, poll)
 		again := metricsTreebind(testTreebindName, "two",
-			condition(treebindv1alpha1.ConditionSynced, unknown, treebindv1alpha1.ReasonAwaitingAgentReport,
+			condition(treebindv1beta1.ConditionSynced, unknown, treebindv1beta1.ReasonAwaitingAgentReport,
 				poll.Add(time.Hour)))
 
 		m.recordSync(again, nil, poll.Add(time.Hour))
@@ -357,16 +357,16 @@ func TestTheEffectiveIntervalHasASeriesWhileThePollSaysOne(t *testing.T) {
 func TestTheChangesOfTheOutcomeAreCountedByWhatTheyChangedTo(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one")
-	rejected := syncEvent{condition: treebindv1alpha1.ConditionSynced, status: no, reason: reasonPushRejected}
-	resolved := syncEvent{condition: treebindv1alpha1.ConditionConflict, status: no, reason: reasonResolved}
+	rejected := syncEvent{condition: treebindv1beta1.ConditionSynced, status: no, reason: reasonPushRejected}
+	resolved := syncEvent{condition: treebindv1beta1.ConditionConflict, status: no, reason: reasonResolved}
 
 	m.recordOutcomeChange(treebind, rejected)
 	m.recordOutcomeChange(treebind, resolved)
 	m.recordOutcomeChange(treebind, rejected)
 
 	want := map[string]float64{
-		conditionLabels(treebind, treebindv1alpha1.ConditionSynced, "False", reasonPushRejected): 2,
-		conditionLabels(treebind, treebindv1alpha1.ConditionConflict, "False", reasonResolved):   1,
+		conditionLabels(treebind, treebindv1beta1.ConditionSynced, "False", reasonPushRejected): 2,
+		conditionLabels(treebind, treebindv1beta1.ConditionConflict, "False", reasonResolved):   1,
 	}
 	if got := gathered(t, registry, metricOutcomeChanges); !maps.Equal(got, want) {
 		t.Errorf("counts %v, want %v", got, want)
@@ -376,24 +376,24 @@ func TestTheChangesOfTheOutcomeAreCountedByWhatTheyChangedTo(t *testing.T) {
 func TestATreebindThatIsGoneHasNoSeries(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	agreed := metav1.NewTime(agreedAt)
-	record := func(treebind *treebindv1alpha1.Treebind) {
+	record := func(treebind *treebindv1beta1.Treebind) {
 		treebind.Status.LastSyncTime = &agreed
-		synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionSynced)
-		m.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionReady)
+		synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionSynced)
+		m.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionReady)
 		m.recordOutcomeChange(treebind, syncEvent{condition: synced.Type, status: synced.Status, reason: synced.Reason})
 		m.recordSync(treebind, synced, agreedAt)
 		m.recordEffectiveInterval(treebind, time.Minute, true)
 	}
 	gone := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt),
-		condition(treebindv1alpha1.ConditionReady, yes, treebindv1alpha1.ReasonSyncPodReady, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt),
+		condition(treebindv1beta1.ConditionReady, yes, treebindv1beta1.ReasonSyncPodReady, agreedAt))
 	// The same name in another namespace, and another name in the same one, stay.
 	elsewhere := metricsTreebind(testTreebindName, "two",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
 	elsewhere.Namespace = "other"
 	beside := metricsTreebind(testTreebindName+"-2", "three",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
-	for _, treebind := range []*treebindv1alpha1.Treebind{gone, elsewhere, beside} {
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
+	for _, treebind := range []*treebindv1beta1.Treebind{gone, elsewhere, beside} {
 		record(treebind)
 	}
 
@@ -407,7 +407,7 @@ func TestATreebindThatIsGoneHasNoSeries(t *testing.T) {
 				t.Errorf("%s still has the series %s", family, labels)
 			}
 		}
-		for _, kept := range []*treebindv1alpha1.Treebind{elsewhere, beside} {
+		for _, kept := range []*treebindv1beta1.Treebind{elsewhere, beside} {
 			if !slices.ContainsFunc(slices.Collect(maps.Keys(series)), func(labels string) bool {
 				return strings.Contains(labels, treebindLabels(kept))
 			}) {
@@ -418,10 +418,10 @@ func TestATreebindThatIsGoneHasNoSeries(t *testing.T) {
 
 	// What was remembered of it is gone too: the same condition is a series again, and the time is taken anew.
 	again := metricsTreebind(testTreebindName, "four",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
-	m.recordConditions(again, treebindv1alpha1.ConditionSynced)
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
+	m.recordConditions(again, treebindv1beta1.ConditionSynced)
 	m.recordSync(again, nil, agreedAt.Add(time.Hour))
-	if _, ok := gathered(t, registry, metricCondition)[conditionLabels(again, treebindv1alpha1.ConditionSynced, "True",
+	if _, ok := gathered(t, registry, metricCondition)[conditionLabels(again, treebindv1beta1.ConditionSynced, "True",
 		reasonInSync)]; !ok {
 		t.Error("the condition of a Treebind made again with the name has no series")
 	}
@@ -433,8 +433,8 @@ func TestATreebindThatIsGoneHasNoSeries(t *testing.T) {
 func TestNilMetricsRecordNothingAndDoNotFail(t *testing.T) {
 	var m *Metrics
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced)
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced)
 	m.recordOutcomeChange(treebind, syncEvent{})
 	m.recordSync(treebind, nil, agreedAt)
 	m.recordEffectiveInterval(treebind, time.Minute, true)

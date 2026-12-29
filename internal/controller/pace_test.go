@@ -24,7 +24,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/pace"
 )
 
@@ -102,10 +102,10 @@ func TestTheHostOfARepositoryIsItsNameWithoutUserPortOrFinalDot(t *testing.T) {
 }
 
 // pollers makes count Treebinds of the namespace that pull the address at the interval; an interval of zero is unset.
-func pollers(namespace, url string, interval time.Duration, count int) []treebindv1alpha1.Treebind {
-	treebinds := make([]treebindv1alpha1.Treebind, 0, count)
+func pollers(namespace, url string, interval time.Duration, count int) []treebindv1beta1.Treebind {
+	treebinds := make([]treebindv1beta1.Treebind, 0, count)
 	for i := range count {
-		t := treebindv1alpha1.Treebind{}
+		t := treebindv1beta1.Treebind{}
 		t.Namespace, t.Name = namespace, fmt.Sprintf("v%d-%s", i, interval)
 		t.Spec.Repository.URL = url
 		if interval > 0 {
@@ -123,7 +123,7 @@ func floorOfNamespace(floors map[paceGroup]time.Duration, namespace, host string
 func TestTheFloorsShareTheBudgetOfAHostFairly(t *testing.T) {
 	cases := []struct {
 		name      string
-		treebinds []treebindv1alpha1.Treebind
+		treebinds []treebindv1beta1.Treebind
 		budget    *HostBudget // nil is 600 polls a minute
 		want      map[paceGroup]time.Duration
 	}{

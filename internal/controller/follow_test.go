@@ -41,7 +41,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The sync pod follows the application to another node (FR-26, R-4, docs/adr/0047): it is deleted, and its replacement is
@@ -417,7 +417,7 @@ var _ = Describe("The sync pod following the application", func() {
 		}
 		sync := metav1.ObjectMeta{Name: syncKey.Name, Namespace: syncKey.Namespace}
 		for _, object := range []client.Object{
-			&treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
+			&treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
 			&appsv1.StatefulSet{ObjectMeta: sync},
 			&corev1.Service{ObjectMeta: sync},
 			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name + "-sync-keys", Namespace: namespace}},

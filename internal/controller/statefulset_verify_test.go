@@ -30,7 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
@@ -45,18 +45,18 @@ const (
 	fieldPGPKeys         = "openPGPKeysConfigMapRef"
 )
 
-func verifyingTreebind(direction treebindv1alpha1.SyncDirection) *treebindv1alpha1.Treebind {
+func verifyingTreebind(direction treebindv1beta1.SyncDirection) *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Sync.Direction = direction
-	treebind.Spec.Repository.Verification = &treebindv1alpha1.VerificationSpec{
-		AllowedSignersConfigMapRef: &treebindv1alpha1.KeySelector{Name: testSignersConfigMap, Key: testSignersKey},
+	treebind.Spec.Repository.Verification = &treebindv1beta1.VerificationSpec{
+		AllowedSignersConfigMapRef: &treebindv1beta1.KeySelector{Name: testSignersConfigMap, Key: testSignersKey},
 	}
 	return treebind
 }
 
 // podOf returns the volumes, by name, and the mounts of the agent container, by path, and fails when a name or a path comes twice:
 // the API server refuses a pod that has one.
-func podOf(t *testing.T, treebind *treebindv1alpha1.Treebind) (container corev1.Container, volumes map[string]corev1.Volume, mounts map[string]corev1.VolumeMount) {
+func podOf(t *testing.T, treebind *treebindv1beta1.Treebind) (container corev1.Container, volumes map[string]corev1.Volume, mounts map[string]corev1.VolumeMount) {
 	t.Helper()
 	container, pod := agentContainer(t, treebind)
 	volumes, mounts = map[string]corev1.Volume{}, map[string]corev1.VolumeMount{}
@@ -76,7 +76,7 @@ func podOf(t *testing.T, treebind *treebindv1alpha1.Treebind) (container corev1.
 }
 
 func TestThePodOfATreebindThatVerifiesHasTheFileOfTheSignersAndRoomForTheCheck(t *testing.T) {
-	for name, direction := range map[string]treebindv1alpha1.SyncDirection{"pull only": pullOnly, "both directions": bidirectional} {
+	for name, direction := range map[string]treebindv1beta1.SyncDirection{"pull only": pullOnly, "both directions": bidirectional} {
 		t.Run(name, func(t *testing.T) {
 			treebind := verifyingTreebind(direction)
 			config, _, err := agentConfigOf(t, treebind)
@@ -110,7 +110,7 @@ func TestThePodOfATreebindThatVerifiesHasTheFileOfTheSignersAndRoomForTheCheck(t
 }
 
 func TestThePodOfATreebindThatVerifiesWithOpenPGPKeysHasTheirFile(t *testing.T) {
-	keys := &treebindv1alpha1.KeySelector{Name: "openpgp-keys", Key: "keys.asc"}
+	keys := &treebindv1beta1.KeySelector{Name: "openpgp-keys", Key: "keys.asc"}
 	for name, both := range map[string]bool{"keys alone": false, "keys and signers": true} {
 		t.Run(name, func(t *testing.T) {
 			treebind := verifyingTreebind(pullOnly)
@@ -150,8 +150,8 @@ func TestThePodOfATreebindThatVerifiesWithOpenPGPKeysHasTheirFile(t *testing.T) 
 }
 
 func TestTheTemporaryDirectoryIsMadeOnceWhetherTheTreebindSignsOrVerifiesOrBoth(t *testing.T) {
-	signing := &treebindv1alpha1.CommitSpec{Signing: &treebindv1alpha1.SigningSpec{
-		SSHKeySecretRef: treebindv1alpha1.KeySelector{Name: testSigningSecret, Key: testSSHKeyKey},
+	signing := &treebindv1beta1.CommitSpec{Signing: &treebindv1beta1.SigningSpec{
+		SSHKeySecretRef: treebindv1beta1.KeySelector{Name: testSigningSecret, Key: testSSHKeyKey},
 	}}
 	signs := verifyingTreebind(bidirectional)
 	signs.Spec.Repository.Verification, signs.Spec.Commit = nil, signing
@@ -159,7 +159,7 @@ func TestTheTemporaryDirectoryIsMadeOnceWhetherTheTreebindSignsOrVerifiesOrBoth(
 	both.Spec.Commit = signing
 
 	for name, c := range map[string]struct {
-		treebind      *treebindv1alpha1.Treebind
+		treebind      *treebindv1beta1.Treebind
 		signs, checks bool
 	}{
 		"verification alone": {verifyingTreebind(pullOnly), false, true},
@@ -227,11 +227,11 @@ func TestThePodOfATreebindThatDoesNotVerifyIsAsItWas(t *testing.T) {
 }
 
 func TestAnUpdateThatIsNotSignedIsAReasonThatWaitsForAPersonAndSaysWhereToLook(t *testing.T) {
-	const reason = treebindv1alpha1.ReasonVerificationFailed
+	const reason = treebindv1beta1.ReasonVerificationFailed
 	if reason != "VerificationFailed" {
 		t.Errorf("the reason is %q", reason)
 	}
-	for _, direction := range []treebindv1alpha1.SyncDirection{pullOnly, bidirectional} {
+	for _, direction := range []treebindv1beta1.SyncDirection{pullOnly, bidirectional} {
 		if WaitsForRepository(reason, direction) {
 			t.Errorf("%s: Ready would stay True while a person has to sign the commit or list the key", direction)
 		}
@@ -263,7 +263,7 @@ var _ = Describe("repository.verification", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(unstructured.SetNestedMap(object, verification, "spec", "repository", "verification")).To(Succeed())
 		treebind := &unstructured.Unstructured{Object: object}
-		treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+		treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 		return k8sClient.Create(ctx, treebind, client.DryRunAll)
 	}
 

@@ -41,7 +41,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/statusclient"
@@ -78,9 +78,9 @@ const (
 // polledConditions are the conditions that the status poller owns. HookFailed is one of a Treebind that asks for a call after
 // a pull only.
 var polledConditions = []string{
-	treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionFilesLeftOut,
-	treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow,
-	treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ConditionHookFailed,
+	treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionFilesLeftOut,
+	treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow,
+	treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ConditionHookFailed,
 }
 
 // AgentReader reads the report of the sync agent of a Treebind.
@@ -217,7 +217,7 @@ func (r *StatusPollerReconciler) recovered(key types.NamespacedName) {
 func (r *StatusPollerReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
-	treebind := &treebindv1alpha1.Treebind{}
+	treebind := &treebindv1beta1.Treebind{}
 	if err := r.Get(ctx, req.NamespacedName, treebind); err != nil {
 		if apierrors.IsNotFound(err) {
 			r.recovered(req.NamespacedName)
@@ -299,7 +299,7 @@ func (r *StatusPollerReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		r.recovered(key)
 	}
 
-	previous := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionAgentUnreachable)
+	previous := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionAgentUnreachable)
 	condition := agentUnreachableCondition(treebind, outcome, previous, failingFor)
 	// What the poll says of the sync depends on the AgentUnreachable it makes, and goes
 	// into the same write, so that a conflict loses neither and no write shows one
@@ -323,7 +323,7 @@ func (r *StatusPollerReconciler) Reconcile(ctx context.Context, req ctrl.Request
 // before the poll, and the metrics. retry is how soon to poll again because someone else wrote the status meanwhile, and 0
 // when the write went through.
 func (r *StatusPollerReconciler) write(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, before []metav1.Condition, unreachable metav1.Condition,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, before []metav1.Condition, unreachable metav1.Condition,
 	polled syncStatus, changed bool,
 ) (retry time.Duration, err error) {
 	changed = meta.SetStatusCondition(&treebind.Status.Conditions, unreachable) || changed
@@ -340,13 +340,13 @@ func (r *StatusPollerReconciler) write(
 		conditions := treebind.Status.Conditions
 		logf.FromContext(ctx).Info("Reported what the poll of the sync agent found",
 			"unreachable", unreachable.Status, "reason", unreachable.Reason,
-			"synced", conditionSummary(conditions, treebindv1alpha1.ConditionSynced),
-			"conflict", conditionSummary(conditions, treebindv1alpha1.ConditionConflict),
-			"filesLeftOut", conditionSummary(conditions, treebindv1alpha1.ConditionFilesLeftOut),
-			"gitHostReachable", conditionSummary(conditions, treebindv1alpha1.ConditionGitHostReachable),
-			"volumeRoomLow", conditionSummary(conditions, treebindv1alpha1.ConditionVolumeRoomLow),
-			"pullsDelayed", conditionSummary(conditions, treebindv1alpha1.ConditionPullsDelayed),
-			"hookFailed", conditionSummary(conditions, treebindv1alpha1.ConditionHookFailed),
+			"synced", conditionSummary(conditions, treebindv1beta1.ConditionSynced),
+			"conflict", conditionSummary(conditions, treebindv1beta1.ConditionConflict),
+			"filesLeftOut", conditionSummary(conditions, treebindv1beta1.ConditionFilesLeftOut),
+			"gitHostReachable", conditionSummary(conditions, treebindv1beta1.ConditionGitHostReachable),
+			"volumeRoomLow", conditionSummary(conditions, treebindv1beta1.ConditionVolumeRoomLow),
+			"pullsDelayed", conditionSummary(conditions, treebindv1beta1.ConditionPullsDelayed),
+			"hookFailed", conditionSummary(conditions, treebindv1beta1.ConditionHookFailed),
 			"lastSyncedCommit", treebind.Status.LastSyncedCommit, "fsType", fsTypeOfVolume(treebind.Status.Volume))
 	}
 	r.report(treebind, before, polled.synced)
@@ -360,7 +360,7 @@ func (r *StatusPollerReconciler) write(
 // the poll made is stored, or when the poll changed nothing, so that the change is one that the next poll reads back and
 // does not make again. polled is the Synced condition that the poll made from the agent's report, nil when it made none.
 func (r *StatusPollerReconciler) report(
-	treebind *treebindv1alpha1.Treebind, before []metav1.Condition, polled *metav1.Condition,
+	treebind *treebindv1beta1.Treebind, before []metav1.Condition, polled *metav1.Condition,
 ) {
 	for _, change := range syncEventsOf(before, treebind.Status.Conditions) {
 		if r.Recorder != nil {
@@ -369,10 +369,10 @@ func (r *StatusPollerReconciler) report(
 		}
 		r.Metrics.recordOutcomeChange(treebind, change)
 	}
-	r.Metrics.recordConditions(treebind, treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict,
-		treebindv1alpha1.ConditionFilesLeftOut, treebindv1alpha1.ConditionGitHostReachable,
-		treebindv1alpha1.ConditionVolumeRoomLow, treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionHookFailed,
-		treebindv1alpha1.ConditionAgentUnreachable)
+	r.Metrics.recordConditions(treebind, treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict,
+		treebindv1beta1.ConditionFilesLeftOut, treebindv1beta1.ConditionGitHostReachable,
+		treebindv1beta1.ConditionVolumeRoomLow, treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionHookFailed,
+		treebindv1beta1.ConditionAgentUnreachable)
 	r.Metrics.recordSync(treebind, polled, r.clock())
 }
 
@@ -384,7 +384,7 @@ func (r *StatusPollerReconciler) report(
 // Unknown with AgentOutdated until its turn, which can be long after the upgrade of an operator of many Treebinds. A
 // StatefulSet that cannot be read leaves specHash: the report is then taken for one of another template, as before.
 func (r *StatusPollerReconciler) expectedTemplateHash(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, report *status.Report, specHash string,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, report *status.Report, specHash string,
 ) string {
 	// A sidecar is changed by whoever makes the pod, and no StatefulSet holds a template that waits.
 	if report.TemplateHash == "" || report.TemplateHash == specHash || sidecarMode(treebind) {
@@ -413,7 +413,7 @@ func (r *StatusPollerReconciler) expectedTemplateHash(
 // that the reconcile of the spec has not marked yet, as at the start of an upgrade, the status has observed the spec and
 // the template is the one that this release makes of it with the settings that it shows (renderedWithItsSettings). The
 // affinity is no part of what the agent reports, so it is not looked at.
-func reportsOfTheSpec(treebind *treebindv1alpha1.Treebind, statefulSet *appsv1.StatefulSet) bool {
+func reportsOfTheSpec(treebind *treebindv1beta1.Treebind, statefulSet *appsv1.StatefulSet) bool {
 	if generation, found := statefulSet.Annotations[templateGenerationAnnotation]; found {
 		return generation == strconv.FormatInt(treebind.Generation, 10)
 	}
@@ -443,9 +443,9 @@ func countsAsFailing(outcome pollOutcome) bool {
 
 // everReported says whether the status of the Treebind holds what a poll made of the sync: Synced is there and no longer
 // says AwaitingAgentReport, which the reconcile of the spec gives it until then.
-func everReported(treebind *treebindv1alpha1.Treebind) bool {
-	synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionSynced)
-	return synced != nil && synced.Reason != treebindv1alpha1.ReasonAwaitingAgentReport
+func everReported(treebind *treebindv1beta1.Treebind) bool {
+	synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionSynced)
+	return synced != nil && synced.Reason != treebindv1beta1.ReasonAwaitingAgentReport
 }
 
 // conditionSummary is the status and the reason of a condition, for the log.
@@ -482,7 +482,7 @@ func (r *StatusPollerReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return errors.New("a reader of the pods of the application, past the cache, is required")
 	}
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&treebindv1alpha1.Treebind{}, builder.WithPredicates(startsAPoll())).
+		For(&treebindv1beta1.Treebind{}, builder.WithPredicates(startsAPoll())).
 		Named("treebind-status").
 		WithOptions(controller.Options{MaxConcurrentReconciles: statusPollWorkers}).
 		Complete(r)
@@ -497,14 +497,14 @@ func startsAPoll() predicate.Predicate {
 		DeleteFunc:  func(event.DeleteEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 		UpdateFunc: func(change event.UpdateEvent) bool {
-			before, isOne := change.ObjectOld.(*treebindv1alpha1.Treebind)
-			after, isOneStill := change.ObjectNew.(*treebindv1alpha1.Treebind)
+			before, isOne := change.ObjectOld.(*treebindv1beta1.Treebind)
+			after, isOneStill := change.ObjectNew.(*treebindv1beta1.Treebind)
 			return isOne && isOneStill && !isReady(before) && isReady(after)
 		},
 	})
 }
 
 // isReady says whether Ready is True.
-func isReady(treebind *treebindv1alpha1.Treebind) bool {
-	return meta.IsStatusConditionTrue(treebind.Status.Conditions, treebindv1alpha1.ConditionReady)
+func isReady(treebind *treebindv1beta1.Treebind) bool {
+	return meta.IsStatusConditionTrue(treebind.Status.Conditions, treebindv1beta1.ConditionReady)
 }

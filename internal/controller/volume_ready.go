@@ -30,7 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The VolumeReady condition says whether the volume can hold a checkout safely (docs/adr/0057). The reconcile of the spec
@@ -77,7 +77,7 @@ type claimVerdict struct {
 // only matters for a claim that was made after its Treebind, or deleted and made again: Ready is not True then, and
 // such a pass is asked for again after about syncPodRecheck. The size of the volume changes when the claim is bound or
 // resized, and status.volume shows it at the next pass.
-func (r *TreebindReconciler) readClaim(ctx context.Context, treebind *treebindv1alpha1.Treebind) claimVerdict {
+func (r *TreebindReconciler) readClaim(ctx context.Context, treebind *treebindv1beta1.Treebind) claimVerdict {
 	verdict := claimVerdict{name: treebind.Spec.Target.ClaimName, sidecar: sidecarMode(treebind)}
 	if r.APIReader == nil {
 		return verdict
@@ -109,7 +109,7 @@ func (r *TreebindReconciler) readClaim(ctx context.Context, treebind *treebindv1
 // claim that was not read, as without a reader, or that could not be read leaves status.volume as it was, so that a
 // failure of a moment does not take away what was found. A claim that is not there has none. Kubernetes takes a claim
 // that lists an access mode twice, and status.volume lists each once.
-func (c claimVerdict) volumeStatus() (volume *treebindv1alpha1.VolumeStatus, known bool) {
+func (c claimVerdict) volumeStatus() (volume *treebindv1beta1.VolumeStatus, known bool) {
 	switch {
 	case !c.read || c.err != nil:
 		return nil, false
@@ -122,7 +122,7 @@ func (c claimVerdict) volumeStatus() (volume *treebindv1alpha1.VolumeStatus, kno
 			modes = append(modes, mode)
 		}
 	}
-	return &treebindv1alpha1.VolumeStatus{
+	return &treebindv1beta1.VolumeStatus{
 		AccessModes: modes, StorageClassName: c.storageClassName, Capacity: c.capacity,
 	}, true
 }
@@ -133,7 +133,7 @@ func (c claimVerdict) volumeStatus() (volume *treebindv1alpha1.VolumeStatus, kno
 // for a claim that is Pending or of volumeMode Block: no sync pod has a file system of such a claim mounted, so the type is of a claim that it replaced. A
 // size is compared by its value and not by how it is written, so that a pass that finds the claim as it was writes
 // nothing.
-func setVolumeStatus(status *treebindv1alpha1.TreebindStatus, claim claimVerdict, driver driverVerdict) bool {
+func setVolumeStatus(status *treebindv1beta1.TreebindStatus, claim claimVerdict, driver driverVerdict) bool {
 	volume, known := claim.volumeStatus()
 	if !known {
 		return false
@@ -168,20 +168,20 @@ func (c claimVerdict) refusal() (reason, message string) {
 	case !c.read || c.err != nil:
 		return "", ""
 	case !c.found:
-		return treebindv1alpha1.ReasonClaimNotFound, fmt.Sprintf("The claim %s is not there. The operator makes the "+
+		return treebindv1beta1.ReasonClaimNotFound, fmt.Sprintf("The claim %s is not there. The operator makes the "+
 			"sync pod once it is, and looks again about every %d seconds", c.name, int(syncPodRecheck.Seconds()))
 	case c.block:
-		return treebindv1alpha1.ReasonBlockVolume, fmt.Sprintf("The claim %s asks for volumeMode Block, a raw device "+
+		return treebindv1beta1.ReasonBlockVolume, fmt.Sprintf("The claim %s asks for volumeMode Block, a raw device "+
 			"with no file system, and the sync agent works on the files of a directory. Use a claim of volumeMode "+
 			"Filesystem, the default", c.name)
 	case slices.Contains(c.modes, corev1.ReadWriteOncePod) && !c.sidecar:
-		return treebindv1alpha1.ReasonReadWriteOncePodClaim, fmt.Sprintf("The claim %s asks for the access mode "+
+		return treebindv1beta1.ReasonReadWriteOncePodClaim, fmt.Sprintf("The claim %s asks for the access mode "+
 			"ReadWriteOncePod, which lets only one pod use it, so the sync pod and the application cannot both. Use a "+
 			"claim that asks for ReadWriteOnce or ReadWriteMany, or run the sync container in the pod of the "+
 			"application with spec.placement.mode sidecar", c.name)
 	case len(c.modes) > 0 && !slices.Contains(c.modes, corev1.ReadWriteOnce) &&
 		!slices.Contains(c.modes, corev1.ReadWriteMany) && !slices.Contains(c.modes, corev1.ReadWriteOncePod):
-		return treebindv1alpha1.ReasonReadOnlyClaim, fmt.Sprintf("The claim %s asks only for the access mode "+
+		return treebindv1beta1.ReasonReadOnlyClaim, fmt.Sprintf("The claim %s asks only for the access mode "+
 			"ReadOnlyMany, and the sync agent writes to the volume. Use a claim that asks for ReadWriteOnce or "+
 			"ReadWriteMany", c.name)
 	}
@@ -191,17 +191,17 @@ func (c claimVerdict) refusal() (reason, message string) {
 // volumeReasons are the reasons of a step of the sync that VolumeReady takes as False: those of the checks of the
 // volume, which package preflight gives, whichever step failed with one. A test holds them to that package.
 var volumeReasons = map[string]bool{
-	treebindv1alpha1.ReasonMountPathInvalid:  true,
-	treebindv1alpha1.ReasonNotMounted:        true,
-	treebindv1alpha1.ReasonObjectStoreVolume: true,
-	treebindv1alpha1.ReasonNotWritable:       true,
-	treebindv1alpha1.ReasonReadOnlyVolume:    true,
-	treebindv1alpha1.ReasonWriteFailed:       true,
-	treebindv1alpha1.ReasonInsufficientSpace: true,
-	treebindv1alpha1.ReasonGitDirUnsafe:      true,
-	treebindv1alpha1.ReasonNoExclusiveCreate: true,
-	treebindv1alpha1.ReasonNoAtomicRename:    true,
-	treebindv1alpha1.ReasonTimedOut:          true,
+	treebindv1beta1.ReasonMountPathInvalid:  true,
+	treebindv1beta1.ReasonNotMounted:        true,
+	treebindv1beta1.ReasonObjectStoreVolume: true,
+	treebindv1beta1.ReasonNotWritable:       true,
+	treebindv1beta1.ReasonReadOnlyVolume:    true,
+	treebindv1beta1.ReasonWriteFailed:       true,
+	treebindv1beta1.ReasonInsufficientSpace: true,
+	treebindv1beta1.ReasonGitDirUnsafe:      true,
+	treebindv1beta1.ReasonNoExclusiveCreate: true,
+	treebindv1beta1.ReasonNoAtomicRename:    true,
+	treebindv1beta1.ReasonTimedOut:          true,
 }
 
 // The messages of VolumeReady that do not depend on the claim or a reason.
@@ -223,7 +223,7 @@ const (
 
 // volumeReadyOf is the VolumeReady condition of the Treebind: volumeReadyCondition, or, while it is suspended, that nothing is
 // said of the volume.
-func volumeReadyOf(treebind *treebindv1alpha1.Treebind, claim claimVerdict, kept bool, synced *metav1.Condition) metav1.Condition {
+func volumeReadyOf(treebind *treebindv1beta1.Treebind, claim claimVerdict, kept bool, synced *metav1.Condition) metav1.Condition {
 	if suspended(treebind) {
 		return suspendedVolumeCondition(treebind.Generation)
 	}
@@ -240,14 +240,14 @@ func volumeReadyOf(treebind *treebindv1alpha1.Treebind, claim claimVerdict, kept
 func volumeReadyCondition(
 	claim claimVerdict, kept bool, synced *metav1.Condition, generation int64,
 ) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionVolumeReady, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionVolumeReady, ObservedGeneration: generation}
 	set := func(status metav1.ConditionStatus, reason, message string) metav1.Condition {
 		condition.Status, condition.Reason, condition.Message = status, reason, message
 		return condition
 	}
 	if reason, message := claim.refusal(); reason != "" {
 		switch {
-		case kept && reason == treebindv1alpha1.ReasonBlockVolume:
+		case kept && reason == treebindv1beta1.ReasonBlockVolume:
 			message += ". " + keptBlockSentence
 		case kept:
 			message += ". " + keptSentence
@@ -255,28 +255,28 @@ func volumeReadyCondition(
 		return set(metav1.ConditionFalse, reason, message)
 	}
 	if claim.err != nil {
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonClaimUnreadable, fmt.Sprintf("The operator could not "+
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonClaimUnreadable, fmt.Sprintf("The operator could not "+
 			"read the claim %s to look at its access modes and its volume mode, and tries again. Its log says why",
 			claim.name))
 	}
 	if synced == nil || synced.ObservedGeneration < generation {
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, volumeAwaitingMessage)
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, volumeAwaitingMessage)
 	}
 	switch synced.Status {
 	case metav1.ConditionTrue:
-		return set(metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked, volumeCheckedMessage)
+		return set(metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked, volumeCheckedMessage)
 	case metav1.ConditionFalse:
 		switch {
 		case volumeReasons[synced.Reason]:
 			return set(metav1.ConditionFalse, synced.Reason, volumeFailedPhrase+": "+failedStepReasons[synced.Reason]+
 				". "+readMoreSentence)
-		case synced.Reason == treebindv1alpha1.ReasonSyncFailed:
-			return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncFailed, volumeSyncFailedMessage)
+		case synced.Reason == treebindv1beta1.ReasonSyncFailed:
+			return set(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncFailed, volumeSyncFailedMessage)
 		}
-		return set(metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked, volumeCheckedMessage)
+		return set(metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked, volumeCheckedMessage)
 	}
-	if synced.Reason == treebindv1alpha1.ReasonSyncPending {
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, volumePendingMessage)
+	if synced.Reason == treebindv1beta1.ReasonSyncPending {
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, volumePendingMessage)
 	}
 	// AwaitingAgentReport, AgentUnreachable and AgentOutdated, whose messages are the operator's own fixed sentences.
 	return set(metav1.ConditionUnknown, synced.Reason, synced.Message)
@@ -285,7 +285,7 @@ func volumeReadyCondition(
 // volumeNotReadyCondition is the Ready condition of a sync pod that is not ready while VolumeReady is False, which says
 // why better than the pod: the agent refused the volume, or the claim is one that the sync pod cannot use.
 func volumeNotReadyCondition(ready, volume metav1.Condition) metav1.Condition {
-	ready.Reason = treebindv1alpha1.ReasonVolumeNotReady
+	ready.Reason = treebindv1beta1.ReasonVolumeNotReady
 	ready.Message = fmt.Sprintf("%s, and VolumeReady is False: %s", ready.Message, volume.Reason)
 	return ready
 }
@@ -294,9 +294,9 @@ func volumeNotReadyCondition(ready, volume metav1.Condition) metav1.Condition {
 // claim.
 func refusedReadyCondition(volume metav1.Condition, generation int64) metav1.Condition {
 	return metav1.Condition{
-		Type:               treebindv1alpha1.ConditionReady,
+		Type:               treebindv1beta1.ConditionReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             treebindv1alpha1.ReasonVolumeNotReady,
+		Reason:             treebindv1beta1.ReasonVolumeNotReady,
 		Message:            "No sync pod is made while VolumeReady is False: " + volume.Reason,
 		ObservedGeneration: generation,
 	}
@@ -304,7 +304,7 @@ func refusedReadyCondition(volume metav1.Condition, generation int64) metav1.Con
 
 // keepsSyncObjects says whether the sync objects of a Treebind whose claim the operator refuses are kept: the StatefulSet
 // is there, by the cache, and keepSyncObjectsOfRefusedClaim holds.
-func (r *TreebindReconciler) keepsSyncObjects(ctx context.Context, treebind *treebindv1alpha1.Treebind) (bool, error) {
+func (r *TreebindReconciler) keepsSyncObjects(ctx context.Context, treebind *treebindv1beta1.Treebind) (bool, error) {
 	if !keepSyncObjectsOfRefusedClaim {
 		return false, nil
 	}
@@ -323,11 +323,11 @@ func (r *TreebindReconciler) keepsSyncObjects(ctx context.Context, treebind *tre
 // does after every start of the sync pod (docs/adr/0038). That it is Unknown is no news: every start makes it so, and that
 // it is True where it was not there is no news either.
 func volumeEventsOf(before, after []metav1.Condition) []syncEvent {
-	now := meta.FindStatusCondition(after, treebindv1alpha1.ConditionVolumeReady)
+	now := meta.FindStatusCondition(after, treebindv1beta1.ConditionVolumeReady)
 	if now == nil || now.Status == metav1.ConditionUnknown {
 		return nil
 	}
-	was := meta.FindStatusCondition(before, treebindv1alpha1.ConditionVolumeReady)
+	was := meta.FindStatusCondition(before, treebindv1beta1.ConditionVolumeReady)
 	if was != nil && was.Status == now.Status && was.Reason == now.Reason {
 		return nil
 	}
@@ -338,17 +338,17 @@ func volumeEventsOf(before, after []metav1.Condition) []syncEvent {
 	}
 	return []syncEvent{{
 		eventType: eventTypeOf(*now),
-		condition: treebindv1alpha1.ConditionVolumeReady,
+		condition: treebindv1beta1.ConditionVolumeReady,
 		status:    now.Status,
 		reason:    now.Reason,
-		note:      treebindv1alpha1.ConditionVolumeReady + " is " + string(now.Status) + ": " + now.Message,
+		note:      treebindv1beta1.ConditionVolumeReady + " is " + string(now.Status) + ": " + now.Message,
 	}}
 }
 
 // recordVolumeEvents records the event of the change of VolumeReady that a pass wrote, from the conditions before it, and
 // counts it as the status poller counts the changes of the conditions that it writes (docs/adr/0038). It is called once
 // the status is stored, so that a write that lost a conflict records none, and the pass that writes the change does.
-func (r *TreebindReconciler) recordVolumeEvents(treebind *treebindv1alpha1.Treebind, before []metav1.Condition) {
+func (r *TreebindReconciler) recordVolumeEvents(treebind *treebindv1beta1.Treebind, before []metav1.Condition) {
 	for _, change := range volumeEventsOf(before, treebind.Status.Conditions) {
 		if r.Recorder != nil {
 			// The note is text of its own and not a format.

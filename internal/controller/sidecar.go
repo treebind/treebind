@@ -24,7 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -58,12 +58,12 @@ const (
 // sidecarLabel is the label that a pod of the application has to carry, with the name of the Treebind as its value, to
 // get the sidecar. It is the group of the API and a fixed word, so that it follows the group when that changes.
 func sidecarLabel() string {
-	return treebindv1alpha1.GroupVersion.Group + "/treebind"
+	return treebindv1beta1.GroupVersion.Group + "/treebind"
 }
 
 // sidecarMode says whether the agent of the Treebind runs in the pods of the application and not in a pod of its own.
-func sidecarMode(treebind *treebindv1alpha1.Treebind) bool {
-	return treebind.Spec.Placement.Mode == treebindv1alpha1.PlacementModeSidecar
+func sidecarMode(treebind *treebindv1beta1.Treebind) bool {
+	return treebind.Spec.Placement.Mode == treebindv1beta1.PlacementModeSidecar
 }
 
 // sidecarParts is what the pod of the application gets of the agent. The operator makes no pod of its own in this mode, so
@@ -89,7 +89,7 @@ type sidecarParts struct {
 // Every volume it adds has a name of its own. It mounts an empty directory over the token of the pod's service account
 // (docs/adr/0011). Everything that spec.agent says of the pod, such as where it runs, belongs to the pod of the
 // application, and only the user, the resources and the passwd file are the sidecar's.
-func desiredSidecar(treebind *treebindv1alpha1.Treebind, agent agentSettings, claimVolume string) (sidecarParts, error) {
+func desiredSidecar(treebind *treebindv1beta1.Treebind, agent agentSettings, claimVolume string) (sidecarParts, error) {
 	parts, err := sidecarWithoutHash(treebind, agent, claimVolume)
 	if err != nil {
 		return sidecarParts{}, err
@@ -104,7 +104,7 @@ func desiredSidecar(treebind *treebindv1alpha1.Treebind, agent agentSettings, cl
 
 // sidecarHash is the hash that the agent of a sidecar reports, which says what it was made of. The volume of the claim is
 // given a fixed name, since the name that the application chose says nothing of the spec.
-func sidecarHash(treebind *treebindv1alpha1.Treebind, agent agentSettings) (string, error) {
+func sidecarHash(treebind *treebindv1beta1.Treebind, agent agentSettings) (string, error) {
 	parts, err := sidecarWithoutHash(treebind, agent, dataVolumeName)
 	if err != nil {
 		return "", err
@@ -119,7 +119,7 @@ func sidecarHash(treebind *treebindv1alpha1.Treebind, agent agentSettings) (stri
 }
 
 // sidecarWithoutHash is desiredSidecar without the variable that holds the hash.
-func sidecarWithoutHash(treebind *treebindv1alpha1.Treebind, agent agentSettings, claimVolume string) (sidecarParts, error) {
+func sidecarWithoutHash(treebind *treebindv1beta1.Treebind, agent agentSettings, claimVolume string) (sidecarParts, error) {
 	if err := agent.validate(); err != nil {
 		return sidecarParts{}, err
 	}
@@ -256,7 +256,7 @@ func pointersTo(containers []corev1.Container) []*corev1.Container {
 // the pod of a sidecar is the application's. The user, the group and the resources are the sidecar's own, and the network
 // settings are the agent's. The group of the volumes is not among them: it is the pod's too, and the webhook gives a pod that
 // differs from spec.agent.fsGroup no sidecar (injectSidecar), so it is checked and not ignored.
-func sidecarIgnoredFields(spec *treebindv1alpha1.TreebindSpec) []string {
+func sidecarIgnoredFields(spec *treebindv1beta1.TreebindSpec) []string {
 	var fields []string
 	if selector := spec.Placement.AppSelector; selector != nil && (len(selector.MatchLabels) > 0 || len(selector.MatchExpressions) > 0) {
 		fields = append(fields, "spec.placement.appSelector")

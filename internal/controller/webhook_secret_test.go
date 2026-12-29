@@ -23,7 +23,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -32,18 +32,18 @@ const (
 	testWebhookSecretKey  = "hook-token"
 )
 
-func webhookOf(provider treebindv1alpha1.WebhookProvider) *treebindv1alpha1.WebhookSpec {
-	return &treebindv1alpha1.WebhookSpec{
+func webhookOf(provider treebindv1beta1.WebhookProvider) *treebindv1beta1.WebhookSpec {
+	return &treebindv1beta1.WebhookSpec{
 		Provider:  provider,
-		SecretRef: treebindv1alpha1.KeySelector{Name: testWebhookSecretName, Key: testWebhookSecretKey},
+		SecretRef: treebindv1beta1.KeySelector{Name: testWebhookSecretName, Key: testWebhookSecretKey},
 	}
 }
 
 // The agent is told which Git host signs the deliveries and where the secret is, and the secret is mounted as a directory that the
 // kubelet updates, with the mode of the other secrets of the agent. The operator never reads the Secret (docs/adr/0087).
 func TestTheAgentIsGivenTheWebhookOfItsGitHostAndItsSecretAsAFile(t *testing.T) {
-	for _, provider := range []treebindv1alpha1.WebhookProvider{
-		treebindv1alpha1.WebhookProviderGitHub, treebindv1alpha1.WebhookProviderGitLab, treebindv1alpha1.WebhookProviderGitea,
+	for _, provider := range []treebindv1beta1.WebhookProvider{
+		treebindv1beta1.WebhookProviderGitHub, treebindv1beta1.WebhookProviderGitLab, treebindv1beta1.WebhookProviderGitea,
 	} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Repository.Webhook = webhookOf(provider)
@@ -96,7 +96,7 @@ func TestATreebindWithNoWebhookHasNothingOfOneInItsPod(t *testing.T) {
 // The agent of a pod of the application takes the webhook in the same way, from the same function.
 func TestTheSidecarIsGivenTheWebhookOfItsGitHostAsTheSyncPodIs(t *testing.T) {
 	treebind := sidecarTreebind()
-	treebind.Spec.Repository.Webhook = webhookOf(treebindv1alpha1.WebhookProviderGitLab)
+	treebind.Spec.Repository.Webhook = webhookOf(treebindv1beta1.WebhookProviderGitLab)
 
 	parts := mustDesiredSidecar(t, treebind, testAgent)
 

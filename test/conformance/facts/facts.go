@@ -28,7 +28,7 @@ import (
 	"strconv"
 	"strings"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The access modes that a run can use. The other two of the issue template, ReadWriteOncePod and ReadOnlyMany, are claims that
@@ -142,10 +142,10 @@ const (
 // checks that the agent makes of it (docs/storage-support.md#storage-that-is-refused, ADR 0057). A False with another reason is the
 // claim: not found yet, or an access mode that the suite does not use.
 var volumeRefusals = []string{
-	treebindv1alpha1.ReasonMountPathInvalid, treebindv1alpha1.ReasonNotMounted, treebindv1alpha1.ReasonObjectStoreVolume,
-	treebindv1alpha1.ReasonNotWritable, treebindv1alpha1.ReasonReadOnlyVolume, treebindv1alpha1.ReasonWriteFailed,
-	treebindv1alpha1.ReasonInsufficientSpace, treebindv1alpha1.ReasonGitDirUnsafe, treebindv1alpha1.ReasonNoExclusiveCreate,
-	treebindv1alpha1.ReasonNoAtomicRename, treebindv1alpha1.ReasonTimedOut,
+	treebindv1beta1.ReasonMountPathInvalid, treebindv1beta1.ReasonNotMounted, treebindv1beta1.ReasonObjectStoreVolume,
+	treebindv1beta1.ReasonNotWritable, treebindv1beta1.ReasonReadOnlyVolume, treebindv1beta1.ReasonWriteFailed,
+	treebindv1beta1.ReasonInsufficientSpace, treebindv1beta1.ReasonGitDirUnsafe, treebindv1beta1.ReasonNoExclusiveCreate,
+	treebindv1beta1.ReasonNoAtomicRename, treebindv1beta1.ReasonTimedOut,
 }
 
 // VolumeStateOf reads the VolumeReady condition: its status (True, False, Unknown, or empty when it is not there) and its reason.

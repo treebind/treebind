@@ -37,7 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The pages show Treebinds in many places, and CI runs only the commands of the quickstart and of the worked examples. These
@@ -243,7 +243,7 @@ func (d docsDocument) object(namespace string) (*unstructured.Unstructured, erro
 		return nil, err
 	}
 	if d.part {
-		var shown treebindv1alpha1.Treebind
+		var shown treebindv1beta1.Treebind
 		// A value of the wrong type is left for the API server, which names the field.
 		_ = json.Unmarshal(data, &shown)
 		if object.Object, err = inSmallestTreebind(object.Object, shown.Spec.Repository); err != nil {
@@ -256,9 +256,9 @@ func (d docsDocument) object(namespace string) (*unstructured.Unstructured, erro
 
 // inSmallestTreebind puts a part into the smallest Treebind that the CRD takes, so that it adds its own fields and takes none
 // away. The CRD takes an ssh:// address only with keys, so a part that shows one and leaves the auth out gets them.
-func inSmallestTreebind(part map[string]any, repository treebindv1alpha1.RepositorySpec) (map[string]any, error) {
+func inSmallestTreebind(part map[string]any, repository treebindv1beta1.RepositorySpec) (map[string]any, error) {
 	base := newTreebind("a-part")
-	base.TypeMeta = metav1.TypeMeta{APIVersion: treebindv1alpha1.GroupVersion.String(), Kind: treebindKind}
+	base.TypeMeta = metav1.TypeMeta{APIVersion: treebindv1beta1.GroupVersion.String(), Kind: treebindKind}
 	if strings.HasPrefix(repository.URL, "ssh://") && repository.Auth == nil {
 		base.Spec.Repository.Auth = newSSHAuth()
 	}

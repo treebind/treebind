@@ -22,7 +22,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -41,25 +41,25 @@ var leftOutReasons = []struct {
 	reported, reason string
 	says             func(count int) string
 }{
-	{status.LeftOutSecret, treebindv1alpha1.ReasonSecretFound, func(count int) string {
+	{status.LeftOutSecret, treebindv1beta1.ReasonSecretFound, func(count int) string {
 		if count == 1 {
 			return "1 that holds what looks like a secret"
 		}
 		return fmt.Sprintf("%d that hold what looks like a secret", count)
 	}},
-	{status.LeftOutLarge, treebindv1alpha1.ReasonFileTooLarge, func(count int) string {
+	{status.LeftOutLarge, treebindv1beta1.ReasonFileTooLarge, func(count int) string {
 		if count == 1 {
 			return "1 that is larger than the limit of spec.commit.largeFiles"
 		}
 		return fmt.Sprintf("%d that are larger than the limit of spec.commit.largeFiles", count)
 	}},
-	{status.LeftOutUnreadable, treebindv1alpha1.ReasonFileUnreadable, func(count int) string {
+	{status.LeftOutUnreadable, treebindv1beta1.ReasonFileUnreadable, func(count int) string {
 		return fmt.Sprintf("%d that the sync agent may not read", count)
 	}},
-	{status.LeftOutBlocked, treebindv1alpha1.ReasonFileBlocked, func(count int) string {
+	{status.LeftOutBlocked, treebindv1beta1.ReasonFileBlocked, func(count int) string {
 		return fmt.Sprintf("%d that took the name of a directory in which the repository holds a file that is not synced", count)
 	}},
-	{status.LeftOutDatabaseInUse, treebindv1alpha1.ReasonDatabaseInUse, func(count int) string {
+	{status.LeftOutDatabaseInUse, treebindv1beta1.ReasonDatabaseInUse, func(count int) string {
 		if count == 1 {
 			return "1 SQLite database that has been in use for minutes"
 		}
@@ -71,18 +71,18 @@ var leftOutReasons = []struct {
 // fixed sentences and numbers: it names no file and holds nothing that the agent wrote, because everyone who can read the
 // Treebind reads it (docs/adr/0037, docs/adr/0054).
 func filesLeftOutConditionOf(
-	report *status.Report, direction treebindv1alpha1.SyncDirection, generation int64,
+	report *status.Report, direction treebindv1beta1.SyncDirection, generation int64,
 ) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionFilesLeftOut, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionFilesLeftOut, ObservedGeneration: generation}
 	set := func(value metav1.ConditionStatus, reason, message string) metav1.Condition {
 		condition.Status, condition.Reason, condition.Message = value, reason, message
 		return condition
 	}
-	if direction != treebindv1alpha1.SyncDirectionBidirectional {
-		return set(metav1.ConditionFalse, treebindv1alpha1.ReasonNoFilesLeftOut, leftOutPullMessage)
+	if direction != treebindv1beta1.SyncDirectionBidirectional {
+		return set(metav1.ConditionFalse, treebindv1beta1.ReasonNoFilesLeftOut, leftOutPullMessage)
 	}
 	if report.LeftOut == nil {
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, leftOutUnsaidMessage)
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, leftOutUnsaidMessage)
 	}
 
 	counts := map[string]int{}
@@ -94,7 +94,7 @@ func filesLeftOutConditionOf(
 		}
 	}
 	if total == 0 {
-		return set(metav1.ConditionFalse, treebindv1alpha1.ReasonNoFilesLeftOut, leftOutNoneMessage)
+		return set(metav1.ConditionFalse, treebindv1beta1.ReasonNoFilesLeftOut, leftOutNoneMessage)
 	}
 
 	var reason string
@@ -113,7 +113,7 @@ func filesLeftOutConditionOf(
 	}
 	if others > 0 {
 		if reason == "" {
-			reason = treebindv1alpha1.ReasonOtherReason
+			reason = treebindv1beta1.ReasonOtherReason
 		}
 		parts = append(parts, fmt.Sprintf("%d for a reason that this release of the operator does not know", others))
 	}

@@ -33,7 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 var _ = Describe("A Treebind that runs its agent in the pods of the application", func() {
@@ -55,15 +55,15 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 	}
 	ready := func() *metav1.Condition {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
-		condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionReady)
+		condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionReady)
 		Expect(condition).NotTo(BeNil())
 		return condition
 	}
-	setMode := func(mode treebindv1alpha1.PlacementMode) {
+	setMode := func(mode treebindv1beta1.PlacementMode) {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		got.Spec.Placement.Mode = mode
 		Expect(k8sClient.Update(ctx, got)).To(Succeed())
@@ -122,7 +122,7 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		}
 		treebind := newTreebind(name)
 		treebind.Spec.Target.ClaimName = claimName
-		treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 	})
 
@@ -134,7 +134,7 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		}
 		sync := metav1.ObjectMeta{Name: syncKey.Name, Namespace: namespace}
 		for _, object := range []client.Object{
-			&treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
+			&treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
 			&appsv1.StatefulSet{ObjectMeta: sync}, &corev1.Service{ObjectMeta: sync},
 			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: syncKey.Name + "-keys", Namespace: namespace}},
 			&corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: claimName, Namespace: namespace}},
@@ -150,11 +150,11 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, syncKey, &appsv1.StatefulSet{}))).To(BeTrue(), "no StatefulSet")
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, syncKey, &corev1.Service{}))).To(BeTrue(), "no Service")
 		Expect(ready().Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonNoAgentPod))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonNoAgentPod))
 		Expect(ready().Message).To(ContainSubstring(sidecarLabel() + "=" + name))
-		supported := &treebindv1alpha1.Treebind{}
+		supported := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, supported)).To(Succeed())
-		Expect(meta.FindStatusCondition(supported.Status.Conditions, treebindv1alpha1.ConditionSpecSupported).Status).
+		Expect(meta.FindStatusCondition(supported.Status.Conditions, treebindv1beta1.ConditionSpecSupported).Status).
 			To(Equal(metav1.ConditionTrue), "the mode is implemented")
 	})
 
@@ -165,7 +165,7 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		makePod("other-app", false, false, true)
 		reconcileOnce()
 
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonPodsWithoutSidecar))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonPodsWithoutSidecar))
 		Expect(ready().Message).To(ContainSubstring("2 pods"))
 		Expect(ready().Message).To(ContainSubstring("app-a, app-b"))
 		Expect(ready().Message).NotTo(ContainSubstring("other-app"))
@@ -179,20 +179,20 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 
 		By("waiting for the first sync, as the sync pod does")
 		Expect(ready().Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 		Expect(ready().Message).To(Equal("1 of 2 pods run the sync container, and none has synced yet"))
 
 		By("being ready once the poller says that the sync passed")
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		meta.SetStatusCondition(&got.Status.Conditions, metav1.Condition{
-			Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionTrue, Reason: treebindv1alpha1.ReasonSyncPending,
+			Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionTrue, Reason: treebindv1beta1.ReasonSyncPending,
 			ObservedGeneration: got.Generation,
 		})
 		Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
 		reconcileOnce()
 		Expect(ready().Status).To(Equal(metav1.ConditionTrue))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 		Expect(ready().Message).To(Equal("1 of 2 pods run the sync container"))
 	})
 
@@ -213,8 +213,8 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		reconcileOnce()
 
 		Expect(ready().Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonVolumeNotReady))
-		Expect(ready().Message).To(ContainSubstring(treebindv1alpha1.ReasonReadOnlyClaim))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonVolumeNotReady))
+		Expect(ready().Message).To(ContainSubstring(treebindv1beta1.ReasonReadOnlyClaim))
 	})
 
 	It("is not ready while no sidecar runs yet", func() {
@@ -223,7 +223,7 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		reconcileOnce()
 
 		Expect(ready().Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 	})
 
 	It("does not count a pod of a Job that is done", func() {
@@ -235,40 +235,40 @@ var _ = Describe("A Treebind that runs its agent in the pods of the application"
 		Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
 		reconcileOnce()
 
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonNoAgentPod))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonNoAgentPod))
 	})
 
 	It("takes a claim of ReadWriteOncePod, which the pod of the application is the one to use", func() {
 		makeClaim(corev1.ReadWriteOncePod)
 		reconcileOnce()
 
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
-		volume := meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionVolumeReady)
+		volume := meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionVolumeReady)
 		Expect(volume).NotTo(BeNil())
-		Expect(volume.Reason).NotTo(Equal(treebindv1alpha1.ReasonReadWriteOncePodClaim))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonNoAgentPod))
+		Expect(volume.Reason).NotTo(Equal(treebindv1beta1.ReasonReadWriteOncePodClaim))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonNoAgentPod))
 
 		By("keeping the refusal for the sync pod, which would take the claim from the application")
-		setMode(treebindv1alpha1.PlacementModeStandalone)
+		setMode(treebindv1beta1.PlacementModeStandalone)
 		reconcileOnce()
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonVolumeNotReady))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonVolumeNotReady))
 	})
 
 	It("stops the sync pod that an earlier mode made, and makes it again when the mode goes back", func() {
 		makeClaim(corev1.ReadWriteOnce)
-		setMode(treebindv1alpha1.PlacementModeStandalone)
+		setMode(treebindv1beta1.PlacementModeStandalone)
 		reconcileOnce()
 		statefulSet := &appsv1.StatefulSet{}
 		Expect(k8sClient.Get(ctx, syncKey, statefulSet)).To(Succeed())
 		Expect(*statefulSet.Spec.Replicas).To(Equal(int32(1)))
 
-		setMode(treebindv1alpha1.PlacementModeSidecar)
+		setMode(treebindv1beta1.PlacementModeSidecar)
 		reconcileOnce()
 		Expect(k8sClient.Get(ctx, syncKey, statefulSet)).To(Succeed())
 		Expect(*statefulSet.Spec.Replicas).To(BeZero(), "a sync pod that stays holds the claim and the lock")
 
-		setMode(treebindv1alpha1.PlacementModeStandalone)
+		setMode(treebindv1beta1.PlacementModeStandalone)
 		reconcileOnce()
 		Expect(k8sClient.Get(ctx, syncKey, statefulSet)).To(Succeed())
 		Expect(*statefulSet.Spec.Replicas).To(Equal(int32(1)))

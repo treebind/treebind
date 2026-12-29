@@ -30,18 +30,18 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 )
 
 // testSigningSecret is the Secret of the signing key that the tests name.
 const testSigningSecret = "commit-key"
 
-func signedTreebind(direction treebindv1alpha1.SyncDirection) *treebindv1alpha1.Treebind {
+func signedTreebind(direction treebindv1beta1.SyncDirection) *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Sync.Direction = direction
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{Signing: &treebindv1alpha1.SigningSpec{
-		SSHKeySecretRef: treebindv1alpha1.KeySelector{Name: testSigningSecret, Key: testSSHKeyKey},
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{Signing: &treebindv1beta1.SigningSpec{
+		SSHKeySecretRef: treebindv1beta1.KeySelector{Name: testSigningSecret, Key: testSSHKeyKey},
 	}}
 	return treebind
 }
@@ -114,7 +114,7 @@ func TestThePodThatSignsMayLoseItsTemporaryDirectoryWhenANodeIsTakenDown(t *test
 func TestThePodOfATreebindThatDoesNotSignIsAsItWas(t *testing.T) {
 	without := signedTreebind(bidirectional)
 	without.Spec.Commit.Signing = nil
-	for name, treebind := range map[string]*treebindv1alpha1.Treebind{
+	for name, treebind := range map[string]*treebindv1beta1.Treebind{
 		"without commit settings": newTreebind(testTreebindName),
 		"no signing":              without,
 		// Only a Treebind that commits has anything to sign (#299).
@@ -141,7 +141,7 @@ func TestThePodOfATreebindThatDoesNotSignIsAsItWas(t *testing.T) {
 }
 
 func TestAKeyThatCannotBeUsedIsAReasonThatWaitsForAPersonAndSaysWhereToLook(t *testing.T) {
-	const reason = treebindv1alpha1.ReasonSigningFailed
+	const reason = treebindv1beta1.ReasonSigningFailed
 	if reason != "SigningFailed" {
 		t.Errorf("the reason is %q", reason)
 	}
@@ -173,7 +173,7 @@ var _ = Describe("commit.signing", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(unstructured.SetNestedMap(object, signing, "spec", "commit", "signing")).To(Succeed())
 		treebind := &unstructured.Unstructured{Object: object}
-		treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+		treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 		return k8sClient.Create(ctx, treebind, client.DryRunAll)
 	}
 

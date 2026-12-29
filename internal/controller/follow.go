@@ -31,7 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The sync pod follows the application to another node (FR-26, R-4, docs/adr/0047). The affinity of appSelector holds only
@@ -185,7 +185,7 @@ func followNote(pod, node string, nodes []string) string {
 // followsTheApplication says whether the sync pod of the Treebind may have to follow its application: it has an
 // appSelector, and the template of the StatefulSet has the affinity that it gives on a claim that one node mounts. For
 // any other Treebind the operator reads no pod for it.
-func followsTheApplication(treebind *treebindv1alpha1.Treebind, statefulSet *appsv1.StatefulSet) bool {
+func followsTheApplication(treebind *treebindv1beta1.Treebind, statefulSet *appsv1.StatefulSet) bool {
 	return treebind.Spec.Placement.AppSelector != nil && statefulSet != nil &&
 		hasRequiredPodAffinity(statefulSet.Spec.Template.Spec.Affinity)
 }
@@ -196,7 +196,7 @@ func followsTheApplication(treebind *treebindv1alpha1.Treebind, statefulSet *app
 // when the sync pod is one that may move, both from the API server. A read or a delete that fails is logged and
 // changes nothing: Ready is about the sync, which runs on, and the next pass tries again.
 func (r *TreebindReconciler) followTheApplication(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, statefulSet *appsv1.StatefulSet,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, statefulSet *appsv1.StatefulSet,
 ) time.Duration {
 	recheck := jittered(followRecheck)
 	if r.APIReader == nil {

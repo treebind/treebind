@@ -134,7 +134,7 @@ metadata:
 data:
   known_hosts: github.com ssh-ed25519 AAAA
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: ` + syncTreebindName + `
@@ -194,7 +194,7 @@ metadata:
 data:
   known_hosts: github.com ssh-ed25519 AAAA
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: ` + restrictedName + `

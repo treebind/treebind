@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // enterpriseHost is a host of a GitHub Enterprise Server, and the others are the address of a repository of GitHub and of a proxy.
@@ -43,12 +43,12 @@ const (
 )
 
 // bothOfTheNetwork is the proxy and the certificate authorities that a Treebind names.
-func bothOfTheNetwork() *treebindv1alpha1.NetworkSpec {
-	return &treebindv1alpha1.NetworkSpec{HTTPSProxy: proxyAddress, CABundleConfigMapRef: corporateCA()}
+func bothOfTheNetwork() *treebindv1beta1.NetworkSpec {
+	return &treebindv1beta1.NetworkSpec{HTTPSProxy: proxyAddress, CABundleConfigMapRef: corporateCA()}
 }
 
-func corporateCA() *treebindv1alpha1.KeySelector {
-	return &treebindv1alpha1.KeySelector{Name: "corporate-ca", Key: "ca.crt"}
+func corporateCA() *treebindv1beta1.KeySelector {
+	return &treebindv1beta1.KeySelector{Name: "corporate-ca", Key: "ca.crt"}
 }
 
 // The JWT of a GitHub App is not narrowed to a repository, so the operator makes no sync pod for an App on a host that the
@@ -79,15 +79,15 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 		_, err := r.Reconcile(ctx, reconcile.Request{NamespacedName: key()})
 		Expect(err).NotTo(HaveOccurred())
 	}
-	get := func() *treebindv1alpha1.Treebind {
+	get := func() *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key(), got)).To(Succeed())
 		return got
 	}
 	ready := func() *metav1.Condition {
 		GinkgoHelper()
-		found := meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionReady)
+		found := meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionReady)
 		Expect(found).NotTo(BeNil())
 		return found
 	}
@@ -104,7 +104,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 		Expect(client.IgnoreNotFound(err)).To(Succeed())
 		return got, err == nil
 	}
-	make := func(address string, auth *treebindv1alpha1.AuthSpec) {
+	make := func(address string, auth *treebindv1beta1.AuthSpec) {
 		GinkgoHelper()
 		counter++
 		name = fmt.Sprintf("app-host-%d", counter)
@@ -115,7 +115,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 	}
 
 	AfterEach(func() {
-		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &treebindv1alpha1.Treebind{
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &treebindv1beta1.Treebind{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		}))).To(Succeed())
 		// envtest has no garbage collector to remove what the Treebind owns.
@@ -127,7 +127,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 		}))).To(Succeed())
 	})
 
-	app := func() *treebindv1alpha1.AuthSpec { return &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()} }
+	app := func() *treebindv1beta1.AuthSpec { return &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()} }
 
 	It("gets a sync pod on github.com with nothing set", func() {
 		make(githubRepository, app())
@@ -136,7 +136,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 
 		_, found := statefulSet()
 		Expect(found).To(BeTrue())
-		Expect(ready().Reason).NotTo(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed))
+		Expect(ready().Reason).NotTo(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed))
 	})
 
 	It("gets no sync pod on a host that is not allowed, and Ready says what to set", func() {
@@ -148,7 +148,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 		Expect(found).To(BeFalse(), "a pod for it would send the JWT of the App to a host that the installation does not name")
 		got := ready()
 		Expect(got.Status).To(Equal(metav1.ConditionFalse))
-		Expect(got.Reason).To(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed))
+		Expect(got.Reason).To(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed))
 		Expect(got.Message).To(And(ContainSubstring("agent.githubAppHosts"), ContainSubstring("AGENT_GITHUB_APP_HOSTS"),
 			ContainSubstring("github.com"), ContainSubstring("ghe.com"), ContainSubstring("No sync pod")))
 		Expect(got.Message).NotTo(ContainSubstring(enterpriseHost), "the message holds no address")
@@ -163,7 +163,7 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 
 			_, found := statefulSet()
 			Expect(found).To(BeTrue(), fmt.Sprint(hosts))
-			Expect(ready().Reason).NotTo(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed), fmt.Sprint(hosts))
+			Expect(ready().Reason).NotTo(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed), fmt.Sprint(hosts))
 			Expect(k8sClient.Delete(ctx, get())).To(Succeed())
 		}
 	})
@@ -172,10 +172,10 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 	// JWT, so the two together are for an installation that trusts whoever may create a Treebind (docs/adr/0081). Either alone cannot:
 	// a proxy only carries what TLS to the real host protects, and authorities only judge the certificate of the host that is called.
 	DescribeTable("makes no sync pod when the proxy and the authorities of the Treebind are both its own, unless every host is allowed",
-		func(address string, network *treebindv1alpha1.NetworkSpec, hosts []string, wantPod bool) {
+		func(address string, network *treebindv1beta1.NetworkSpec, hosts []string, wantPod bool) {
 			make(address, app())
 			resource := get()
-			resource.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: network}
+			resource.Spec.Agent = &treebindv1beta1.AgentSpec{Network: network}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 
 			reconcileOnce(reconcilerFor(hosts...))
@@ -183,12 +183,12 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 			_, found := statefulSet()
 			Expect(found).To(Equal(wantPod))
 			if wantPod {
-				Expect(ready().Reason).NotTo(Equal(treebindv1alpha1.ReasonGitHubAppNetworkNotAllowed))
+				Expect(ready().Reason).NotTo(Equal(treebindv1beta1.ReasonGitHubAppNetworkNotAllowed))
 				return
 			}
 			got := ready()
 			Expect(got.Status).To(Equal(metav1.ConditionFalse))
-			Expect(got.Reason).To(Equal(treebindv1alpha1.ReasonGitHubAppNetworkNotAllowed))
+			Expect(got.Reason).To(Equal(treebindv1beta1.ReasonGitHubAppNetworkNotAllowed))
 			Expect(got.Message).To(And(ContainSubstring("httpsProxy"), ContainSubstring("caBundleConfigMapRef"),
 				ContainSubstring("agent.githubAppHosts"), ContainSubstring("*"), ContainSubstring("No sync pod")))
 			Expect(got.Message).NotTo(ContainSubstring("proxy.example"), "the message holds no address")
@@ -196,13 +196,13 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 		Entry("both, on github.com", githubRepository, bothOfTheNetwork(), nil, false),
 		Entry("both, on a host that the installation names", enterprise, bothOfTheNetwork(), []string{enterpriseHost}, false),
 		Entry("both, where every host is allowed", enterprise, bothOfTheNetwork(), []string{"*"}, true),
-		Entry("the proxy alone", githubRepository, &treebindv1alpha1.NetworkSpec{HTTPSProxy: proxyAddress}, nil, true),
-		Entry("the authorities alone", githubRepository, &treebindv1alpha1.NetworkSpec{CABundleConfigMapRef: corporateCA()}, nil, true),
-		Entry("neither", githubRepository, &treebindv1alpha1.NetworkSpec{}, nil, true),
+		Entry("the proxy alone", githubRepository, &treebindv1beta1.NetworkSpec{HTTPSProxy: proxyAddress}, nil, true),
+		Entry("the authorities alone", githubRepository, &treebindv1beta1.NetworkSpec{CABundleConfigMapRef: corporateCA()}, nil, true),
+		Entry("neither", githubRepository, &treebindv1beta1.NetworkSpec{}, nil, true),
 	)
 
 	It("is not asked about a Treebind that uses no App, whatever its host", func() {
-		make(enterprise, &treebindv1alpha1.AuthSpec{TokenSecretRef: tokenRef()})
+		make(enterprise, &treebindv1beta1.AuthSpec{TokenSecretRef: tokenRef()})
 
 		reconcileOnce(reconcilerFor())
 
@@ -233,18 +233,18 @@ var _ = Describe("A Treebind that authenticates as a GitHub App", func() {
 
 		after, _ := statefulSet()
 		Expect(after.ResourceVersion).To(Equal(before.ResourceVersion), "the pod is not changed to send the JWT to the new host")
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed))
 	})
 
 	It("gets its sync pod once the installation allows the host", func() {
 		make(enterprise, app())
 		reconcileOnce(reconcilerFor())
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed))
 
 		reconcileOnce(reconcilerFor(enterpriseHost))
 
 		_, found := statefulSet()
 		Expect(found).To(BeTrue())
-		Expect(ready().Reason).NotTo(Equal(treebindv1alpha1.ReasonGitHubAppHostNotAllowed))
+		Expect(ready().Reason).NotTo(Equal(treebindv1beta1.ReasonGitHubAppHostNotAllowed))
 	})
 })

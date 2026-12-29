@@ -27,7 +27,7 @@ import (
 	"strings"
 	"testing"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 )
 
@@ -41,23 +41,23 @@ import (
 // check when it resolved a conflict, and PullRequestOpen the one that it gives the PullRequest check while the pull request
 // waits, which the test of the agent's reasons holds to the same spelling.
 var operatorReasons = []struct{ name, spelling string }{
-	{"AwaitingAgentReport", treebindv1alpha1.ReasonAwaitingAgentReport},
-	{"AgentUnreachable", treebindv1alpha1.ReasonAgentUnreachable},
-	{"SyncPending", treebindv1alpha1.ReasonSyncPending},
-	{"AgentOutdated", treebindv1alpha1.ReasonAgentOutdated},
-	{"InSync", treebindv1alpha1.ReasonInSync},
-	{"SyncFailed", treebindv1alpha1.ReasonSyncFailed},
-	{"NoConflict", treebindv1alpha1.ReasonNoConflict},
-	{"ConflictResolved", treebindv1alpha1.ReasonConflictResolved},
-	{"PullRequestOpen", treebindv1alpha1.ReasonPullRequestOpen},
-	{"GitHostBudget", treebindv1alpha1.ReasonGitHostBudget},
-	{"WithinBudget", treebindv1alpha1.ReasonWithinBudget},
-	{"HookSucceeded", treebindv1alpha1.ReasonHookSucceeded},
-	{"HookUnreachable", treebindv1alpha1.ReasonHookUnreachable},
-	{"HookTimedOut", treebindv1alpha1.ReasonHookTimedOut},
-	{"HookUnauthorized", treebindv1alpha1.ReasonHookUnauthorized},
-	{"HookRefused", treebindv1alpha1.ReasonHookRefused},
-	{"HookNotRun", treebindv1alpha1.ReasonHookNotRun},
+	{"AwaitingAgentReport", treebindv1beta1.ReasonAwaitingAgentReport},
+	{"AgentUnreachable", treebindv1beta1.ReasonAgentUnreachable},
+	{"SyncPending", treebindv1beta1.ReasonSyncPending},
+	{"AgentOutdated", treebindv1beta1.ReasonAgentOutdated},
+	{"InSync", treebindv1beta1.ReasonInSync},
+	{"SyncFailed", treebindv1beta1.ReasonSyncFailed},
+	{"NoConflict", treebindv1beta1.ReasonNoConflict},
+	{"ConflictResolved", treebindv1beta1.ReasonConflictResolved},
+	{"PullRequestOpen", treebindv1beta1.ReasonPullRequestOpen},
+	{"GitHostBudget", treebindv1beta1.ReasonGitHostBudget},
+	{"WithinBudget", treebindv1beta1.ReasonWithinBudget},
+	{"HookSucceeded", treebindv1beta1.ReasonHookSucceeded},
+	{"HookUnreachable", treebindv1beta1.ReasonHookUnreachable},
+	{"HookTimedOut", treebindv1beta1.ReasonHookTimedOut},
+	{"HookUnauthorized", treebindv1beta1.ReasonHookUnauthorized},
+	{"HookRefused", treebindv1beta1.ReasonHookRefused},
+	{"HookNotRun", treebindv1beta1.ReasonHookNotRun},
 }
 
 // agentReasonsOfNoFailure are the reasons that the agent has and that Synced does not take as the reason of a step that
@@ -66,8 +66,8 @@ var operatorReasons = []struct{ name, spelling string }{
 // of the PullRequest check while the pull request waits for a person to merge it, which is no failure either.
 var agentReasonsOfNoFailure = []string{
 	preflight.ReasonNotChecked,
-	treebindv1alpha1.ReasonConflictResolved,
-	treebindv1alpha1.ReasonPullRequestOpen,
+	treebindv1beta1.ReasonConflictResolved,
+	treebindv1beta1.ReasonPullRequestOpen,
 }
 
 // reasonConstants are the constants called Reason... that a scan of the agent's source found: the ones that have a
@@ -174,7 +174,7 @@ func TestEveryReasonOfTheAgentIsNamedByTheAPIWithTheSameSpelling(t *testing.T) {
 	}
 	// The reasons of the probe of the Git host are the ones of GitHostReachable, which a test of its own holds to the
 	// spelling of the API.
-	known[treebindv1alpha1.ReasonReachable] = true
+	known[treebindv1beta1.ReasonReachable] = true
 	for reason := range unreachableSentences {
 		known[reason] = true
 	}
@@ -183,13 +183,13 @@ func TestEveryReasonOfTheAgentIsNamedByTheAPIWithTheSameSpelling(t *testing.T) {
 		known[reason] = true
 	}
 	// The reasons of the call after a pull are the ones of HookFailed, which a test of its own holds to the spelling of the API.
-	known[treebindv1alpha1.ReasonHookSucceeded] = true
+	known[treebindv1beta1.ReasonHookSucceeded] = true
 	for reason := range hookFailedSentences {
 		known[reason] = true
 	}
 	for reason, constants := range agent {
 		if !known[reason] {
-			t.Errorf("the agent gives the reason %q (%s) and the API has no constant for it: add one to api/v1alpha1 and to "+
+			t.Errorf("the agent gives the reason %q (%s) and the API has no constant for it: add one to api/v1beta1 and to "+
 				"failedStepReasons, so that Synced can say it and the operator does not write SyncFailed for it",
 				reason, strings.Join(constants, ", "))
 		}

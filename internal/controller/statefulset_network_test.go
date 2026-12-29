@@ -23,7 +23,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -31,9 +31,9 @@ func TestTheAgentIsGivenTheCertificateAuthoritiesOfItsGitHost(t *testing.T) {
 	const caKey = "root.pem"
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Repository.URL = httpsRepositoryURL
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{TokenSecretRef: tokenRef()}
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: &treebindv1alpha1.NetworkSpec{
-		CABundleConfigMapRef: &treebindv1alpha1.KeySelector{Name: testCAName, Key: caKey},
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{TokenSecretRef: tokenRef()}
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Network: &treebindv1beta1.NetworkSpec{
+		CABundleConfigMapRef: &treebindv1beta1.KeySelector{Name: testCAName, Key: caKey},
 	}}
 
 	config, env, err := agentConfigOf(t, treebind)
@@ -66,7 +66,7 @@ func TestTheAgentIsGivenTheCertificateAuthoritiesOfItsGitHost(t *testing.T) {
 		t.Errorf("%s is set for a Treebind without a CA bundle", agentconfig.EnvCABundleFile)
 	}
 	empty := plain.DeepCopy()
-	empty.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: &treebindv1alpha1.NetworkSpec{}}
+	empty.Spec.Agent = &treebindv1beta1.AgentSpec{Network: &treebindv1beta1.NetworkSpec{}}
 	want := mustDesiredStatefulSet(t, plain, testImage).Spec.Template
 	if got := mustDesiredStatefulSet(t, empty, testImage).Spec.Template; !reflect.DeepEqual(got, want) {
 		t.Errorf("an empty spec.agent.network changes the pod template: %+v", got)
@@ -76,9 +76,9 @@ func TestTheAgentIsGivenTheCertificateAuthoritiesOfItsGitHost(t *testing.T) {
 func TestTheAgentIsGivenTheProxyOfItsGitHostAndNothingElse(t *testing.T) {
 	plain := newTreebind(testTreebindName)
 	plain.Spec.Repository.URL = httpsRepositoryURL
-	plain.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{TokenSecretRef: tokenRef()}
+	plain.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{TokenSecretRef: tokenRef()}
 	proxied := plain.DeepCopy()
-	proxied.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: &treebindv1alpha1.NetworkSpec{HTTPSProxy: testProxyAddress}}
+	proxied.Spec.Agent = &treebindv1beta1.AgentSpec{Network: &treebindv1beta1.NetworkSpec{HTTPSProxy: testProxyAddress}}
 
 	config, env, err := agentConfigOf(t, proxied)
 

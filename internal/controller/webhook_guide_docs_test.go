@@ -27,7 +27,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/webhookreceiver"
 )
 
@@ -151,7 +151,7 @@ func TestTheTreebindOfTheGuideIsOneThatTheAPITakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var treebind treebindv1alpha1.Treebind
+	var treebind treebindv1beta1.Treebind
 	if err := yaml.UnmarshalStrict(data, &treebind); err != nil {
 		t.Fatalf("the Treebind of docs/%s is not one that the API takes: %v", webhookPage, err)
 	}

@@ -40,7 +40,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -60,7 +60,7 @@ var _ = Describe("Treebind Controller", func() {
 		}
 		syncNamespacedName := types.NamespacedName{Name: resourceName + "-sync", Namespace: resourceNamespace}
 		keysNamespacedName := types.NamespacedName{Name: resourceName + "-sync-keys", Namespace: resourceNamespace}
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		var controllerReconciler *TreebindReconciler
 		var registry *prometheus.Registry
 
@@ -70,9 +70,9 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(err).NotTo(HaveOccurred())
 		}
 
-		get := func() *treebindv1alpha1.Treebind {
+		get := func() *treebindv1beta1.Treebind {
 			GinkgoHelper()
-			got := &treebindv1alpha1.Treebind{}
+			got := &treebindv1beta1.Treebind{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, got)).To(Succeed())
 			return got
 		}
@@ -124,7 +124,7 @@ var _ = Describe("Treebind Controller", func() {
 		breakTemplate := func() {
 			GinkgoHelper()
 			tb := get()
-			tb.Spec.Agent = &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{
+			tb.Spec.Agent = &treebindv1beta1.AgentSpec{Resources: &corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")},
 				Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
 			}}
@@ -161,7 +161,7 @@ var _ = Describe("Treebind Controller", func() {
 		})
 
 		AfterEach(func() {
-			resource := &treebindv1alpha1.Treebind{}
+			resource := &treebindv1beta1.Treebind{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -184,15 +184,15 @@ var _ = Describe("Treebind Controller", func() {
 			}
 			reconcileOnce()
 			Expect(gatheredSeries(registry, metricCondition)).To(Equal(map[string]float64{
-				series(treebindv1alpha1.ConditionReady, "False", treebindv1alpha1.ReasonSyncPodNotReady):             1,
-				series(treebindv1alpha1.ConditionSpecSupported, "True", treebindv1alpha1.ReasonSupported):            1,
-				series(treebindv1alpha1.ConditionVolumeReady, "Unknown", treebindv1alpha1.ReasonAwaitingAgentReport): 1,
+				series(treebindv1beta1.ConditionReady, "False", treebindv1beta1.ReasonSyncPodNotReady):             1,
+				series(treebindv1beta1.ConditionSpecSupported, "True", treebindv1beta1.ReasonSupported):            1,
+				series(treebindv1beta1.ConditionVolumeReady, "Unknown", treebindv1beta1.ReasonAwaitingAgentReport): 1,
 			}), "the reconcile records the conditions that it owns, and only those")
 
 			makeSyncPodReady()
 			reconcileOnce()
 			Expect(gatheredSeries(registry, metricCondition)).To(HaveKey(
-				series(treebindv1alpha1.ConditionReady, "True", treebindv1alpha1.ReasonSyncPodReady)))
+				series(treebindv1beta1.ConditionReady, "True", treebindv1beta1.ReasonSyncPodReady)))
 			Expect(gatheredSeries(registry, metricCondition)).To(HaveLen(3))
 
 			Expect(k8sClient.Delete(ctx, get())).To(Succeed())
@@ -207,10 +207,10 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			got := get()
-			condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionSpecSupported)
+			condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionSpecSupported)
 			Expect(condition).NotTo(BeNil())
 			Expect(condition.Status).To(Equal(metav1.ConditionTrue))
-			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonSupported))
+			Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonSupported))
 			Expect(condition.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
 		})
@@ -219,37 +219,37 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			resource := get()
-			resource.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
-			resource.Spec.Agent = &treebindv1alpha1.AgentSpec{PriorityClassName: newAgentSpec().PriorityClassName}
+			resource.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
+			resource.Spec.Agent = &treebindv1beta1.AgentSpec{PriorityClassName: newAgentSpec().PriorityClassName}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
 			got := get()
-			condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionSpecSupported)
+			condition := meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionSpecSupported)
 			Expect(condition).NotTo(BeNil())
 			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
-			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonNotImplemented))
+			Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonNotImplemented))
 			Expect(condition.Message).To(ContainSubstring("spec.agent.priorityClassName"))
 			Expect(condition.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Generation).To(BeNumerically(">", int64(1)))
 
-			got.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
+			got.Spec.Placement.Mode = treebindv1beta1.PlacementModeStandalone
 			got.Spec.Agent = nil
 			Expect(k8sClient.Update(ctx, got)).To(Succeed())
 			reconcileOnce()
 
 			got = get()
-			condition = meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionSpecSupported)
+			condition = meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionSpecSupported)
 			Expect(condition).NotTo(BeNil())
 			Expect(condition.Status).To(Equal(metav1.ConditionTrue))
-			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonSupported))
+			Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonSupported))
 			Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
 		})
 
 		It("leaves the object untouched when nothing changed since the last reconcile", func() {
 			resource := get()
-			resource.Spec.Agent = &treebindv1alpha1.AgentSpec{PriorityClassName: newAgentSpec().PriorityClassName}
+			resource.Spec.Agent = &treebindv1beta1.AgentSpec{PriorityClassName: newAgentSpec().PriorityClassName}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 
 			reconcileOnce()
@@ -272,7 +272,7 @@ var _ = Describe("Treebind Controller", func() {
 			for _, object := range []client.Object{statefulSet, service} {
 				ref := metav1.GetControllerOf(object)
 				Expect(ref).NotTo(BeNil())
-				Expect(ref.APIVersion).To(Equal(treebindv1alpha1.GroupVersion.String()))
+				Expect(ref.APIVersion).To(Equal(treebindv1beta1.GroupVersion.String()))
 				Expect(ref.Kind).To(Equal("Treebind"))
 				Expect(ref.Name).To(Equal(resourceName))
 				Expect(ref.UID).To(Equal(owner.UID))
@@ -309,7 +309,7 @@ var _ = Describe("Treebind Controller", func() {
 
 		It("mounts the claim and the credentials the spec names", func() {
 			resource := get()
-			resource.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+			resource.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 				SSHKeySecretRef:        sshKeyRef(),
 				KnownHostsConfigMapRef: knownHostsRef(),
 			}
@@ -374,7 +374,7 @@ var _ = Describe("Treebind Controller", func() {
 			hash = statefulSet.Annotations[templateHashAnnotation]
 
 			resource = get()
-			resource.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
+			resource.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
@@ -416,7 +416,7 @@ var _ = Describe("Treebind Controller", func() {
 
 			// The default policy is not passed to the pod, so saying it changes nothing.
 			resource = get()
-			resource.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowRemote
+			resource.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowRemote
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
@@ -424,7 +424,7 @@ var _ = Describe("Treebind Controller", func() {
 
 			// Which side wins a conflict is read by the agent when it is followLocal.
 			resource = get()
-			resource.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowLocal
+			resource.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowLocal
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
@@ -434,10 +434,10 @@ var _ = Describe("Treebind Controller", func() {
 		It("reports Ready only once the StatefulSet has a ready pod for the current template", func() {
 			reconcileOnce()
 
-			condition := meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionReady)
+			condition := meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionReady)
 			Expect(condition).NotTo(BeNil())
 			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
-			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+			Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 			Expect(condition.Message).To(Equal("0 of 1 sync pods ready"))
 
 			statefulSet := getStatefulSet()
@@ -447,7 +447,7 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(k8sClient.Status().Update(ctx, statefulSet)).To(Succeed())
 			reconcileOnce()
 
-			condition = meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionReady)
+			condition = meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionReady)
 			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 
 			statefulSet = getStatefulSet()
@@ -456,9 +456,9 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			got := get()
-			condition = meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionReady)
+			condition = meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionReady)
 			Expect(condition.Status).To(Equal(metav1.ConditionTrue))
-			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 			Expect(condition.Message).To(Equal("1 of 1 sync pods ready"))
 			Expect(condition.ObservedGeneration).To(Equal(got.Generation))
 		})
@@ -474,9 +474,9 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(reader.reads).To(Equal(1))
 			Expect(reader.asked).To(Equal(client.ObjectKey{Namespace: resourceNamespace, Name: syncNamespacedName.Name + "-0"}))
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodOOMKilled))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodOOMKilled))
 			Expect(ready.Message).To(Equal(messageOOMKilled))
 			Expect(result.RequeueAfter).To(BeNumerically(">=", syncPodRecheck*4/5))
 			Expect(result.RequeueAfter).To(BeNumerically("<=", syncPodRecheck*6/5))
@@ -486,7 +486,7 @@ var _ = Describe("Treebind Controller", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(reader.reads).To(Equal(1), "the pod is read again while the StatefulSet has a ready pod")
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 			Expect(result.RequeueAfter).To(BeNumerically(">=", statusKeysRefresh*4/5))
 		})
 
@@ -496,39 +496,39 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(reconcileFails()).To(MatchError(ContainSubstring("must be less than or equal to cpu limit")))
 
 			got := get()
-			ready := meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionReady)
+			ready := meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionReady)
 			Expect(ready).NotTo(BeNil())
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 			Expect(ready.Message).To(And(
 				HavePrefix("The last reconcile failed: ensure StatefulSet default/"+resourceName+"-sync"),
 				ContainSubstring("must be less than or equal to cpu limit"),
 			))
 			Expect(ready.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
-			Expect(findCondition(treebindv1alpha1.ConditionSpecSupported).Status).To(Equal(metav1.ConditionTrue))
-			Expect(findCondition(treebindv1alpha1.ConditionSynced).Status).To(Equal(metav1.ConditionUnknown))
-			Expect(findCondition(treebindv1alpha1.ConditionConflict).Status).To(Equal(metav1.ConditionUnknown))
-			Expect(findCondition(treebindv1alpha1.ConditionAgentUnreachable).Status).To(Equal(metav1.ConditionUnknown))
+			Expect(findCondition(treebindv1beta1.ConditionSpecSupported).Status).To(Equal(metav1.ConditionTrue))
+			Expect(findCondition(treebindv1beta1.ConditionSynced).Status).To(Equal(metav1.ConditionUnknown))
+			Expect(findCondition(treebindv1beta1.ConditionConflict).Status).To(Equal(metav1.ConditionUnknown))
+			Expect(findCondition(treebindv1beta1.ConditionAgentUnreachable).Status).To(Equal(metav1.ConditionUnknown))
 		})
 
 		It("leaves AgentUnreachable to the status poller once it exists, and it does not change Ready", func() {
 			reconcileOnce()
 			makeSyncPodReady()
 			reportAs(metav1.Condition{
-				Type:    treebindv1alpha1.ConditionAgentUnreachable,
+				Type:    treebindv1beta1.ConditionAgentUnreachable,
 				Status:  metav1.ConditionTrue,
-				Reason:  treebindv1alpha1.ReasonConnectionFailed,
+				Reason:  treebindv1beta1.ReasonConnectionFailed,
 				Message: "The operator cannot reach the sync agent",
 			})
-			before := findCondition(treebindv1alpha1.ConditionAgentUnreachable)
+			before := findCondition(treebindv1beta1.ConditionAgentUnreachable)
 
 			reconcileOnce()
 
-			Expect(findCondition(treebindv1alpha1.ConditionAgentUnreachable)).To(Equal(before))
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			Expect(findCondition(treebindv1beta1.ConditionAgentUnreachable)).To(Equal(before))
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionTrue), "an agent that cannot be read does not make the Treebind not ready")
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 		})
 
 		It("writes nothing when the same failure repeats", func() {
@@ -550,9 +550,9 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 			Expect(ready.Message).To(Equal(messageNoPodReady))
 			Expect(ready.ObservedGeneration).To(Equal(get().Generation))
 		})
@@ -635,8 +635,8 @@ var _ = Describe("Treebind Controller", func() {
 			})), ctx)
 
 			Expect(err).To(MatchError(ContainSubstring("etcd is slow")))
-			ready := findCondition(treebindv1alpha1.ConditionReady)
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+			ready := findCondition(treebindv1beta1.ConditionReady)
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 			Expect(ready.Message).To(HavePrefix("The last reconcile failed: ensure Service default/" + resourceName + "-sync"))
 			Expect(errors.IsNotFound(k8sClient.Get(ctx, syncNamespacedName, &appsv1.StatefulSet{}))).To(BeTrue())
 		})
@@ -648,7 +648,7 @@ var _ = Describe("Treebind Controller", func() {
 			funcs.SubResourceUpdate = func(context.Context, client.Client, string, client.Object,
 				...client.SubResourceUpdateOption,
 			) error {
-				return errors.NewConflict(treebindv1alpha1.GroupVersion.WithResource("treebinds").GroupResource(),
+				return errors.NewConflict(treebindv1beta1.GroupVersion.WithResource("treebinds").GroupResource(),
 					resourceName, fmt.Errorf("changed meanwhile"))
 			}
 			before := get()
@@ -714,8 +714,8 @@ var _ = Describe("Treebind Controller", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			retryDelayIsShort(result)
-			ready := findCondition(treebindv1alpha1.ConditionReady)
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady), "the keys are not what Ready is about")
+			ready := findCondition(treebindv1beta1.ConditionReady)
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady), "the keys are not what Ready is about")
 			Expect(ready.Message).To(Equal(messageNoPodReady))
 			Expect(getService()).NotTo(BeNil())
 			Expect(getStatefulSet()).NotTo(BeNil())
@@ -767,9 +767,9 @@ var _ = Describe("Treebind Controller", func() {
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: typeNamespacedName})
 
 			Expect(err).NotTo(HaveOccurred())
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionTrue))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 		})
 
 		It("leaves a ConfigMap of that name that it did not create alone, still creates the rest and leaves Ready alone", func() {
@@ -782,7 +782,7 @@ var _ = Describe("Treebind Controller", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			retryDelayIsShort(result)
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 			Expect(getKeysConfigMap().Data).To(Equal(map[string]string{statusKeysFile: foreignData}))
 			Expect(getStatefulSet()).NotTo(BeNil())
 		})
@@ -810,8 +810,8 @@ var _ = Describe("Treebind Controller", func() {
 
 			Expect(err).To(MatchError(ContainSubstring("etcd is slow")))
 			Expect(err).NotTo(MatchError(ContainSubstring("the API server said no")))
-			ready := findCondition(treebindv1alpha1.ConditionReady)
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+			ready := findCondition(treebindv1beta1.ConditionReady)
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 			Expect(ready.Message).To(HavePrefix("The last reconcile failed: ensure Service default/" + resourceName + "-sync"))
 			Expect(ready.Message).NotTo(ContainSubstring("the API server said no"))
 		})
@@ -864,13 +864,13 @@ var _ = Describe("Treebind Controller", func() {
 
 			generation := get().Generation
 			for _, conditionType := range []string{
-				treebindv1alpha1.ConditionSynced,
-				treebindv1alpha1.ConditionConflict,
-				treebindv1alpha1.ConditionAgentUnreachable,
+				treebindv1beta1.ConditionSynced,
+				treebindv1beta1.ConditionConflict,
+				treebindv1beta1.ConditionAgentUnreachable,
 			} {
 				condition := findCondition(conditionType)
 				Expect(condition.Status).To(Equal(metav1.ConditionUnknown), conditionType)
-				Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonAwaitingAgentReport), conditionType)
+				Expect(condition.Reason).To(Equal(treebindv1beta1.ReasonAwaitingAgentReport), conditionType)
 				Expect(condition.Message).To(Equal(wantAwaitingMessage), conditionType)
 				Expect(condition.ObservedGeneration).To(Equal(generation), conditionType)
 			}
@@ -881,25 +881,25 @@ var _ = Describe("Treebind Controller", func() {
 
 			reportAs(
 				metav1.Condition{
-					Type:   treebindv1alpha1.ConditionSynced,
+					Type:   treebindv1beta1.ConditionSynced,
 					Status: metav1.ConditionTrue,
 					Reason: reasonInSync,
 				},
 				metav1.Condition{
-					Type:   treebindv1alpha1.ConditionConflict,
+					Type:   treebindv1beta1.ConditionConflict,
 					Status: metav1.ConditionTrue,
 					Reason: reasonConflictParked,
 				},
 			)
-			syncedBefore := findCondition(treebindv1alpha1.ConditionSynced)
-			conflictBefore := findCondition(treebindv1alpha1.ConditionConflict)
+			syncedBefore := findCondition(treebindv1beta1.ConditionSynced)
+			conflictBefore := findCondition(treebindv1beta1.ConditionConflict)
 
 			reconcileOnce()
 
-			Expect(findCondition(treebindv1alpha1.ConditionSynced)).To(Equal(syncedBefore))
-			Expect(findCondition(treebindv1alpha1.ConditionConflict)).To(Equal(conflictBefore))
+			Expect(findCondition(treebindv1beta1.ConditionSynced)).To(Equal(syncedBefore))
+			Expect(findCondition(treebindv1beta1.ConditionConflict)).To(Equal(conflictBefore))
 			// VolumeReady follows Synced, as Ready does, and a pass that finds nothing new writes nothing.
-			Expect(findCondition(treebindv1alpha1.ConditionVolumeReady).Reason).To(Equal(treebindv1alpha1.ReasonVolumeChecked))
+			Expect(findCondition(treebindv1beta1.ConditionVolumeReady).Reason).To(Equal(treebindv1beta1.ReasonVolumeChecked))
 			reported := get()
 			reconcileOnce()
 			Expect(get().ResourceVersion).To(Equal(reported.ResourceVersion))
@@ -912,9 +912,9 @@ var _ = Describe("Treebind Controller", func() {
 
 			got := get()
 			Expect(got.Generation).To(BeNumerically(">", reported.Generation))
-			Expect(findCondition(treebindv1alpha1.ConditionReady).ObservedGeneration).To(Equal(got.Generation))
-			Expect(findCondition(treebindv1alpha1.ConditionSynced)).To(Equal(syncedBefore))
-			Expect(findCondition(treebindv1alpha1.ConditionConflict)).To(Equal(conflictBefore))
+			Expect(findCondition(treebindv1beta1.ConditionReady).ObservedGeneration).To(Equal(got.Generation))
+			Expect(findCondition(treebindv1beta1.ConditionSynced)).To(Equal(syncedBefore))
+			Expect(findCondition(treebindv1beta1.ConditionConflict)).To(Equal(conflictBefore))
 		})
 
 		It("keeps Ready True while a conflict waits, and turns it False when Synced is False", func() {
@@ -922,26 +922,26 @@ var _ = Describe("Treebind Controller", func() {
 			makeSyncPodReady()
 			reportAs(
 				metav1.Condition{
-					Type:   treebindv1alpha1.ConditionSynced,
+					Type:   treebindv1beta1.ConditionSynced,
 					Status: metav1.ConditionTrue,
 					Reason: reasonInSync,
 				},
 				metav1.Condition{
-					Type:   treebindv1alpha1.ConditionConflict,
+					Type:   treebindv1beta1.ConditionConflict,
 					Status: metav1.ConditionTrue,
 					Reason: reasonConflictParked,
 				},
 			)
 			reconcileOnce()
 
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionTrue))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 			Expect(ready.Message).To(Equal(messagePodReady))
 
 			By("reporting a failed sync while the pod is still ready")
 			reportAs(metav1.Condition{
-				Type:    treebindv1alpha1.ConditionSynced,
+				Type:    treebindv1beta1.ConditionSynced,
 				Status:  metav1.ConditionFalse,
 				Reason:  reasonSyncFailed,
 				Message: "the last sync failed",
@@ -949,12 +949,12 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			got := get()
-			ready = findCondition(treebindv1alpha1.ConditionReady)
+			ready = findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonNotSynced))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonNotSynced))
 			Expect(ready.Message).To(Equal("1 of 1 sync pods ready, but Synced is False: SyncFailed"))
 			Expect(ready.ObservedGeneration).To(Equal(got.Generation))
-			Expect(findCondition(treebindv1alpha1.ConditionConflict).Status).To(Equal(metav1.ConditionTrue))
+			Expect(findCondition(treebindv1beta1.ConditionConflict).Status).To(Equal(metav1.ConditionTrue))
 
 			By("reconciling again with nothing changed")
 			reconcileOnce()
@@ -962,13 +962,13 @@ var _ = Describe("Treebind Controller", func() {
 
 			By("reporting a good sync again")
 			reportAs(metav1.Condition{
-				Type:   treebindv1alpha1.ConditionSynced,
+				Type:   treebindv1beta1.ConditionSynced,
 				Status: metav1.ConditionTrue,
 				Reason: reasonInSync,
 			})
 			reconcileOnce()
 
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Status).To(Equal(metav1.ConditionTrue))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Status).To(Equal(metav1.ConditionTrue))
 		})
 
 		It("keeps Ready True while Synced is False for a reason that waits for the repository", func() {
@@ -976,61 +976,61 @@ var _ = Describe("Treebind Controller", func() {
 			makeSyncPodReady()
 
 			for _, reason := range []string{
-				treebindv1alpha1.ReasonFetchFailed, treebindv1alpha1.ReasonPushFailed,
-				treebindv1alpha1.ReasonNonFastForward, treebindv1alpha1.ReasonBlocked,
+				treebindv1beta1.ReasonFetchFailed, treebindv1beta1.ReasonPushFailed,
+				treebindv1beta1.ReasonNonFastForward, treebindv1beta1.ReasonBlocked,
 			} {
-				reportAs(metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: reason})
+				reportAs(metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: reason})
 				reconcileOnce()
 
-				Expect(findCondition(treebindv1alpha1.ConditionSynced).Status).To(Equal(metav1.ConditionFalse), reason)
-				ready := findCondition(treebindv1alpha1.ConditionReady)
+				Expect(findCondition(treebindv1beta1.ConditionSynced).Status).To(Equal(metav1.ConditionFalse), reason)
+				ready := findCondition(treebindv1beta1.ConditionReady)
 				Expect(ready.Status).To(Equal(metav1.ConditionTrue), reason)
-				Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady), reason)
+				Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady), reason)
 				Expect(ready.Message).To(Equal("1 of 1 sync pods ready, but Synced is False: " + reason))
 			}
 
 			By("making the Treebind one that only pulls, for which a push is not the sync and a local edit has no scan")
 			resource := get()
-			resource.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+			resource.Spec.Sync.Direction = treebindv1beta1.SyncDirectionPull
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 			makeSyncPodReady()
-			for _, reason := range []string{treebindv1alpha1.ReasonNonFastForward, treebindv1alpha1.ReasonBlocked} {
-				reportAs(metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: reason})
+			for _, reason := range []string{treebindv1beta1.ReasonNonFastForward, treebindv1beta1.ReasonBlocked} {
+				reportAs(metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: reason})
 				reconcileOnce()
 
-				ready := findCondition(treebindv1alpha1.ConditionReady)
+				ready := findCondition(treebindv1beta1.ConditionReady)
 				Expect(ready.Status).To(Equal(metav1.ConditionFalse), reason)
-				Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonNotSynced), reason)
+				Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonNotSynced), reason)
 			}
 
 			By("a host that does not answer, which is no more the data path for a Treebind that only pulls")
 			reportAs(metav1.Condition{
-				Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1alpha1.ReasonFetchFailed,
+				Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1beta1.ReasonFetchFailed,
 			})
 			reconcileOnce()
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Status).To(Equal(metav1.ConditionTrue))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Status).To(Equal(metav1.ConditionTrue))
 		})
 
 		// The first checkout of a new Treebind fails before its pod has ever been ready, and Ready is what kubectl get shows.
 		It("names the reason of Synced while no sync pod is ready, unless the pod itself says why", func() {
 			reconcileOnce()
 			reportAs(metav1.Condition{
-				Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1alpha1.ReasonAuthenticationFailed,
+				Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1beta1.ReasonAuthenticationFailed,
 			})
 			reconcileOnce()
 
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 			Expect(ready.Message).To(Equal("0 of 1 sync pods ready, and Synced is False: AuthenticationFailed"))
 
 			By("the kernel killing its container")
 			controllerReconciler.APIReader = &podReader{pod: syncPodWith(false, waitingToStartAgain(), oomKilledAt(time.Now()))}
 			reconcileOnce()
 
-			ready = findCondition(treebindv1alpha1.ConditionReady)
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodOOMKilled))
+			ready = findCondition(treebindv1beta1.ConditionReady)
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodOOMKilled))
 			Expect(ready.Message).To(HavePrefix("0 of 1 sync pods ready: "))
 			Expect(ready.Message).NotTo(ContainSubstring("Synced"))
 
@@ -1041,18 +1041,18 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Message).To(Equal(messageNoPodReady))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Message).To(Equal(messageNoPodReady))
 		})
 
 		It("does not take a Synced of the spec before for a failure of this one", func() {
 			reconcileOnce()
 			makeSyncPodReady()
 			failed := metav1.Condition{
-				Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1alpha1.ReasonNotWritable,
+				Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1beta1.ReasonNotWritable,
 			}
 			reportAs(failed)
 			reconcileOnce()
-			Expect(findCondition(treebindv1alpha1.ConditionReady).Reason).To(Equal(treebindv1alpha1.ReasonNotSynced))
+			Expect(findCondition(treebindv1beta1.ConditionReady).Reason).To(Equal(treebindv1beta1.ReasonNotSynced))
 
 			By("changing the spec, so that the status poller has not yet reported on it")
 			resource := get()
@@ -1063,21 +1063,21 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			got := get()
-			Expect(got.Generation).To(BeNumerically(">", findCondition(treebindv1alpha1.ConditionSynced).ObservedGeneration))
-			ready := findCondition(treebindv1alpha1.ConditionReady)
+			Expect(got.Generation).To(BeNumerically(">", findCondition(treebindv1beta1.ConditionSynced).ObservedGeneration))
+			ready := findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionTrue))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonSyncPodReady))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonSyncPodReady))
 			Expect(ready.ObservedGeneration).To(Equal(got.Generation))
-			Expect(findCondition(treebindv1alpha1.ConditionSynced).Status).To(Equal(metav1.ConditionFalse),
+			Expect(findCondition(treebindv1beta1.ConditionSynced).Status).To(Equal(metav1.ConditionFalse),
 				"the reconciler leaves Synced to the status poller")
 
 			By("the status poller reporting the same failure of the new spec")
 			reportAs(failed)
 			reconcileOnce()
 
-			ready = findCondition(treebindv1alpha1.ConditionReady)
+			ready = findCondition(treebindv1beta1.ConditionReady)
 			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonNotSynced))
+			Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonNotSynced))
 			Expect(ready.Message).To(Equal("1 of 1 sync pods ready, but Synced is False: NotWritable"))
 		})
 

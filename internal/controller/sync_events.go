@@ -21,7 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The events of the sync outcome (docs/metrics-and-events.md, docs/adr/0038). The status poller writes the Synced and
@@ -55,9 +55,9 @@ type syncEvent struct {
 func syncEventsOf(before, after []metav1.Condition) []syncEvent {
 	var events []syncEvent
 	for _, conditionType := range []string{
-		treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionFilesLeftOut,
-		treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow, treebindv1alpha1.ConditionPullsDelayed,
-		treebindv1alpha1.ConditionHookFailed,
+		treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionFilesLeftOut,
+		treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow, treebindv1beta1.ConditionPullsDelayed,
+		treebindv1beta1.ConditionHookFailed,
 	} {
 		now := meta.FindStatusCondition(after, conditionType)
 		if now == nil {
@@ -67,15 +67,15 @@ func syncEventsOf(before, after []metav1.Condition) []syncEvent {
 		if was != nil && was.Status == now.Status && was.Reason == now.Reason || endsAPause(was, now) {
 			continue
 		}
-		if conditionType == treebindv1alpha1.ConditionConflict && !conflictChangeIsNews(was, now) {
+		if conditionType == treebindv1beta1.ConditionConflict && !conflictChangeIsNews(was, now) {
 			continue
 		}
-		if (conditionType == treebindv1alpha1.ConditionFilesLeftOut || conditionType == treebindv1alpha1.ConditionVolumeRoomLow ||
-			conditionType == treebindv1alpha1.ConditionPullsDelayed || conditionType == treebindv1alpha1.ConditionHookFailed) &&
+		if (conditionType == treebindv1beta1.ConditionFilesLeftOut || conditionType == treebindv1beta1.ConditionVolumeRoomLow ||
+			conditionType == treebindv1beta1.ConditionPullsDelayed || conditionType == treebindv1beta1.ConditionHookFailed) &&
 			!leftOutChangeIsNews(was, now) {
 			continue
 		}
-		if conditionType == treebindv1alpha1.ConditionGitHostReachable && !reachChangeIsNews(was, now) {
+		if conditionType == treebindv1beta1.ConditionGitHostReachable && !reachChangeIsNews(was, now) {
 			continue
 		}
 		events = append(events, syncEvent{
@@ -94,7 +94,7 @@ func conflictChangeIsNews(was, now *metav1.Condition) bool {
 	if now.Status == metav1.ConditionUnknown {
 		return false
 	}
-	return (was != nil && was.Status != metav1.ConditionUnknown) || now.Reason != treebindv1alpha1.ReasonNoConflict
+	return (was != nil && was.Status != metav1.ConditionUnknown) || now.Reason != treebindv1beta1.ReasonNoConflict
 }
 
 // leftOutChangeIsNews says whether a change of FilesLeftOut, VolumeRoomLow, PullsDelayed or HookFailed is told: that files are left out,
@@ -115,14 +115,14 @@ func leftOutChangeIsNews(was, now *metav1.Condition) bool {
 // agent's report for minutes.
 func eventTypeOf(condition metav1.Condition) string {
 	switch {
-	case condition.Type == treebindv1alpha1.ConditionSynced && condition.Status == metav1.ConditionFalse,
-		condition.Type == treebindv1alpha1.ConditionConflict && condition.Status == metav1.ConditionTrue,
-		condition.Type == treebindv1alpha1.ConditionFilesLeftOut && condition.Status == metav1.ConditionTrue,
-		condition.Type == treebindv1alpha1.ConditionGitHostReachable && condition.Status == metav1.ConditionFalse,
-		condition.Type == treebindv1alpha1.ConditionVolumeRoomLow && condition.Status == metav1.ConditionTrue,
-		condition.Type == treebindv1alpha1.ConditionHookFailed && condition.Status == metav1.ConditionTrue,
-		condition.Type == treebindv1alpha1.ConditionVolumeReady && condition.Status == metav1.ConditionFalse,
-		condition.Type == treebindv1alpha1.ConditionSynced && condition.Reason == treebindv1alpha1.ReasonAgentUnreachable:
+	case condition.Type == treebindv1beta1.ConditionSynced && condition.Status == metav1.ConditionFalse,
+		condition.Type == treebindv1beta1.ConditionConflict && condition.Status == metav1.ConditionTrue,
+		condition.Type == treebindv1beta1.ConditionFilesLeftOut && condition.Status == metav1.ConditionTrue,
+		condition.Type == treebindv1beta1.ConditionGitHostReachable && condition.Status == metav1.ConditionFalse,
+		condition.Type == treebindv1beta1.ConditionVolumeRoomLow && condition.Status == metav1.ConditionTrue,
+		condition.Type == treebindv1beta1.ConditionHookFailed && condition.Status == metav1.ConditionTrue,
+		condition.Type == treebindv1beta1.ConditionVolumeReady && condition.Status == metav1.ConditionFalse,
+		condition.Type == treebindv1beta1.ConditionSynced && condition.Reason == treebindv1beta1.ReasonAgentUnreachable:
 		return corev1.EventTypeWarning
 	}
 	return corev1.EventTypeNormal

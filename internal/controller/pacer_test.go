@@ -27,14 +27,14 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // listedTreebinds is a reader of the Treebinds of a test, which counts how often it is asked.
 type listedTreebinds struct {
 	client.Reader
 	mu    sync.Mutex
-	list  []treebindv1alpha1.Treebind
+	list  []treebindv1beta1.Treebind
 	err   error
 	lists int
 }
@@ -46,11 +46,11 @@ func (l *listedTreebinds) List(_ context.Context, into client.ObjectList, _ ...c
 	if l.err != nil {
 		return l.err
 	}
-	into.(*treebindv1alpha1.TreebindList).Items = slices.Clone(l.list)
+	into.(*treebindv1beta1.TreebindList).Items = slices.Clone(l.list)
 	return nil
 }
 
-func (l *listedTreebinds) set(list []treebindv1alpha1.Treebind, err error) {
+func (l *listedTreebinds) set(list []treebindv1beta1.Treebind, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.list, l.err = list, err
@@ -68,7 +68,7 @@ func pacerOf(list *listedTreebinds, clock *fakeClock) *Pacer {
 }
 
 // wantFloor asks the pacer for the floor of the first of the Treebinds and compares it.
-func wantFloor(t *testing.T, p *Pacer, of treebindv1alpha1.Treebind, want time.Duration) {
+func wantFloor(t *testing.T, p *Pacer, of treebindv1beta1.Treebind, want time.Duration) {
 	t.Helper()
 	got, err := p.FloorOf(t.Context(), &of)
 	if err != nil || got != want {

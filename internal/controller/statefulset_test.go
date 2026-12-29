@@ -28,7 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -54,7 +54,7 @@ const (
 	testSubject  = "system:serviceaccount:treebind-system:treebind-controller-manager"
 )
 
-func mustDesiredStatefulSet(t *testing.T, treebind *treebindv1alpha1.Treebind, image string) *appsv1.StatefulSet {
+func mustDesiredStatefulSet(t *testing.T, treebind *treebindv1beta1.Treebind, image string) *appsv1.StatefulSet {
 	t.Helper()
 	statefulSet, err := desiredStatefulSet(treebind,
 		agentSettings{Image: image, StatusIssuer: testIssuer, StatusSubject: testSubject})
@@ -64,25 +64,25 @@ func mustDesiredStatefulSet(t *testing.T, treebind *treebindv1alpha1.Treebind, i
 	return statefulSet
 }
 
-func sshKeyRef() *treebindv1alpha1.KeySelector {
-	return &treebindv1alpha1.KeySelector{Name: testSSHKeyName, Key: testSSHKeyKey}
+func sshKeyRef() *treebindv1beta1.KeySelector {
+	return &treebindv1beta1.KeySelector{Name: testSSHKeyName, Key: testSSHKeyKey}
 }
 
-func tokenRef() *treebindv1alpha1.KeySelector {
-	return &treebindv1alpha1.KeySelector{Name: testTokenName, Key: testTokenKey}
+func tokenRef() *treebindv1beta1.KeySelector {
+	return &treebindv1beta1.KeySelector{Name: testTokenName, Key: testTokenKey}
 }
 
-func appKeyRef() *treebindv1alpha1.KeySelector {
-	return &treebindv1alpha1.KeySelector{Name: testAppKeyName, Key: testAppKeyKey}
+func appKeyRef() *treebindv1beta1.KeySelector {
+	return &treebindv1beta1.KeySelector{Name: testAppKeyName, Key: testAppKeyKey}
 }
 
 // gitHubApp is a GitHub App with a key in a Secret.
-func gitHubApp() *treebindv1alpha1.GitHubAppSpec {
-	return &treebindv1alpha1.GitHubAppSpec{AppID: 123456, InstallationID: 7890123, PrivateKeySecretRef: *appKeyRef()}
+func gitHubApp() *treebindv1beta1.GitHubAppSpec {
+	return &treebindv1beta1.GitHubAppSpec{AppID: 123456, InstallationID: 7890123, PrivateKeySecretRef: *appKeyRef()}
 }
 
-func knownHostsRef() *treebindv1alpha1.KeySelector {
-	return &treebindv1alpha1.KeySelector{Name: testHostsName, Key: testHostsKey}
+func knownHostsRef() *treebindv1beta1.KeySelector {
+	return &treebindv1beta1.KeySelector{Name: testHostsName, Key: testHostsKey}
 }
 
 func TestDesiredStatefulSetVolumes(t *testing.T) {
@@ -135,7 +135,7 @@ func TestDesiredStatefulSetVolumes(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		auth        *treebindv1alpha1.AuthSpec
+		auth        *treebindv1beta1.AuthSpec
 		wantVolumes []corev1.Volume
 		wantMounts  []corev1.VolumeMount
 	}{
@@ -146,32 +146,32 @@ func TestDesiredStatefulSetVolumes(t *testing.T) {
 		},
 		{
 			name:        "an empty auth block mounts nothing",
-			auth:        &treebindv1alpha1.AuthSpec{},
+			auth:        &treebindv1beta1.AuthSpec{},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume},
 			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount},
 		},
 		{
 			name:        "an SSH key Secret is mounted read-only with mode 0444",
-			auth:        &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()},
+			auth:        &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, sshVolume},
 			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, sshMount},
 		},
 		{
 			// A directory and no subPath, so that the kubelet updates the token when the Secret changes (docs/adr/0049).
 			name:        "a token Secret is mounted read-only as a directory with mode 0444",
-			auth:        &treebindv1alpha1.AuthSpec{TokenSecretRef: tokenRef()},
+			auth:        &treebindv1beta1.AuthSpec{TokenSecretRef: tokenRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, tokenVolume},
 			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, tokenMount},
 		},
 		{
 			name:        "a known hosts ConfigMap is mounted read-only",
-			auth:        &treebindv1alpha1.AuthSpec{KnownHostsConfigMapRef: knownHostsRef()},
+			auth:        &treebindv1beta1.AuthSpec{KnownHostsConfigMapRef: knownHostsRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, hostsVolume},
 			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, hostsMount},
 		},
 		{
 			name:        "both are mounted next to the claim",
-			auth:        &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()},
+			auth:        &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()},
 			wantVolumes: []corev1.Volume{dataVolume, keysVolume, sshVolume, hostsVolume},
 			wantMounts:  []corev1.VolumeMount{{Name: dataVolumeName, MountPath: claimMountPath}, keysMount, sshMount, hostsMount},
 		},
@@ -199,7 +199,7 @@ func TestDesiredStatefulSetMountsTheKeyOfAGitHubAppAndGivesTheAgentItsSettings(t
 	plain := newTreebind(testTreebindName)
 	app := newTreebind(testTreebindName)
 	app.Spec.Repository.URL = httpsRepositoryURL
-	app.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()}
+	app.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()}
 
 	pod := mustDesiredStatefulSet(t, app, testImage).Spec.Template.Spec
 
@@ -267,7 +267,7 @@ func TestDesiredStatefulSetMountsTheKeyOfAGitHubAppAndGivesTheAgentItsSettings(t
 func TestDesiredStatefulSetTellsTheAgentTheBranchOfItsPullRequestsAndNothingElseChanges(t *testing.T) {
 	app := newTreebind(testTreebindName)
 	app.Spec.Repository.URL = httpsRepositoryURL
-	app.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()}
+	app.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()}
 	before := mustDesiredStatefulSet(t, app, testImage).Spec.Template
 	envOf := func(template corev1.PodTemplateSpec) map[string]string {
 		env := map[string]string{}
@@ -281,11 +281,11 @@ func TestDesiredStatefulSetTellsTheAgentTheBranchOfItsPullRequestsAndNothingElse
 	}
 
 	for name, tt := range map[string]struct {
-		spec treebindv1alpha1.PullRequestSpec
+		spec treebindv1beta1.PullRequestSpec
 		want string
 	}{
-		"no branch is named": {treebindv1alpha1.PullRequestSpec{}, "treebind/" + app.Namespace + "/" + app.Name},
-		"a branch is named":  {treebindv1alpha1.PullRequestSpec{Branch: "sync/docs"}, "sync/docs"},
+		"no branch is named": {treebindv1beta1.PullRequestSpec{}, "treebind/" + app.Namespace + "/" + app.Name},
+		"a branch is named":  {treebindv1beta1.PullRequestSpec{Branch: "sync/docs"}, "sync/docs"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asking := app.DeepCopy()
@@ -405,13 +405,13 @@ func TestDesiredStatefulSetAgentContainer(t *testing.T) {
 }
 
 func TestTemplateHash(t *testing.T) {
-	hashOf := func(mutate func(*treebindv1alpha1.Treebind), image string) string {
+	hashOf := func(mutate func(*treebindv1beta1.Treebind), image string) string {
 		t.Helper()
 		treebind := newTreebind(testTreebindName)
 		mutate(treebind)
 		return mustDesiredStatefulSet(t, treebind, image).Annotations[templateHashAnnotation]
 	}
-	none := func(*treebindv1alpha1.Treebind) {}
+	none := func(*treebindv1beta1.Treebind) {}
 
 	base := hashOf(none, testImage)
 	if base == "" {
@@ -420,7 +420,7 @@ func TestTemplateHash(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		mutate     func(*treebindv1alpha1.Treebind)
+		mutate     func(*treebindv1beta1.Treebind)
 		image      string
 		wantChange bool
 	}{
@@ -433,15 +433,15 @@ func TestTemplateHash(t *testing.T) {
 		},
 		{
 			name: "an SSH key Secret changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
 			},
 			image:      testImage,
 			wantChange: true,
 		},
 		{
 			name: "the repository changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
+			mutate: func(tb *treebindv1beta1.Treebind) {
 				tb.Spec.Repository.URL = "https://example.com/other/repository.git"
 			},
 			image:      testImage,
@@ -449,7 +449,7 @@ func TestTemplateHash(t *testing.T) {
 		},
 		{
 			name: "the branch changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
+			mutate: func(tb *treebindv1beta1.Treebind) {
 				tb.Spec.Repository.Branch = "release"
 			},
 			image:      testImage,
@@ -457,15 +457,15 @@ func TestTemplateHash(t *testing.T) {
 		},
 		{
 			name: "the direction of the sync changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Sync.Direction = treebindv1beta1.SyncDirectionPull
 			},
 			image:      testImage,
 			wantChange: true,
 		},
 		{
 			name: "the interval of the sync changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
+			mutate: func(tb *treebindv1beta1.Treebind) {
 				tb.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
 			},
 			image:      testImage,
@@ -473,50 +473,50 @@ func TestTemplateHash(t *testing.T) {
 		},
 		{
 			name:   "a spec.paths without lists leaves it alone",
-			mutate: func(tb *treebindv1alpha1.Treebind) { tb.Spec.Paths = &treebindv1alpha1.PathsSpec{} },
+			mutate: func(tb *treebindv1beta1.Treebind) { tb.Spec.Paths = &treebindv1beta1.PathsSpec{} },
 			image:  testImage,
 		},
 		{
 			name: "empty lists leave it alone",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{}, Exclude: []string{}}
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{}, Exclude: []string{}}
 			},
 			image: testImage,
 		},
 		{
 			name: "an include list changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{pathsJSON}}
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{pathsJSON}}
 			},
 			image:      testImage,
 			wantChange: true,
 		},
 		{
 			name: "an exclude list changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Paths = &treebindv1alpha1.PathsSpec{Exclude: []string{pathsTmp}}
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Paths = &treebindv1beta1.PathsSpec{Exclude: []string{pathsTmp}}
 			},
 			image:      testImage,
 			wantChange: true,
 		},
 		{
 			name: "the default conflict policy, said out, leaves it alone",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowRemote
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowRemote
 			},
 			image: testImage,
 		},
 		{
 			name: "followLocal changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
-				tb.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowLocal
+			mutate: func(tb *treebindv1beta1.Treebind) {
+				tb.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowLocal
 			},
 			image:      testImage,
 			wantChange: true,
 		},
 		{
 			name: "a settle time changes it",
-			mutate: func(tb *treebindv1alpha1.Treebind) {
+			mutate: func(tb *treebindv1beta1.Treebind) {
 				tb.Spec.Sync.SettleTime = &metav1.Duration{Duration: time.Minute}
 			},
 			image:      testImage,
@@ -535,7 +535,7 @@ func TestTemplateHash(t *testing.T) {
 
 // A change of a list replaces the sync pod, and so does taking a list away.
 func TestTemplateHashFollowsTheLists(t *testing.T) {
-	states := []*treebindv1alpha1.PathsSpec{
+	states := []*treebindv1beta1.PathsSpec{
 		nil,
 		{Include: []string{pathsJSON}},
 		{Include: []string{pathsJSON, "*.yaml"}},
@@ -562,12 +562,12 @@ func TestTemplateHashFollowsTheLists(t *testing.T) {
 
 func TestTemplateHashFollowsTheConflictPolicyThroughFollowLocalOnly(t *testing.T) {
 	// The default is not a state of the pod: "" and followRemote are the template of the operator before.
-	hashOf := func(policy treebindv1alpha1.ConflictPolicy) string {
+	hashOf := func(policy treebindv1beta1.ConflictPolicy) string {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Sync.ConflictPolicy = policy
 		return mustDesiredStatefulSet(t, treebind, testImage).Annotations[templateHashAnnotation]
 	}
-	unset, remote, local := hashOf(""), hashOf(treebindv1alpha1.ConflictPolicyFollowRemote), hashOf(treebindv1alpha1.ConflictPolicyFollowLocal)
+	unset, remote, local := hashOf(""), hashOf(treebindv1beta1.ConflictPolicyFollowRemote), hashOf(treebindv1beta1.ConflictPolicyFollowLocal)
 
 	if unset != remote {
 		t.Errorf("a Treebind that says followRemote has the hash %s, and %s when it says nothing: the pod would be replaced for the default", remote, unset)
@@ -575,7 +575,7 @@ func TestTemplateHashFollowsTheConflictPolicyThroughFollowLocalOnly(t *testing.T
 	if local == remote {
 		t.Error("followLocal leaves the hash as it was, so the pod is not replaced and keeps the old policy")
 	}
-	if again := hashOf(treebindv1alpha1.ConflictPolicyFollowRemote); again != unset {
+	if again := hashOf(treebindv1beta1.ConflictPolicyFollowRemote); again != unset {
 		t.Errorf("going back to followRemote gives the hash %s, and %s before: the pod would not be put back", again, unset)
 	}
 }
@@ -618,23 +618,23 @@ func TestTemplateHashFollowsTheCapOnDeletions(t *testing.T) {
 // The audience of the status token has the API group in its name (docs/adr/0118), and the claim is at /work for every
 // Treebind (docs/adr/0041). No pod is replaced for these two: every Treebind is created again under the new group.
 func TestATemplateWithoutListsIsTheOneOfTheOperatorBefore(t *testing.T) {
-	full := func() *treebindv1alpha1.Treebind {
+	full := func() *treebindv1beta1.Treebind {
 		treebind := newTreebind(testTreebindName)
 		treebind.Namespace = testNamespace
 		treebind.Spec.Target.SubPath = subPathNested
 		treebind.Spec.Repository.URL = "ssh://git@example.com/acme/dashboards.git"
-		treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+		treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 			SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(),
 		}
 		treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 90 * time.Second}
 		return treebind
 	}
 	for name, tt := range map[string]struct {
-		treebind func() *treebindv1alpha1.Treebind
+		treebind func() *treebindv1beta1.Treebind
 		want     string
 	}{
 		"a Treebind with the defaults": {
-			func() *treebindv1alpha1.Treebind { return newTreebind(testTreebindName) },
+			func() *treebindv1beta1.Treebind { return newTreebind(testTreebindName) },
 			"7ad9aa67748551a2882557a3817fde582e75d8989e88846d0fdc6af6cc085a48",
 		},
 		"a Treebind with every other field": {full, "ae7c26f80c3bb11959fb22534dc53bf1e7cc7d54e847cb281494c75097ecad6a"},
@@ -685,7 +685,7 @@ func TestDesiredService(t *testing.T) {
 }
 
 // agentContainer returns the agent container of a desired StatefulSet.
-func agentContainer(t *testing.T, treebind *treebindv1alpha1.Treebind) (corev1.Container, corev1.PodSpec) {
+func agentContainer(t *testing.T, treebind *treebindv1beta1.Treebind) (corev1.Container, corev1.PodSpec) {
 	t.Helper()
 	pod := mustDesiredStatefulSet(t, treebind, testImage).Spec.Template.Spec
 	if len(pod.Containers) != 1 || pod.Containers[0].Name != agentContainerName {
@@ -744,11 +744,11 @@ func TestAgentEnvironmentWithEverySetting(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Target.SubPath = subPathNested
 	treebind.Spec.Repository.URL = sshRepositoryURL
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(),
 	}
 	treebind.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
-	treebind.Spec.Paths = &treebindv1alpha1.PathsSpec{
+	treebind.Spec.Paths = &treebindv1beta1.PathsSpec{
 		Include: []string{pathsJSON, "a<b>&c"}, Exclude: []string{pathsTmp, "$$x"},
 	}
 
@@ -884,9 +884,9 @@ func TestNoPodTemplateForAgentsThatCannotCheckTheOperatorsToken(t *testing.T) {
 func TestAGitHubAppAndASigningKeyHaveTheirOwnVolumes(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Repository.URL = httpsRepositoryURL
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()}
-	treebind.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionBidirectional
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{Signing: &treebindv1alpha1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()}
+	treebind.Spec.Sync.Direction = treebindv1beta1.SyncDirectionBidirectional
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{Signing: &treebindv1beta1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
 
 	pod := mustDesiredStatefulSet(t, treebind, testImage).Spec.Template.Spec
 

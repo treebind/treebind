@@ -25,7 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -46,13 +46,13 @@ const (
 
 var testAgent = agentSettings{Image: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject}
 
-func sidecarTreebind() *treebindv1alpha1.Treebind {
+func sidecarTreebind() *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+	treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 	return treebind
 }
 
-func mustDesiredSidecar(t *testing.T, treebind *treebindv1alpha1.Treebind, agent agentSettings) sidecarParts {
+func mustDesiredSidecar(t *testing.T, treebind *treebindv1beta1.Treebind, agent agentSettings) sidecarParts {
 	t.Helper()
 	parts, err := desiredSidecar(treebind, agent, testClaimVolume)
 	if err != nil {
@@ -127,11 +127,11 @@ func TestTheSidecarMountsTheVolumeOfTheClaimThatThePodHas(t *testing.T) {
 // the same name that the pod has already: data, tmp and token are names that other pods use.
 func TestTheVolumesOfTheSidecarCannotMeetTheOnesThePodHas(t *testing.T) {
 	treebind := sidecarTreebind()
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(), TokenSecretRef: tokenRef(),
 	}
-	treebind.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionBidirectional
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{Signing: &treebindv1alpha1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
+	treebind.Spec.Sync.Direction = treebindv1beta1.SyncDirectionBidirectional
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{Signing: &treebindv1beta1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
 	agent := testAgent
 	agent.ArbitraryUserID = true
 	parts := mustDesiredSidecar(t, treebind, agent)
@@ -210,7 +210,7 @@ func TestTheSidecarKeepsTheSecurityOfTheSyncPod(t *testing.T) {
 func TestTheSidecarRunsAsTheUserThatSpecAgentSays(t *testing.T) {
 	treebind := sidecarTreebind()
 	user := int64(2000)
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{RunAsUser: &user}
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{RunAsUser: &user}
 	security := mustDesiredSidecar(t, treebind, testAgent).Container.SecurityContext
 
 	if security.RunAsUser == nil || *security.RunAsUser != user || security.RunAsGroup == nil || *security.RunAsGroup != imageGroupID {
@@ -269,7 +269,7 @@ func TestTheHashOfTheSidecarChangesWithTheSpecAndIsNotTheSyncPodsHash(t *testing
 		t.Fatal(err)
 	}
 	standalone := sidecarTreebind()
-	standalone.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
+	standalone.Spec.Placement.Mode = treebindv1beta1.PlacementModeStandalone
 	syncPod, err := agentTemplateHash(standalone, testAgent)
 	if err != nil {
 		t.Fatal(err)
@@ -285,11 +285,11 @@ func TestTheSidecarGetsTheEnvironmentOfTheSyncPod(t *testing.T) {
 	treebind := sidecarTreebind()
 	treebind.Spec.Target.SubPath = "site"
 	treebind.Spec.Repository.Branch = "main"
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()}
-	treebind.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionBidirectional
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()}
+	treebind.Spec.Sync.Direction = treebindv1beta1.SyncDirectionBidirectional
 
 	standalone := treebind.DeepCopy()
-	standalone.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
+	standalone.Spec.Placement.Mode = treebindv1beta1.PlacementModeStandalone
 	template, err := desiredPodTemplate(standalone, testAgent, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -408,11 +408,11 @@ func TestTheContainersOfTheSidecarHaveNamesOfTheirOwn(t *testing.T) {
 // kubelet holds a pod in ContainerCreating for a volume that is not optional. The agent says what it lacks.
 func TestNoSourceOfTheSidecarKeepsTheApplicationFromStarting(t *testing.T) {
 	treebind := sidecarTreebind()
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(), TokenSecretRef: tokenRef(), GitHubApp: gitHubApp(),
 	}
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: networkOfTheTests()}
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{Signing: &treebindv1alpha1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Network: networkOfTheTests()}
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{Signing: &treebindv1beta1.SigningSpec{SSHKeySecretRef: *sshKeyRef()}}
 	parts := mustDesiredSidecar(t, treebind, testAgent)
 
 	sources := 0
@@ -438,7 +438,7 @@ func TestNoSourceOfTheSidecarKeepsTheApplicationFromStarting(t *testing.T) {
 // The sync pod keeps them as they were: it is the operator's own pod, and a Secret that is not there is a pod that waits.
 func TestTheSyncPodKeepsItsSourcesRequired(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
 
 	for _, volume := range mustDesiredStatefulSet(t, treebind, testImage).Spec.Template.Spec.Volumes {
 		if volume.Secret != nil && volume.Secret.Optional != nil {
@@ -472,7 +472,7 @@ func TestAReadySidecarHasSyncedOnce(t *testing.T) {
 	treebind.Generation = 3
 	found := sidecarPods{with: []string{testAppPod}, running: []corev1.Pod{runningPod(testAppPod, testPodIP)}}
 	synced := func(state metav1.ConditionStatus, generation int64) *metav1.Condition {
-		return &metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: state, Reason: "X", ObservedGeneration: generation}
+		return &metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: state, Reason: "X", ObservedGeneration: generation}
 	}
 
 	tests := []struct {
@@ -481,14 +481,14 @@ func TestAReadySidecarHasSyncedOnce(t *testing.T) {
 		lastCommit string
 		reason     string
 	}{
-		{"no report yet", nil, "", treebindv1alpha1.ReasonSyncPodNotReady},
-		{"a report that says it waits for the first pull", synced(metav1.ConditionUnknown, 3), "", treebindv1alpha1.ReasonSyncPodNotReady},
-		{"a sync of the spec before", synced(metav1.ConditionTrue, 2), "", treebindv1alpha1.ReasonSyncPodNotReady},
-		{"synced", synced(metav1.ConditionTrue, 3), "", treebindv1alpha1.ReasonSyncPodReady},
-		{"a commit that was synced, whatever Synced says now", synced(metav1.ConditionUnknown, 3), testCommit, treebindv1alpha1.ReasonSyncPodReady},
+		{"no report yet", nil, "", treebindv1beta1.ReasonSyncPodNotReady},
+		{"a report that says it waits for the first pull", synced(metav1.ConditionUnknown, 3), "", treebindv1beta1.ReasonSyncPodNotReady},
+		{"a sync of the spec before", synced(metav1.ConditionTrue, 2), "", treebindv1beta1.ReasonSyncPodNotReady},
+		{"synced", synced(metav1.ConditionTrue, 3), "", treebindv1beta1.ReasonSyncPodReady},
+		{"a commit that was synced, whatever Synced says now", synced(metav1.ConditionUnknown, 3), testCommit, treebindv1beta1.ReasonSyncPodReady},
 		{"a failure that waits for the repository, after a sync", &metav1.Condition{
-			Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1alpha1.ReasonFetchFailed, ObservedGeneration: 3,
-		}, testCommit, treebindv1alpha1.ReasonSyncPodReady},
+			Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1beta1.ReasonFetchFailed, ObservedGeneration: 3,
+		}, testCommit, treebindv1beta1.ReasonSyncPodReady},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -511,9 +511,9 @@ func TestReadyOfASidecarNamesTheReasonOfSynced(t *testing.T) {
 	for name, tt := range map[string]struct {
 		reason, lastCommit, want string
 	}{
-		"a person has to act":                        {treebindv1alpha1.ReasonAuthenticationFailed, "", "1 of 1 pods run the sync container, but Synced is False: AuthenticationFailed"},
-		"the host does not answer after a sync":      {treebindv1alpha1.ReasonFetchFailed, testCommit, "1 of 1 pods run the sync container, but Synced is False: FetchFailed"},
-		"the host has not answered, and none synced": {treebindv1alpha1.ReasonFetchFailed, "", "1 of 1 pods run the sync container, but Synced is False: FetchFailed"},
+		"a person has to act":                        {treebindv1beta1.ReasonAuthenticationFailed, "", "1 of 1 pods run the sync container, but Synced is False: AuthenticationFailed"},
+		"the host does not answer after a sync":      {treebindv1beta1.ReasonFetchFailed, testCommit, "1 of 1 pods run the sync container, but Synced is False: FetchFailed"},
+		"the host has not answered, and none synced": {treebindv1beta1.ReasonFetchFailed, "", "1 of 1 pods run the sync container, but Synced is False: FetchFailed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			treebind.Status.LastSyncedCommit = tt.lastCommit
@@ -533,12 +533,12 @@ func TestASidecarWhoseSyncWaitsForAPersonIsNotReady(t *testing.T) {
 	treebind.Generation = 3
 	found := sidecarPods{with: []string{testAppPod}, running: []corev1.Pod{runningPod(testAppPod, testPodIP)}}
 	synced := &metav1.Condition{
-		Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1alpha1.ReasonSyncFailed, ObservedGeneration: 3,
+		Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionFalse, Reason: treebindv1beta1.ReasonSyncFailed, ObservedGeneration: 3,
 	}
 
 	got := sidecarReadyCondition(treebind, found, synced)
 
-	if got.Reason != treebindv1alpha1.ReasonNotSynced || got.Status != metav1.ConditionFalse {
+	if got.Reason != treebindv1beta1.ReasonNotSynced || got.Status != metav1.ConditionFalse {
 		t.Errorf("Ready = %s %q, want False NotSynced", got.Status, got.Reason)
 	}
 }
@@ -549,13 +549,13 @@ func TestARefusedClaimMakesTheSidecarNotReadyWhateverTheContainerIsDoing(t *test
 	objects := syncObjects{sidecar: &sidecarPods{with: []string{testAppPod}, running: []corev1.Pod{runningPod(testAppPod, testPodIP)}}}
 	reconciler := &TreebindReconciler{}
 
-	for _, reason := range []string{treebindv1alpha1.ReasonClaimNotFound, treebindv1alpha1.ReasonBlockVolume, treebindv1alpha1.ReasonReadOnlyClaim} {
-		volume := metav1.Condition{Type: treebindv1alpha1.ConditionVolumeReady, Status: metav1.ConditionFalse, Reason: reason}
-		synced := &metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionTrue, ObservedGeneration: treebind.Generation}
+	for _, reason := range []string{treebindv1beta1.ReasonClaimNotFound, treebindv1beta1.ReasonBlockVolume, treebindv1beta1.ReasonReadOnlyClaim} {
+		volume := metav1.Condition{Type: treebindv1beta1.ConditionVolumeReady, Status: metav1.ConditionFalse, Reason: reason}
+		synced := &metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionTrue, ObservedGeneration: treebind.Generation}
 
 		got := reconciler.readyOfSyncObjects(t.Context(), treebind, objects, synced, volume)
 
-		if got.Reason != treebindv1alpha1.ReasonVolumeNotReady {
+		if got.Reason != treebindv1beta1.ReasonVolumeNotReady {
 			t.Errorf("%s: Ready = %s %q, want False VolumeNotReady", reason, got.Status, got.Reason)
 		}
 	}

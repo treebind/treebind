@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/pace"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -166,7 +166,7 @@ type paceGroup struct {
 
 // demand is how often the Treebinds of each host ask it for the repository, in polls a minute, by namespace. A Treebind that
 // is being deleted or is suspended, or whose address names no host, asks for nothing.
-func demand(treebinds []treebindv1alpha1.Treebind) map[string]map[string][]float64 {
+func demand(treebinds []treebindv1beta1.Treebind) map[string]map[string][]float64 {
 	hosts := map[string]map[string][]float64{}
 	for i := range treebinds {
 		treebind := &treebinds[i]
@@ -188,7 +188,7 @@ func demand(treebinds []treebindv1alpha1.Treebind) map[string]map[string][]float
 // host is shared max-min between the namespaces that pull from it, and the share of a namespace max-min between its
 // Treebinds, so that a member that asks for less than the others keeps what it asks for, and what it does not use goes to
 // those that ask for more. A group that is not slowed has no floor.
-func floorsOf(treebinds []treebindv1alpha1.Treebind, budget HostBudget) map[paceGroup]time.Duration {
+func floorsOf(treebinds []treebindv1beta1.Treebind, budget HostBudget) map[paceGroup]time.Duration {
 	return floorsFrom(demand(treebinds), budget, 1)
 }
 

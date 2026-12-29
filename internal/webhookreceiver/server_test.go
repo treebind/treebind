@@ -25,12 +25,12 @@ import (
 	"testing"
 	"time"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/statusclient"
 )
 
 func TestTheServerServesTheReceiverUntilItIsStopped(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

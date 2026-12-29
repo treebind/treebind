@@ -26,7 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 const (
@@ -259,7 +259,7 @@ func TestInjectSidecarOfARootPodIsFineWhenTheAgentHasItsOwnUser(t *testing.T) {
 	pod := appPod()
 	pod.Spec.SecurityContext = &corev1.PodSecurityContext{RunAsUser: new(int64(0))}
 	treebind := sidecarTreebind()
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{RunAsUser: new(int64(65532))}
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{RunAsUser: new(int64(65532))}
 
 	declined, err := injectSidecar(pod, treebind, testAgent)
 

@@ -30,7 +30,7 @@ import (
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/test/utils"
 )
 
@@ -89,7 +89,7 @@ spec:
     requests:
       storage: 100Mi
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: ` + dodName + `
@@ -322,7 +322,7 @@ func definitionOfDone() {
 			output, err := utils.Run(exec.Command("kubectl", "get", "treebind", dodName, "-n", dodNamespace,
 				"-o", "jsonpath={.status.volume}"))
 			g.Expect(err).NotTo(HaveOccurred(), "Failed to read the Treebind")
-			var volume treebindv1alpha1.VolumeStatus
+			var volume treebindv1beta1.VolumeStatus
 			g.Expect(json.Unmarshal([]byte(output), &volume)).To(Succeed(), "status.volume is %q", output)
 			g.Expect(volume.AccessModes).To(Equal([]corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}))
 			g.Expect(volume.StorageClassName).To(HaveValue(Equal(claim[0])))

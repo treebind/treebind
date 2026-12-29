@@ -10,6 +10,7 @@
 #   - the Treebind was not recreated and its spec has every field that it had, with the same value (a field that the new
 #     CRD defaults may be added), the claim was not recreated, and the values of the release are still there;
 #   - the CRD of the cluster is the CRD of the checkout, and serves every version that objects are stored in;
+#   - the Treebind reads the same in every version that the CRD serves, and kubectl warns of a deprecated one;
 #   - the operator runs the images of the checkout, and the sync pod was replaced by one with the agent image of the checkout;
 #   - the sync pod of the checkout has synced a change and the status names it within RESYNC_BOUND seconds, the upgrade made
 #     no commit on the remote, and the only commits after it are the two that the test asked for;
@@ -133,7 +134,8 @@ cleanup() {
 }
 
 # The claim, the pod of an application that mounts it, as the user that the agent image runs as, and the Treebind on the ssh
-# remote that hack/dev-ssh.sh makes keys for.
+# remote that hack/dev-ssh.sh makes keys for. It is made in v1alpha1 as long as that is served, since it is the version of most
+# Treebinds that are upgraded.
 manifest() {
   cat <<MANIFEST
 apiVersion: v1
@@ -327,7 +329,7 @@ operator_field() {
 
 # The versions of the CRD that matter to a stored object: its name, whether it is served and stored, its schema and its columns.
 crd_versions() {
-  jq -S '[.spec.versions[] | {name, served, storage, schema, additionalPrinterColumns}]'
+  jq -S '[.spec.versions[] | {name, served, storage, deprecated: (.deprecated // false), schema, additionalPrinterColumns}]'
 }
 
 # What the spec lost or changed: a line for each value of the spec $1 that the spec $2 does not have as it was. The second may
@@ -483,6 +485,16 @@ if [ "$crd_before" = "$crd_after" ]; then
 else
   ok "the CRD is the CRD of the checkout (it changed since $FROM_VERSION), and serves what is stored: $stored"
 fi
+while read -r version deprecated; do
+  got="$("$KUBECTL" -n "$APP_NAMESPACE" get "treebinds.$version.${CRD#*.}" "$TREEBIND" -o json 2>"$scratch/warnings")"
+  expect "the apiVersion that was asked for" "${CRD#*.}/$version" "$(jq -r .apiVersion <<<"$got")"
+  expect "the uid of the Treebind in $version" "$treebind_uid" "$(jq -r .metadata.uid <<<"$got")"
+  expect "the spec of the Treebind in $version" "$spec_after" "$(jq -cS .spec <<<"$got")"
+  warned=false
+  ! grep -q "$version Treebind is deprecated" "$scratch/warnings" || warned=true
+  expect "the warning of kubectl for $version" "$deprecated" "$warned"
+  ok "the Treebind is the same in $version (deprecated: $deprecated)"
+done < <(jq -r '.[] | select(.served) | "\(.name) \(.deprecated)"' <<<"$crd_after")
 
 step "waiting for the new sync pod, and for the Treebind to say Synced and Ready"
 wait_for "$RESYNC_BOUND" "a new sync pod with $AGENT_IMAGE, and the Treebind Synced and Ready" resynced
@@ -490,6 +502,10 @@ wait_for "$RESYNC_BOUND" "a new sync pod with $AGENT_IMAGE, and the Treebind Syn
 ok "the new sync pod is up $((SECONDS - upgraded))s after the upgrade started: $(conditions)"
 pod_after="$(sync_pod_field '{.metadata.uid}')"
 ok "the sync pod was replaced ($agent_before -> $(sync_pod_field '{.spec.containers[0].image}'))"
+# Kubernetes deletes the StatefulSet with its Treebind by this reference, which has to name a version that is served.
+expect "the version in the owner reference of the StatefulSet" \
+  "${CRD#*.}/$(jq -r 'map(select(.served and (.deprecated | not)))[0].name' <<<"$crd_after")" \
+  "$("$KUBECTL" -n "$APP_NAMESPACE" get statefulset "$TREEBIND-sync" -o jsonpath='{.metadata.ownerReferences[0].apiVersion}')"
 expect "the tip of the remote after the upgrade (the upgrade made a commit)" "$tip_before" "$(remote_tip)"
 ok "the upgrade made no commit on the remote"
 

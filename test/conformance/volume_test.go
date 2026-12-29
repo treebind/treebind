@@ -88,7 +88,7 @@ spec:
 // host key that hack/dev-ssh.sh made in the namespace. The interval and the settle time are short so that a check waits for the
 // sync and not for its pace; the policy of a conflict is the default.
 func treebindManifest() string {
-	return fmt.Sprintf(`apiVersion: treebind.github.io/v1alpha1
+	return fmt.Sprintf(`apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: %[1]s

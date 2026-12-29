@@ -27,7 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -43,7 +43,7 @@ func roomReport(size, free int64) *status.Report {
 
 func roomCondition(t *testing.T, conditions []metav1.Condition) metav1.Condition {
 	t.Helper()
-	condition := meta.FindStatusCondition(conditions, treebindv1alpha1.ConditionVolumeRoomLow)
+	condition := meta.FindStatusCondition(conditions, treebindv1beta1.ConditionVolumeRoomLow)
 	if condition == nil {
 		t.Fatal("there is no VolumeRoomLow condition")
 	}
@@ -54,13 +54,13 @@ func roomCondition(t *testing.T, conditions []metav1.Condition) metav1.Condition
 func roomBefore(value metav1.ConditionStatus, reason string) []metav1.Condition {
 	before := awaiting()
 	meta.SetStatusCondition(&before, metav1.Condition{
-		Type: treebindv1alpha1.ConditionVolumeRoomLow, Status: value, Reason: reason, Message: "an older message", ObservedGeneration: syncGeneration,
+		Type: treebindv1beta1.ConditionVolumeRoomLow, Status: value, Reason: reason, Message: "an older message", ObservedGeneration: syncGeneration,
 	})
 	return before
 }
 
 func TestVolumeRoomLowIsTrueBelowTenPercentFalseFromTwelveAndKeepsItsStatusBetween(t *testing.T) {
-	low, enough := treebindv1alpha1.ReasonRoomLow, treebindv1alpha1.ReasonRoomEnough
+	low, enough := treebindv1beta1.ReasonRoomLow, treebindv1beta1.ReasonRoomEnough
 	for name, c := range map[string]struct {
 		before []metav1.Condition
 		free   int64
@@ -78,7 +78,7 @@ func TestVolumeRoomLowIsTrueBelowTenPercentFalseFromTwelveAndKeepsItsStatusBetwe
 		"low before, plenty":               {roomBefore(yes, low), 500, no, enough},
 		"enough before, 10% free":          {roomBefore(no, enough), 100, no, enough},
 		"enough before, 9.9% free":         {roomBefore(no, enough), 99, yes, low},
-		"unknown before, 11% free":         {roomBefore(unknown, treebindv1alpha1.ReasonSyncPending), 110, no, enough},
+		"unknown before, 11% free":         {roomBefore(unknown, treebindv1beta1.ReasonSyncPending), 110, no, enough},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := roomCondition(t, answered(c.before, roomReport(1000, c.free)))
@@ -96,7 +96,7 @@ func TestVolumeRoomLowIsTrueBelowTenPercentFalseFromTwelveAndKeepsItsStatusBetwe
 // The status is written when a condition changes, so the message must not change with the numbers.
 func TestTheMessageOfVolumeRoomLowHasNoNumberThatDrifts(t *testing.T) {
 	low5 := roomCondition(t, answered(awaiting(), roomReport(1000, 5)))
-	low90 := roomCondition(t, answered(roomBefore(yes, treebindv1alpha1.ReasonRoomLow), roomReport(1000, 90)))
+	low90 := roomCondition(t, answered(roomBefore(yes, treebindv1beta1.ReasonRoomLow), roomReport(1000, 90)))
 	enough := roomCondition(t, answered(awaiting(), roomReport(1000, 900)))
 	enoughMore := roomCondition(t, answered(awaiting(), roomReport(5000, 4900)))
 
@@ -127,9 +127,9 @@ func TestVolumeRoomLowIsUnknownWhenTheAgentOrTheFileSystemSaysNoSize(t *testing.
 			if name == "a negative size, which no agent says" {
 				report.Volume = &status.Volume{SizeBytes: -5, FreeBytes: 0}
 			}
-			got := roomCondition(t, answered(roomBefore(yes, treebindv1alpha1.ReasonRoomLow), report))
+			got := roomCondition(t, answered(roomBefore(yes, treebindv1beta1.ReasonRoomLow), report))
 
-			if got.Status != unknown || got.Reason != treebindv1alpha1.ReasonSyncPending || got.Message != want {
+			if got.Status != unknown || got.Reason != treebindv1beta1.ReasonSyncPending || got.Message != want {
 				t.Errorf("condition = %s %s %q, want Unknown SyncPending with the sentence", got.Status, got.Reason, got.Message)
 			}
 		})
@@ -137,29 +137,29 @@ func TestVolumeRoomLowIsUnknownWhenTheAgentOrTheFileSystemSaysNoSize(t *testing.
 }
 
 func TestVolumeRoomLowIsUnknownWhenTheReportIsNotReadOrNotOfTheSpec(t *testing.T) {
-	low := roomBefore(yes, treebindv1alpha1.ReasonRoomLow)
+	low := roomBefore(yes, treebindv1beta1.ReasonRoomLow)
 	gone := roomCondition(t, pollFrom(low, bidirectional, roomReport(1000, 5), yes))
-	if gone.Status != unknown || gone.Reason != treebindv1alpha1.ReasonAgentUnreachable {
+	if gone.Status != unknown || gone.Reason != treebindv1beta1.ReasonAgentUnreachable {
 		t.Errorf("an agent that is not reached: %s %s, want Unknown AgentUnreachable", gone.Status, gone.Reason)
 	}
 
 	outdated := roomReport(1000, 5)
 	outdated.TemplateHash = strings.Repeat("0", len(hashOfSpec))
 	old := roomCondition(t, answered(low, outdated))
-	if old.Status != unknown || old.Reason != treebindv1alpha1.ReasonAgentOutdated {
+	if old.Status != unknown || old.Reason != treebindv1beta1.ReasonAgentOutdated {
 		t.Errorf("a report of another template: %s %s, want Unknown AgentOutdated", old.Status, old.Reason)
 	}
 
 	// A poll that gets no report and is not unreachable yet changes nothing.
 	kept := roomCondition(t, pollFrom(low, bidirectional, nil, unknown))
-	if kept.Status != yes || kept.Reason != treebindv1alpha1.ReasonRoomLow {
+	if kept.Status != yes || kept.Reason != treebindv1beta1.ReasonRoomLow {
 		t.Errorf("a poll that says nothing: %s %s, want what the last report said", kept.Status, kept.Reason)
 	}
 }
 
 func TestAWaitingTreebindHasTheVolumeRoomLowCondition(t *testing.T) {
 	got := roomCondition(t, awaiting())
-	if got.Status != unknown || got.Reason != treebindv1alpha1.ReasonAwaitingAgentReport {
+	if got.Status != unknown || got.Reason != treebindv1beta1.ReasonAwaitingAgentReport {
 		t.Errorf("condition = %s %s, want Unknown until the agent reports", got.Status, got.Reason)
 	}
 }
@@ -167,7 +167,7 @@ func TestAWaitingTreebindHasTheVolumeRoomLowCondition(t *testing.T) {
 func TestTheRoomOfTheClaimChangesNeitherSyncedNorReady(t *testing.T) {
 	for _, report := range []*status.Report{roomReport(-1, 0), roomReport(1000, 900), roomReport(1000, 5), roomReport(0, 0)} {
 		got := answered(awaiting(), report)
-		synced := meta.FindStatusCondition(got, treebindv1alpha1.ConditionSynced)
+		synced := meta.FindStatusCondition(got, treebindv1beta1.ConditionSynced)
 		if synced.Status != yes || synced.Reason != reasonInSync {
 			t.Errorf("with %+v Synced is %s %s, want True InSync", report.Volume, synced.Status, synced.Reason)
 		}
@@ -183,7 +183,7 @@ func TestAnEventTellsThatTheClaimIsFillingAndThatItHasRoomAgain(t *testing.T) {
 	unsaid := answered(awaiting(), roomReport(-1, 0))
 	about := func(before, after []metav1.Condition) []string {
 		return slices.DeleteFunc(summary(syncEventsOf(before, after)), func(event string) bool {
-			return !strings.Contains(event, treebindv1alpha1.ConditionVolumeRoomLow)
+			return !strings.Contains(event, treebindv1beta1.ConditionVolumeRoomLow)
 		})
 	}
 	for name, c := range map[string]struct {
@@ -211,11 +211,11 @@ func TestAnEventTellsThatTheClaimIsFillingAndThatItHasRoomAgain(t *testing.T) {
 func TestThePollerPutsVolumeRoomLowInTheMetrics(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionVolumeRoomLow, yes, treebindv1alpha1.ReasonRoomLow, agreedAt))
+		condition(treebindv1beta1.ConditionVolumeRoomLow, yes, treebindv1beta1.ReasonRoomLow, agreedAt))
 
 	(&StatusPollerReconciler{Metrics: m}).report(treebind, nil, nil)
 
-	want := conditionLabels(treebind, treebindv1alpha1.ConditionVolumeRoomLow, "True", treebindv1alpha1.ReasonRoomLow)
+	want := conditionLabels(treebind, treebindv1beta1.ConditionVolumeRoomLow, "True", treebindv1beta1.ReasonRoomLow)
 	if _, there := gathered(t, registry, metricCondition)[want]; !there {
 		t.Errorf("no series %q in %v", want, gathered(t, registry, metricCondition))
 	}
@@ -281,7 +281,7 @@ func TestAVolumeThatTheReportDoesNotHoldHasNoGaugeAndAnOlderAgentHasNone(t *test
 // The message of True has to be true in the band between the lines too, where the condition keeps what it said: the claim
 // is not below 10% there, and it is not 12% free either.
 func TestTheMessageOfRoomLowIsTrueInTheBandBetweenTheLines(t *testing.T) {
-	inBand := roomCondition(t, answered(roomBefore(yes, treebindv1alpha1.ReasonRoomLow), roomReport(1000, 115)))
+	inBand := roomCondition(t, answered(roomBefore(yes, treebindv1beta1.ReasonRoomLow), roomReport(1000, 115)))
 
 	if inBand.Status != yes || strings.Contains(inBand.Message, "Less than 10% of the claim is free") {
 		t.Errorf("at 11.5%% free after True: %s %q, want True and a message that does not say that it is below 10%%", inBand.Status, inBand.Message)
@@ -316,7 +316,7 @@ func TestAVolumeThatNoFileSystemGivesHasNoGauge(t *testing.T) {
 // Which polls say something of the claim: the ones of an agent that is not known say that it is not, and a poll that says
 // nothing says nothing.
 func TestWhichPollsSaySomethingOfTheClaim(t *testing.T) {
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	report := roomReport(1000, 500)
 	outdated := roomReport(1000, 500)
 	outdated.TemplateHash = strings.Repeat("0", len(hashOfSpec))

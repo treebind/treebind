@@ -1,7 +1,7 @@
 # API versioning and deprecation
 
-Treebind's releases are beta, and its API is not: it is `v1alpha1`, in the group `treebind.github.io`, and may still break.
-Compatibility is promised from `v1beta1` on.
+The API is `treebind.github.io/v1beta1`, from `v0.1.0-beta.7` on. From that version on, only compatible changes are made.
+`v1alpha1`, the only version until then, is deprecated and still works: [change one line](#from-v1alpha1-to-v1beta1).
 
 ## What is covered
 
@@ -22,13 +22,25 @@ secret, and its notes say so.
 
 | Stage | What may change | How you are told |
 | :-- | :-- | :-- |
-| `v1alpha1`, today | Anything, except that a patch release has fixes only ([versions](releasing.md#versions-and-tags)) | No notice ahead. The release notes say what breaks and what to do |
+| `v1alpha1`, until `v0.1.0-beta.6` | Anything, except that a patch release has fixes only ([versions](releasing.md#versions-and-tags)) | No notice ahead. The release notes say what breaks and what to do |
 | `v0.1.0-beta.6` ([ADR 0041](adr/0041-what-the-breaking-release-before-beta-changes-in-the-api.md)) | The API group changed, with the removals and stricter rules planned for it | [The steps of the move](new-api-group.md). You create your Treebinds again, once; the claims keep their data |
-| `v1beta1`, then `v1` | Compatible changes only | [Deprecation](#deprecation-and-removal) |
+| `v1beta1`, from `v0.1.0-beta.7` on, then `v1` | Compatible changes only | [Deprecation](#deprecation-and-removal) |
 
-The first release that serves `v1beta1` serves it beside `v1alpha1`, with the same schema and conversion `None`, so you
-create nothing again. Change `apiVersion` in your manifests before `v1alpha1` goes. A later version with another schema
-needs a conversion plan in an ADR first.
+A later version with another schema needs a conversion plan in an ADR first.
+
+## From v1alpha1 to v1beta1
+
+Both versions have the same fields, rules and defaults, and each shows every Treebind. After the upgrade to `v0.1.0-beta.7` or later,
+change the first line of your manifests and apply them as always:
+
+```diff
+-apiVersion: treebind.github.io/v1alpha1
++apiVersion: treebind.github.io/v1beta1
+```
+
+The Treebind stays the same object, so its sync pod goes on and nothing is cloned again. There is no hurry: until you change it, `kubectl` prints
+a warning, and nothing else is different. `v1alpha1` goes in `v0.3.0` at the earliest, and not before six months have passed since
+`v0.1.0-beta.7` ([ADR 0120](adr/0120-v1beta1-is-served-beside-v1alpha1-which-stays-stored-for-one-more-minor-release.md)).
 
 ## Compatible changes
 
@@ -63,8 +75,8 @@ The release notes announce it and say what to use instead. A deprecated field's 
 the page that lists a reason, metric or label says it, and a deprecated version is marked in the CRD, so `kubectl` warns
 whoever uses it.
 
-A deprecated version stays served for at least **2 minor releases and 6 months** (`v1beta1`, and `v1alpha1`, which the
-first release that serves `v1beta1` deprecates), or **4 minor releases and 12 months** (`v1`). Both must pass, counted
+A deprecated version stays served for at least **2 minor releases and 6 months** (`v1beta1`, and `v1alpha1`, which
+`v0.1.0-beta.7` deprecates), or **4 minor releases and 12 months** (`v1`). Both must pass, counted
 from the release that deprecates it. Patches and further pre-releases of one minor version do not count. A version is
 removed only after the stored objects are rewritten in a newer one.
 

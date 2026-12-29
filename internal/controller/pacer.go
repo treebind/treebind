@@ -24,7 +24,7 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // recountAfter is how old a count of the floors is before it is made again, at the next call that asks for one.
@@ -56,7 +56,7 @@ type groupFloor struct {
 // FloorOf is the floor under the pull interval of the Treebind, and zero when it is not slowed: its host is within the
 // budget, its namespace gets what it asks of it, or it asks for no more often than the floor would let it. It is an error
 // when the Treebinds could never be listed, so that no floor of zero is written for one that may have one.
-func (p *Pacer) FloorOf(ctx context.Context, treebind *treebindv1alpha1.Treebind) (time.Duration, error) {
+func (p *Pacer) FloorOf(ctx context.Context, treebind *treebindv1beta1.Treebind) (time.Duration, error) {
 	if p == nil {
 		return 0, nil
 	}
@@ -81,7 +81,7 @@ func (p *Pacer) FloorOf(ctx context.Context, treebind *treebindv1alpha1.Treebind
 
 // count counts the floors of all Treebinds. The caller holds the lock.
 func (p *Pacer) count(ctx context.Context) error {
-	var treebinds treebindv1alpha1.TreebindList
+	var treebinds treebindv1beta1.TreebindList
 	// The list is only read.
 	if err := p.Reader.List(ctx, &treebinds, client.UnsafeDisableDeepCopy); err != nil {
 		return err

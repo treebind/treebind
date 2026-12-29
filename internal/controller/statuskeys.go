@@ -36,7 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/pace"
 )
 
@@ -111,7 +111,7 @@ type writtenKeys struct {
 // It does not touch a ConfigMap of that name unless this Treebind is its first
 // owner.
 func (p *StatusKeyPublisher) Ensure(
-	ctx context.Context, c client.Client, scheme *runtime.Scheme, treebind *treebindv1alpha1.Treebind,
+	ctx context.Context, c client.Client, scheme *runtime.Scheme, treebind *treebindv1beta1.Treebind,
 ) error {
 	if p == nil || p.Source == nil {
 		return errors.New("no source of the cluster's public signing keys")
@@ -188,7 +188,7 @@ func statusKeysData(keys []byte, floor time.Duration) map[string]string {
 
 // desiredStatusKeys returns the ConfigMap of keys of a Treebind. The owner
 // reference is added by the caller.
-func desiredStatusKeys(treebind *treebindv1alpha1.Treebind, data map[string]string) *corev1.ConfigMap {
+func desiredStatusKeys(treebind *treebindv1beta1.Treebind, data map[string]string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      statusKeysConfigMapName(treebind),

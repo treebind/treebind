@@ -23,7 +23,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -51,7 +51,7 @@ func TestSyncedHoldsAFailureThatPutsItselfRightForFourIntervals(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		direction treebindv1alpha1.SyncDirection
+		direction treebindv1beta1.SyncDirection
 		// interval is spec.sync.interval, which the CRD defaults to 30 seconds when it is nil.
 		interval *metav1.Duration
 		// agreed is the commit of the lastSynced of the report, and none when it is empty.
@@ -112,8 +112,8 @@ func TestSyncedHoldsAFailureThatPutsItselfRightForFourIntervals(t *testing.T) {
 		{
 			name:      "a Diverged of a Treebind that only pulls that began a second before the report",
 			direction: pullOnly, agreed: commitOne,
-			checks: []status.Check{failingFor(failedCheck(app.CheckPull, treebindv1alpha1.ReasonDiverged), time.Second)},
-			synced: falseCondition(treebindv1alpha1.ReasonDiverged, ""),
+			checks: []status.Check{failingFor(failedCheck(app.CheckPull, treebindv1beta1.ReasonDiverged), time.Second)},
+			synced: falseCondition(treebindv1beta1.ReasonDiverged, ""),
 		},
 		{
 			name:      "a Blocked of a Treebind that only pulls that began a second before the report, which waits for a person there",
@@ -218,7 +218,7 @@ func TestSyncedHoldsAFailureThatPutsItselfRightForFourIntervals(t *testing.T) {
 			name:      "a failure that is held while the commits wait in a pull request",
 			direction: bidirectional, agreed: commitOne,
 			checks: []status.Check{openPullRequest(), failingFor(fetchFailed, 10*time.Second)},
-			synced: &wantCondition{status: yes, reason: treebindv1alpha1.ReasonPullRequestOpen},
+			synced: &wantCondition{status: yes, reason: treebindv1beta1.ReasonPullRequestOpen},
 		},
 		{
 			name:      "a failure before the agent has seen the two agree since it started, which no True holds",
@@ -239,9 +239,9 @@ func TestSyncedHoldsAFailureThatPutsItselfRightForFourIntervals(t *testing.T) {
 
 			got := syncStatusOf(treebind, report, no, 0, hashOfSpec)
 
-			expectCondition(t, treebindv1alpha1.ConditionSynced, got.synced, tc.synced)
+			expectCondition(t, treebindv1beta1.ConditionSynced, got.synced, tc.synced)
 			if tc.conflict != nil {
-				expectCondition(t, treebindv1alpha1.ConditionConflict, got.conflict, tc.conflict)
+				expectCondition(t, treebindv1beta1.ConditionConflict, got.conflict, tc.conflict)
 			}
 		})
 	}

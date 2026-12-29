@@ -7,8 +7,9 @@ Each field has a section of its own, named by its path from the top of the objec
 ## Treebind
 
 - API group: `treebind.github.io`
-- Version: `v1alpha1`
-- apiVersion: `treebind.github.io/v1alpha1`
+- Version: `v1beta1`
+- apiVersion: `treebind.github.io/v1beta1`
+- Deprecated, with the same fields: `v1alpha1`
 - Kind: `Treebind`, and `TreebindList` for a list
 - Resource: `treebinds`, singular `treebind`, namespaced
 - Subresources: `status`

@@ -29,7 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // A Treebind with spec.suspend has no sync pod, so that nothing of Treebind uses its claim, and keeps everything else
@@ -43,7 +43,7 @@ import (
 // suspended says whether the sync of the Treebind is paused. The schema refuses the pause of a Treebind that runs its agent
 // in the pods of the application, whose container the operator cannot take out. Were there one, its agent would run on, and
 // nothing may say that it does not.
-func suspended(treebind *treebindv1alpha1.Treebind) bool {
+func suspended(treebind *treebindv1beta1.Treebind) bool {
 	return treebind.Spec.Suspend && !sidecarMode(treebind)
 }
 
@@ -55,7 +55,7 @@ func suspended(treebind *treebindv1alpha1.Treebind) bool {
 // of the application that got the agent as a container, when the Treebind was in sidecar mode before: they keep it until they
 // are made again, whatever the mode is now. A pod on a node that does not answer is there until a person says that the node is
 // down, because nobody knows whether it still writes.
-func (r *TreebindReconciler) pause(ctx context.Context, treebind *treebindv1alpha1.Treebind) (inUse string, err error) {
+func (r *TreebindReconciler) pause(ctx context.Context, treebind *treebindv1beta1.Treebind) (inUse string, err error) {
 	if err := r.stopSyncPod(ctx, treebind, "the Treebind is suspended"); err != nil {
 		return "", err
 	}
@@ -114,14 +114,14 @@ func podsWithTheAgent(pods []corev1.Pod) []string {
 // can write to the claim (pause), and with Suspended once nothing can.
 func suspendedReadyCondition(inUse string, generation int64) metav1.Condition {
 	condition := metav1.Condition{
-		Type:               treebindv1alpha1.ConditionReady,
+		Type:               treebindv1beta1.ConditionReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             treebindv1alpha1.ReasonSuspended,
+		Reason:             treebindv1beta1.ReasonSuspended,
 		Message:            "spec.suspend is set: no sync pod runs, and nothing of this Treebind uses the claim",
 		ObservedGeneration: generation,
 	}
 	if inUse != "" {
-		condition.Reason = treebindv1alpha1.ReasonSuspending
+		condition.Reason = treebindv1beta1.ReasonSuspending
 		condition.Message = "spec.suspend is set: " + inUse
 	}
 	return condition
@@ -130,12 +130,12 @@ func suspendedReadyCondition(inUse string, generation int64) metav1.Condition {
 // takeBackSuspended writes that the pause is over in the status of a Treebind whose Ready still says Suspended, before the pass
 // starts the sync pod. Otherwise a status whose write fails later, as on a second pause right after the first, would say
 // that the claim is free while the pod starts. A write that fails here ends the pass, and no pod is started.
-func (r *TreebindReconciler) takeBackSuspended(ctx context.Context, treebind *treebindv1alpha1.Treebind) error {
-	ready := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionReady)
-	if suspended(treebind) || ready == nil || ready.Reason != treebindv1alpha1.ReasonSuspended {
+func (r *TreebindReconciler) takeBackSuspended(ctx context.Context, treebind *treebindv1beta1.Treebind) error {
+	ready := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionReady)
+	if suspended(treebind) || ready == nil || ready.Reason != treebindv1beta1.ReasonSuspended {
 		return nil
 	}
-	ready.Reason = treebindv1alpha1.ReasonSyncPodNotReady
+	ready.Reason = treebindv1beta1.ReasonSyncPodNotReady
 	ready.Message = "The pause has ended, and the sync pod is started"
 	ready.ObservedGeneration = treebind.Generation
 	if err := r.Status().Update(ctx, treebind); err != nil {
@@ -149,10 +149,10 @@ const suspendedMessage = "spec.suspend is set, so the operator does not ask the 
 
 // suspendedStatus is what the status poller says of a suspended Treebind: AgentUnreachable and everything that a report says
 // of the sync are Unknown with Suspended.
-func suspendedStatus(treebind *treebindv1alpha1.Treebind) (unreachable metav1.Condition, polled syncStatus) {
-	polled = unknownSyncStatus(treebind, treebindv1alpha1.ReasonSuspended, suspendedMessage)
+func suspendedStatus(treebind *treebindv1beta1.Treebind) (unreachable metav1.Condition, polled syncStatus) {
+	polled = unknownSyncStatus(treebind, treebindv1beta1.ReasonSuspended, suspendedMessage)
 	unreachable = *polled.synced
-	unreachable.Type = treebindv1alpha1.ConditionAgentUnreachable
+	unreachable.Type = treebindv1beta1.ConditionAgentUnreachable
 	return unreachable, polled
 }
 
@@ -160,15 +160,15 @@ func suspendedStatus(treebind *treebindv1alpha1.Treebind) (unreachable metav1.Co
 // report has been received yet, and says whether there was one. So a sync pod that starts slowly after a pause is not taken
 // for an agent that does not answer any more. Each is Unknown since now and not since the pause began, because that time is
 // the one that the alert on a Treebind that does not sync counts from while the operator has read no report (recordSync).
-func endPause(treebind *treebindv1alpha1.Treebind, now time.Time) bool {
+func endPause(treebind *treebindv1beta1.Treebind, now time.Time) bool {
 	ended := false
 	for i := range treebind.Status.Conditions {
 		condition := &treebind.Status.Conditions[i]
-		if condition.Reason != treebindv1alpha1.ReasonSuspended || !slices.Contains(polledConditions, condition.Type) {
+		if condition.Reason != treebindv1beta1.ReasonSuspended || !slices.Contains(polledConditions, condition.Type) {
 			continue
 		}
 		*condition = metav1.Condition{
-			Type: condition.Type, Status: metav1.ConditionUnknown, Reason: treebindv1alpha1.ReasonAwaitingAgentReport,
+			Type: condition.Type, Status: metav1.ConditionUnknown, Reason: treebindv1beta1.ReasonAwaitingAgentReport,
 			Message: awaitingReportMessage, ObservedGeneration: treebind.Generation,
 			LastTransitionTime: metav1.NewTime(now.Truncate(time.Second)),
 		}
@@ -180,16 +180,16 @@ func endPause(treebind *treebindv1alpha1.Treebind, now time.Time) bool {
 // endsAPause says whether the change of a condition is the one that endPause makes. It is no news of the sync: the first
 // report after the pause is.
 func endsAPause(was, now *metav1.Condition) bool {
-	return was != nil && was.Reason == treebindv1alpha1.ReasonSuspended && now.Reason == treebindv1alpha1.ReasonAwaitingAgentReport
+	return was != nil && was.Reason == treebindv1beta1.ReasonSuspended && now.Reason == treebindv1beta1.ReasonAwaitingAgentReport
 }
 
 // suspendedVolumeCondition is the VolumeReady condition of a suspended Treebind, whatever its claim is. The claim may be taken
 // away and made again during the pause, as for a move to another storage class, and that is no fault to call a person for.
 func suspendedVolumeCondition(generation int64) metav1.Condition {
 	return metav1.Condition{
-		Type:               treebindv1alpha1.ConditionVolumeReady,
+		Type:               treebindv1beta1.ConditionVolumeReady,
 		Status:             metav1.ConditionUnknown,
-		Reason:             treebindv1alpha1.ReasonSuspended,
+		Reason:             treebindv1beta1.ReasonSuspended,
 		Message:            "spec.suspend is set, so nothing is said of the claim before the pause ends",
 		ObservedGeneration: generation,
 	}

@@ -13,7 +13,7 @@ release waits for the owner's approval before it starts.
 | Pre-release | `-alpha.N`, `-beta.N` or `-rc.N`, marked as a pre-release | `v0.1.0-rc.1` |
 | One version | The images, the Helm chart (version and appVersion, without the `v`) and `install.yaml` carry the same version | chart `0.1.0`, images `v0.1.0` |
 
-While the API is `v1alpha1`, a minor bump may break and a patch is fixes only.
+A patch is fixes only. What may change in the API, and how, is in [API versioning](api-versioning.md).
 Never delete or move a published tag. If a release is wrong, publish a fixed
 patch and say so in the notes of the bad release.
 

@@ -22,21 +22,21 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 )
 
 func TestARefusedHostKeyIsAReasonThatWaitsForAPersonAndSaysWhatToDo(t *testing.T) {
 	says := map[string][]string{
-		treebindv1alpha1.ReasonHostKeyMismatch: {
+		treebindv1beta1.ReasonHostKeyMismatch: {
 			"not one that known_hosts lists", "log of the sync pod", "compare", "knownHostsConfigMapRef",
 		},
-		treebindv1alpha1.ReasonHostKeyUnknown: {
+		treebindv1beta1.ReasonHostKeyUnknown: {
 			"knows no key for the Git host and its port", "compare", "knownHostsConfigMapRef", "A key that changed reads like this too",
 		},
 	}
 	for reason, wants := range says {
-		for _, direction := range []treebindv1alpha1.SyncDirection{pullOnly, bidirectional} {
+		for _, direction := range []treebindv1beta1.SyncDirection{pullOnly, bidirectional} {
 			if WaitsForRepository(reason, direction) {
 				t.Errorf("%s, %s: Ready would stay True while a person has to change known_hosts", reason, direction)
 			}

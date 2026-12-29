@@ -26,7 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 )
 
@@ -72,26 +72,26 @@ func TestClaimRefusal(t *testing.T) {
 		{"ReadWriteOnce and ReadOnlyMany", claimWith(corev1.ReadOnlyMany, corev1.ReadWriteOnce), "", nil},
 		{"ReadWriteMany and ReadOnlyMany", claimWith(corev1.ReadWriteMany, corev1.ReadOnlyMany), "", nil},
 		{"no access mode, which says nothing", claimWith(), "", nil},
-		{"ReadOnlyMany alone", claimWith(corev1.ReadOnlyMany), treebindv1alpha1.ReasonReadOnlyClaim,
+		{"ReadOnlyMany alone", claimWith(corev1.ReadOnlyMany), treebindv1beta1.ReasonReadOnlyClaim,
 			[]string{volumeClaim, string(corev1.ReadOnlyMany), "ReadWriteOnce or ReadWriteMany"}},
-		{"ReadWriteOncePod alone", claimWith(corev1.ReadWriteOncePod), treebindv1alpha1.ReasonReadWriteOncePodClaim,
+		{"ReadWriteOncePod alone", claimWith(corev1.ReadWriteOncePod), treebindv1beta1.ReasonReadWriteOncePodClaim,
 			[]string{volumeClaim, string(corev1.ReadWriteOncePod), "only one pod", "spec.placement.mode sidecar"}},
 		{"ReadWriteOncePod alone, for a sidecar, which is the one pod that uses it", sidecarClaimWith(corev1.ReadWriteOncePod), "", nil},
 		{"ReadOnlyMany alone, for a sidecar, is still read-only", sidecarClaimWith(corev1.ReadOnlyMany),
-			treebindv1alpha1.ReasonReadOnlyClaim, []string{volumeClaim, string(corev1.ReadOnlyMany)}},
+			treebindv1beta1.ReasonReadOnlyClaim, []string{volumeClaim, string(corev1.ReadOnlyMany)}},
 		{"volumeMode Block, for a sidecar, is still not a directory", func() claimVerdict {
 			claim := blockClaimWith(corev1.ReadWriteOncePod)
 			claim.sidecar = true
 			return claim
-		}(), treebindv1alpha1.ReasonBlockVolume, []string{asksForBlock}},
-		{"a claim that is not there", claimVerdict{name: volumeClaim, read: true}, treebindv1alpha1.ReasonClaimNotFound,
+		}(), treebindv1beta1.ReasonBlockVolume, []string{asksForBlock}},
+		{"a claim that is not there", claimVerdict{name: volumeClaim, read: true}, treebindv1beta1.ReasonClaimNotFound,
 			[]string{volumeClaim, "not there", "30 seconds"}},
-		{"a claim of volumeMode Block", blockClaimWith(corev1.ReadWriteOnce), treebindv1alpha1.ReasonBlockVolume,
+		{"a claim of volumeMode Block", blockClaimWith(corev1.ReadWriteOnce), treebindv1beta1.ReasonBlockVolume,
 			[]string{volumeClaim, asksForBlock, "no file system", "files", "volumeMode Filesystem"}},
 		{"volumeMode Block comes before the access modes", blockClaimWith(corev1.ReadWriteOncePod),
-			treebindv1alpha1.ReasonBlockVolume, []string{asksForBlock}},
+			treebindv1beta1.ReasonBlockVolume, []string{asksForBlock}},
 		{"volumeMode Block with ReadOnlyMany alone", blockClaimWith(corev1.ReadOnlyMany),
-			treebindv1alpha1.ReasonBlockVolume, []string{asksForBlock}},
+			treebindv1beta1.ReasonBlockVolume, []string{asksForBlock}},
 		{"a claim that was not read, as without a reader", claimVerdict{name: volumeClaim}, "", nil},
 		{"a claim that could not be read", claimVerdict{name: volumeClaim, read: true, err: errors.New("timeout")}, "", nil},
 	}
@@ -119,8 +119,8 @@ func quantityOf(text string) *resource.Quantity {
 
 func TestVolumeStatusOfTheClaim(t *testing.T) {
 	// A status.volume that a pass before wrote.
-	written := func() *treebindv1alpha1.VolumeStatus {
-		return &treebindv1alpha1.VolumeStatus{
+	written := func() *treebindv1beta1.VolumeStatus {
+		return &treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
 			StorageClassName: new("nfs"),
 			Capacity:         quantityOf("5Gi"),
@@ -140,36 +140,36 @@ func TestVolumeStatusOfTheClaim(t *testing.T) {
 	tests := []struct {
 		name    string
 		claim   claimVerdict
-		before  *treebindv1alpha1.VolumeStatus
-		want    *treebindv1alpha1.VolumeStatus
+		before  *treebindv1beta1.VolumeStatus
+		want    *treebindv1beta1.VolumeStatus
 		changed bool
 	}{
-		{"a bound claim", bound, nil, &treebindv1alpha1.VolumeStatus{
+		{"a bound claim", bound, nil, &treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			StorageClassName: new(storageClass), Capacity: quantityOf("10Gi"),
 		}, true},
-		{"a claim that is not bound has no capacity", unbound, written(), &treebindv1alpha1.VolumeStatus{
+		{"a claim that is not bound has no capacity", unbound, written(), &treebindv1beta1.VolumeStatus{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: new(storageClass),
 		}, true},
-		{"a claim that names no storage class, and lists a mode twice", twice, nil, &treebindv1alpha1.VolumeStatus{
+		{"a claim that names no storage class, and lists a mode twice", twice, nil, &treebindv1beta1.VolumeStatus{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce, corev1.ReadOnlyMany},
 			Capacity:    quantityOf("1Gi"),
 		}, true},
-		{"the same claim, whose size is written another way", bound, &treebindv1alpha1.VolumeStatus{
+		{"the same claim, whose size is written another way", bound, &treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			StorageClassName: new(storageClass), Capacity: quantityOf("10240Mi"),
-		}, &treebindv1alpha1.VolumeStatus{
+		}, &treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 			StorageClassName: new(storageClass), Capacity: quantityOf("10240Mi"),
 		}, false},
 		{"a claim that names the empty class, which binds only to a volume without one", noClass, nil,
-			&treebindv1alpha1.VolumeStatus{
+			&treebindv1beta1.VolumeStatus{
 				AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: new(""),
 			}, true},
 		{"a claim of volumeMode Block, which is refused, is described too", blockClaimWith(corev1.ReadWriteOnce), nil,
-			&treebindv1alpha1.VolumeStatus{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}}, true},
+			&treebindv1beta1.VolumeStatus{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}}, true},
 		{"a pass keeps the type of the file system, which the status poller writes", bound, typed,
-			&treebindv1alpha1.VolumeStatus{
+			&treebindv1beta1.VolumeStatus{
 				AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},
 				StorageClassName: new(storageClass), Capacity: quantityOf("10Gi"), FSType: fsNFS4,
 			}, true},
@@ -178,11 +178,11 @@ func TestVolumeStatusOfTheClaim(t *testing.T) {
 				claim := unbound
 				claim.phase = corev1.ClaimPending
 				return claim
-			}(), typed, &treebindv1alpha1.VolumeStatus{
+			}(), typed, &treebindv1beta1.VolumeStatus{
 				AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: new(storageClass),
 			}, true},
 		{"nor has a claim of volumeMode Block", blockClaimWith(corev1.ReadWriteOnce), typed,
-			&treebindv1alpha1.VolumeStatus{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}}, true},
+			&treebindv1beta1.VolumeStatus{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}}, true},
 		{"a claim that is gone", claimVerdict{name: volumeClaim, read: true}, written(), nil, true},
 		{"no claim, as before", claimVerdict{name: volumeClaim, read: true}, nil, nil, false},
 		{"a claim that could not be read keeps what was found", claimVerdict{
@@ -193,7 +193,7 @@ func TestVolumeStatusOfTheClaim(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			status := &treebindv1alpha1.TreebindStatus{Volume: test.before}
+			status := &treebindv1beta1.TreebindStatus{Volume: test.before}
 
 			changed := setVolumeStatus(status, test.claim, driverVerdict{known: true})
 
@@ -210,7 +210,7 @@ func TestVolumeStatusOfTheClaim(t *testing.T) {
 // syncedOf is a Synced condition of the generation with the status and the reason.
 func syncedOf(status metav1.ConditionStatus, reason string, generation int64) *metav1.Condition {
 	return &metav1.Condition{
-		Type: treebindv1alpha1.ConditionSynced, Status: status, Reason: reason, Message: "what Synced says",
+		Type: treebindv1beta1.ConditionSynced, Status: status, Reason: reason, Message: "what Synced says",
 		ObservedGeneration: generation,
 	}
 }
@@ -228,64 +228,64 @@ func TestVolumeReadyCondition(t *testing.T) {
 		says   []string
 	}{
 		{"a claim that is refused, whatever Synced says", claimWith(corev1.ReadOnlyMany), false,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonReadOnlyClaim, []string{string(corev1.ReadOnlyMany)}},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonReadOnlyClaim, []string{string(corev1.ReadOnlyMany)}},
 		{"a claim of volumeMode Block, whatever Synced says", blockClaimWith(corev1.ReadWriteOnce), false,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonBlockVolume, []string{asksForBlock}},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonBlockVolume, []string{asksForBlock}},
 		{"a refused claim whose sync objects are kept says so", claimWith(corev1.ReadWriteOncePod), true,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonReadWriteOncePodClaim, []string{"kept", "upgrade"}},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonReadWriteOncePodClaim, []string{"kept", "upgrade"}},
 		{"a claim that cannot be read", claimVerdict{name: volumeClaim, read: true, err: errors.New("etcd is slow")}, false,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonClaimUnreadable, []string{volumeClaim}},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonClaimUnreadable, []string{volumeClaim}},
 		{"a check of the volume that failed", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonNotWritable, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonNotWritable, []string{"cannot create a file", readMoreSentence}},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonNotWritable, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonNotWritable, []string{"cannot create a file", readMoreSentence}},
 		{"an object store", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonObjectStoreVolume, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonObjectStoreVolume, []string{"object store"}},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonObjectStoreVolume, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonObjectStoreVolume, []string{"object store"}},
 		{"a probe that found no atomic rename", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonNoAtomicRename, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonNoAtomicRename, nil},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonNoAtomicRename, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonNoAtomicRename, nil},
 		{"a full volume, whichever step found it", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonInsufficientSpace, generation),
-			metav1.ConditionFalse, treebindv1alpha1.ReasonInsufficientSpace, nil},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonInsufficientSpace, generation),
+			metav1.ConditionFalse, treebindv1beta1.ReasonInsufficientSpace, nil},
 		{"a step after the checks that failed for another cause", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonPushRejected, generation),
-			metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked, nil},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonPushRejected, generation),
+			metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked, nil},
 		{"a sync that agrees", normal, false,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked, []string{"checks of the volume passed"}},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked, []string{"checks of the volume passed"}},
 		{"a reason that this release does not define", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonSyncFailed, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncFailed, []string{"does not define"}},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonSyncFailed, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonSyncFailed, []string{"does not define"}},
 		{"a start that has not got past the checks yet", normal, false,
-			syncedOf(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, []string{"checks of the volume"}},
+			syncedOf(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, []string{"checks of the volume"}},
 		{"an agent that cannot be read", normal, false,
-			syncedOf(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentUnreachable, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentUnreachable, []string{"what Synced says"}},
+			syncedOf(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentUnreachable, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonAgentUnreachable, []string{"what Synced says"}},
 		{"an agent of another template", normal, false,
-			syncedOf(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentOutdated, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentOutdated, nil},
+			syncedOf(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentOutdated, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonAgentOutdated, nil},
 		{"no report yet", normal, false,
-			syncedOf(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, generation),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, nil},
+			syncedOf(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, generation),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, nil},
 		{"no Synced at all", normal, false, nil,
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, nil},
+			metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, nil},
 		{"a Synced of the spec before, which says nothing of this one", normal, false,
-			syncedOf(metav1.ConditionFalse, treebindv1alpha1.ReasonNotWritable, generation-1),
-			metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, nil},
+			syncedOf(metav1.ConditionFalse, treebindv1beta1.ReasonNotWritable, generation-1),
+			metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, nil},
 		{"a claim that was not read, as without a reader, leaves it to Synced", claimVerdict{name: volumeClaim}, false,
-			syncedOf(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync, generation),
-			metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked, nil},
+			syncedOf(metav1.ConditionTrue, treebindv1beta1.ReasonInSync, generation),
+			metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked, nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			got := volumeReadyCondition(test.claim, test.kept, test.synced, generation)
 
-			if got.Type != treebindv1alpha1.ConditionVolumeReady || got.Status != test.status || got.Reason != test.reason {
+			if got.Type != treebindv1beta1.ConditionVolumeReady || got.Status != test.status || got.Reason != test.reason {
 				t.Errorf("volumeReadyCondition() = %s %s %s, want %s %s", got.Type, got.Status, got.Reason, test.status,
 					test.reason)
 			}
@@ -334,9 +334,9 @@ func TestTheReasonsOfTheVolumeAreThoseOfTheChecksOfTheVolume(t *testing.T) {
 // matches on one can tell the claim from the volume.
 func TestTheReasonsOfTheClaimAreTheOperatorsOwn(t *testing.T) {
 	for _, reason := range []string{
-		treebindv1alpha1.ReasonVolumeChecked, treebindv1alpha1.ReasonClaimNotFound, treebindv1alpha1.ReasonReadOnlyClaim,
-		treebindv1alpha1.ReasonReadWriteOncePodClaim, treebindv1alpha1.ReasonBlockVolume,
-		treebindv1alpha1.ReasonClaimUnreadable, treebindv1alpha1.ReasonVolumeNotReady,
+		treebindv1beta1.ReasonVolumeChecked, treebindv1beta1.ReasonClaimNotFound, treebindv1beta1.ReasonReadOnlyClaim,
+		treebindv1beta1.ReasonReadWriteOncePodClaim, treebindv1beta1.ReasonBlockVolume,
+		treebindv1beta1.ReasonClaimUnreadable, treebindv1beta1.ReasonVolumeNotReady,
 	} {
 		if _, listed := failedStepReasons[reason]; listed {
 			t.Errorf("the operator's reason %q is also the reason of a step of the agent", reason)
@@ -346,19 +346,19 @@ func TestTheReasonsOfTheClaimAreTheOperatorsOwn(t *testing.T) {
 
 func TestReadyOfAVolumeThatIsNotReady(t *testing.T) {
 	volume := metav1.Condition{
-		Type: treebindv1alpha1.ConditionVolumeReady, Status: metav1.ConditionFalse,
-		Reason: treebindv1alpha1.ReasonReadOnlyClaim,
+		Type: treebindv1beta1.ConditionVolumeReady, Status: metav1.ConditionFalse,
+		Reason: treebindv1beta1.ReasonReadOnlyClaim,
 	}
 
 	t.Run("a sync pod that is not ready", func(t *testing.T) {
 		ready := metav1.Condition{
-			Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse,
-			Reason: treebindv1alpha1.ReasonSyncPodNotReady, Message: "0 of 1 sync pods ready", ObservedGeneration: 3,
+			Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse,
+			Reason: treebindv1beta1.ReasonSyncPodNotReady, Message: "0 of 1 sync pods ready", ObservedGeneration: 3,
 		}
 
 		got := volumeNotReadyCondition(ready, volume)
 
-		if got.Status != metav1.ConditionFalse || got.Reason != treebindv1alpha1.ReasonVolumeNotReady ||
+		if got.Status != metav1.ConditionFalse || got.Reason != treebindv1beta1.ReasonVolumeNotReady ||
 			got.ObservedGeneration != 3 {
 			t.Errorf("volumeNotReadyCondition() = %+v", got)
 		}
@@ -370,8 +370,8 @@ func TestReadyOfAVolumeThatIsNotReady(t *testing.T) {
 	t.Run("no sync pod, because the claim is refused", func(t *testing.T) {
 		got := refusedReadyCondition(volume, 3)
 
-		if got.Type != treebindv1alpha1.ConditionReady || got.Status != metav1.ConditionFalse ||
-			got.Reason != treebindv1alpha1.ReasonVolumeNotReady || got.ObservedGeneration != 3 {
+		if got.Type != treebindv1beta1.ConditionReady || got.Status != metav1.ConditionFalse ||
+			got.Reason != treebindv1beta1.ReasonVolumeNotReady || got.ObservedGeneration != 3 {
 			t.Errorf("refusedReadyCondition() = %+v", got)
 		}
 		if got.Message != "No sync pod is made while VolumeReady is False: ReadOnlyClaim" {
@@ -383,25 +383,25 @@ func TestReadyOfAVolumeThatIsNotReady(t *testing.T) {
 func TestVolumeEventsOf(t *testing.T) {
 	volume := func(status metav1.ConditionStatus, reason string) []metav1.Condition {
 		return []metav1.Condition{{
-			Type: treebindv1alpha1.ConditionVolumeReady, Status: status, Reason: reason, Message: "the volume",
+			Type: treebindv1beta1.ConditionVolumeReady, Status: status, Reason: reason, Message: "the volume",
 		}}
 	}
-	notWritable := volume(metav1.ConditionFalse, treebindv1alpha1.ReasonNotWritable)
-	checked := volume(metav1.ConditionTrue, treebindv1alpha1.ReasonVolumeChecked)
-	pending := volume(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending)
+	notWritable := volume(metav1.ConditionFalse, treebindv1beta1.ReasonNotWritable)
+	checked := volume(metav1.ConditionTrue, treebindv1beta1.ReasonVolumeChecked)
+	pending := volume(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending)
 	tests := []struct {
 		name          string
 		before, after []metav1.Condition
 		eventType     string
 		reason        string
 	}{
-		{"to False from nothing", nil, notWritable, corev1.EventTypeWarning, treebindv1alpha1.ReasonNotWritable},
-		{"to False from True", checked, notWritable, corev1.EventTypeWarning, treebindv1alpha1.ReasonNotWritable},
-		{"to another reason while False", volume(metav1.ConditionFalse, treebindv1alpha1.ReasonReadOnlyVolume),
-			notWritable, corev1.EventTypeWarning, treebindv1alpha1.ReasonNotWritable},
-		{"back to True from False", notWritable, checked, corev1.EventTypeNormal, treebindv1alpha1.ReasonVolumeChecked},
+		{"to False from nothing", nil, notWritable, corev1.EventTypeWarning, treebindv1beta1.ReasonNotWritable},
+		{"to False from True", checked, notWritable, corev1.EventTypeWarning, treebindv1beta1.ReasonNotWritable},
+		{"to another reason while False", volume(metav1.ConditionFalse, treebindv1beta1.ReasonReadOnlyVolume),
+			notWritable, corev1.EventTypeWarning, treebindv1beta1.ReasonNotWritable},
+		{"back to True from False", notWritable, checked, corev1.EventTypeNormal, treebindv1beta1.ReasonVolumeChecked},
 		{"to True from Unknown, as after every start, as Synced does", pending, checked, corev1.EventTypeNormal,
-			treebindv1alpha1.ReasonVolumeChecked},
+			treebindv1beta1.ReasonVolumeChecked},
 		// The first pass of an operator that is upgraded finds no VolumeReady on a Treebind that has been in sync for a day,
 		// and says that it is True: that is the upgrade and not a change, and a cluster of a hundred would have a hundred.
 		{"to True from nothing, as after an upgrade of the operator", nil, checked, "", ""},
@@ -424,7 +424,7 @@ func TestVolumeEventsOf(t *testing.T) {
 			}
 			event := events[0]
 			if event.eventType != test.eventType || event.reason != test.reason ||
-				event.condition != treebindv1alpha1.ConditionVolumeReady {
+				event.condition != treebindv1beta1.ConditionVolumeReady {
 				t.Errorf("the event is %+v", event)
 			}
 			if !strings.HasPrefix(event.note, "VolumeReady is ") || !strings.HasSuffix(event.note, ": the volume") {

@@ -22,7 +22,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -37,16 +37,16 @@ const (
 // pullsDelayedConditionOf is the PullsDelayed condition for a report of the current template. interval is the one of the
 // spec, and the floor is the one that the agent says it holds its pulls to.
 func pullsDelayedConditionOf(report *status.Report, interval time.Duration, generation int64) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionPullsDelayed, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionPullsDelayed, ObservedGeneration: generation}
 	if report.PullFloorSeconds == nil {
-		condition.Status, condition.Reason, condition.Message = metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, floorUnsaidMessage
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, floorUnsaidMessage
 		return condition
 	}
 	if floored := flooredInterval(interval, report); floored > interval {
-		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1alpha1.ReasonGitHostBudget
+		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1beta1.ReasonGitHostBudget
 		condition.Message = fmt.Sprintf(delayedMessage, floored, interval)
 		return condition
 	}
-	condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, treebindv1alpha1.ReasonWithinBudget, withinBudgetMessage
+	condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, treebindv1beta1.ReasonWithinBudget, withinBudgetMessage
 	return condition
 }

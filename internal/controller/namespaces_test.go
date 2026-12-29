@@ -31,7 +31,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The names of namespaces that the tests of the list use.
@@ -115,7 +115,7 @@ var _ = Describe("The cache of the operator when it watches namespaces", func() 
 	)
 	ctx := context.Background()
 
-	treebindIn := func(namespace string) *treebindv1alpha1.Treebind {
+	treebindIn := func(namespace string) *treebindv1beta1.Treebind {
 		treebind := newTreebind("in-" + namespace)
 		treebind.Namespace = namespace
 		return treebind
@@ -157,7 +157,7 @@ var _ = Describe("The cache of the operator when it watches namespaces", func() 
 	namesIn := func(namespaces []string) func() ([]string, error) {
 		c := startCache(namespaces)
 		return func() ([]string, error) {
-			var list treebindv1alpha1.TreebindList
+			var list treebindv1beta1.TreebindList
 			if err := c.List(ctx, &list); err != nil {
 				return nil, err
 			}
@@ -189,7 +189,7 @@ var _ = Describe("The cache of the operator when it watches namespaces", func() 
 	It("refuses a read of a Treebind outside the namespaces, and does not take one for missing", func() {
 		c := startCache([]string{watched})
 
-		var inside, outside treebindv1alpha1.Treebind
+		var inside, outside treebindv1beta1.Treebind
 		Eventually(func() error {
 			return c.Get(ctx, types.NamespacedName{Namespace: watched, Name: "in-" + watched}, &inside)
 		}, "10s").Should(Succeed())

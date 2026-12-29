@@ -30,7 +30,7 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/agent/webhook"
 	"github.com/treebind/treebind/internal/statusclient"
@@ -88,8 +88,8 @@ func newContract(t *testing.T, agentToken string) *contract {
 	agents.Address = func(statusclient.Target) (string, error) { return strings.TrimPrefix(agent.URL, "http://"), nil }
 
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Repository.Webhook = &treebindv1alpha1.WebhookSpec{
-		Provider: treebindv1alpha1.WebhookProviderGitHub, SecretRef: treebindv1alpha1.KeySelector{Name: "webhook", Key: "secret"},
+	treebind.Spec.Repository.Webhook = &treebindv1beta1.WebhookSpec{
+		Provider: treebindv1beta1.WebhookProviderGitHub, SecretRef: treebindv1beta1.KeySelector{Name: "webhook", Key: "secret"},
 	}
 	c.receiver = &webhookreceiver.Receiver{
 		Reader:    fake.NewClientBuilder().WithScheme(testScheme).WithObjects(treebind).Build(),

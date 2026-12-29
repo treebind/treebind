@@ -455,7 +455,7 @@ spec:
 // holderStandbyManifest is a Treebind of its own on the claim of the first target, with the same repository, branch, subPath and
 // timings.
 func holderStandbyManifest(first, second syncTarget) string {
-	return `apiVersion: treebind.github.io/v1alpha1
+	return `apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: ` + second.name + `

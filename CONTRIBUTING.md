@@ -122,9 +122,8 @@ The Treebind API is the project's contract with its users.
   sense, documentation and a sample. The doc comment of a field is its text in
   [the API reference](docs/api-reference.md), which `make manifests` generates
   from the CRD, so write it for a user.
-- While the API is `v1alpha1` a breaking change is allowed but needs the
-  `breaking-change` label and a release note. From `v1beta1` on, changes within a
-  version must stay backward compatible.
+- Changes within `v1beta1` must stay backward compatible. `v1alpha1` has the types
+  of `v1beta1`, so a new field is in both.
   [API versioning and deprecation](docs/api-versioning.md) says what is covered,
   what counts as compatible and how something is deprecated.
 

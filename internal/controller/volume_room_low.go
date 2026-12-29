@@ -19,7 +19,7 @@ package controller
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -50,10 +50,10 @@ const maxCounted = 1 << 52
 // when it was True. A report with no volume, one that says a size of zero, or numbers that no file system gives (a negative size
 // or free room, or more free than the size) says nothing, and the condition is Unknown.
 func volumeRoomLowConditionOf(report *status.Report, generation int64, previous *metav1.Condition) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionVolumeRoomLow, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionVolumeRoomLow, ObservedGeneration: generation}
 	volume := report.Volume
 	if volume == nil || volume.SizeBytes <= 0 || volume.FreeBytes < 0 || volume.FreeBytes > volume.SizeBytes {
-		condition.Status, condition.Reason, condition.Message = metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, roomUnsaidMessage
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, roomUnsaidMessage
 		return condition
 	}
 	size, free := volume.SizeBytes, volume.FreeBytes
@@ -65,9 +65,9 @@ func volumeRoomLowConditionOf(report *status.Report, generation int64, previous 
 		low = free*100 < size*roomEnoughFromPercent
 	}
 	if low {
-		condition.Status, condition.Reason, condition.Message = metav1.ConditionTrue, treebindv1alpha1.ReasonRoomLow, roomLowMessage
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionTrue, treebindv1beta1.ReasonRoomLow, roomLowMessage
 		return condition
 	}
-	condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, treebindv1alpha1.ReasonRoomEnough, roomEnoughMessage
+	condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, treebindv1beta1.ReasonRoomEnough, roomEnoughMessage
 	return condition
 }

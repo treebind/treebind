@@ -98,7 +98,7 @@ spec:
   accessModes: [ReadWriteOnce]
   resources: {requests: {storage: 100Mi}}
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: smoke, namespace: $APP_NAMESPACE}
 spec:

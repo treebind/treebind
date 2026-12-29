@@ -28,7 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // A person who may create a Treebind, and may not change StatefulSets or Services, must not be able to make the
@@ -64,7 +64,7 @@ var _ = Describe("Objects of the name of the sync objects that the Treebind did 
 
 	AfterEach(func() {
 		meta := metav1.ObjectMeta{Name: syncKey.Name, Namespace: namespace}
-		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &treebindv1alpha1.Treebind{
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &treebindv1beta1.Treebind{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		}))).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &appsv1.StatefulSet{ObjectMeta: meta}))).To(Succeed())
@@ -80,7 +80,7 @@ var _ = Describe("Objects of the name of the sync objects that the Treebind did 
 	createTreebind := func() error {
 		GinkgoHelper()
 		treebind := newTreebind(name)
-		treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Labels: foreignLabels}
+		treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Labels: foreignLabels}
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: namespace}})
 		return err

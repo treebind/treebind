@@ -44,7 +44,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/preflight"
@@ -146,7 +146,7 @@ var _ = Describe("The status poller", func() {
 		recorder  *capturedEvents
 		registry  *prometheus.Registry
 		poller    *StatusPollerReconciler
-		treebind  *treebindv1alpha1.Treebind
+		treebind  *treebindv1beta1.Treebind
 		name      types.NamespacedName
 		counter   int
 	)
@@ -188,15 +188,15 @@ var _ = Describe("The status poller", func() {
 		Expect(err).NotTo(HaveOccurred())
 		return result
 	}
-	get := func() *treebindv1alpha1.Treebind {
+	get := func() *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, name, got)).To(Succeed())
 		return got
 	}
 	unreachable := func() *metav1.Condition {
 		GinkgoHelper()
-		return meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionAgentUnreachable)
+		return meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionAgentUnreachable)
 	}
 	expectCondition := func(status metav1.ConditionStatus, reason string) {
 		GinkgoHelper()
@@ -222,7 +222,7 @@ var _ = Describe("The status poller", func() {
 	It("says False when the agent answered with a report, and polls again in about 30 seconds", func() {
 		result := poll()
 
-		expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
+		expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
 		within(result.RequeueAfter, statusPollInterval)
 		Expect(unreachable().ObservedGeneration).To(Equal(get().Generation))
 	})
@@ -242,28 +242,28 @@ var _ = Describe("The status poller", func() {
 		agents.set(errNoConnection)
 
 		result := poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 		within(result.RequeueAfter, statusPollRetryInterval)
 
 		clock.Advance(statusUnreachableAfter - time.Second)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 
 		clock.Advance(time.Second)
 		result = poll()
-		expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonConnectionFailed)
+		expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonConnectionFailed)
 		within(result.RequeueAfter, statusPollRetryInterval)
 
 		agents.set(nil)
 		result = poll()
-		expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
+		expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
 		within(result.RequeueAfter, statusPollInterval)
 
 		// The count of failures began again with the answer.
 		agents.set(errNoConnection)
 		clock.Advance(10 * time.Minute)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 	})
 
 	It("keeps a condition that is True while the polls fail, whatever the reason", func() {
@@ -271,12 +271,12 @@ var _ = Describe("The status poller", func() {
 		poll()
 		clock.Advance(statusUnreachableAfter)
 		poll()
-		expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonConnectionFailed)
+		expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonConnectionFailed)
 
 		agents.set(&statusclient.Error{Kind: statusclient.KindUnexpectedResponse, Message: msgAnswered503})
 		poll()
 
-		expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonUnexpectedResponse)
+		expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonUnexpectedResponse)
 	})
 
 	It("does not count a pod that does not exist yet as the agent failing to answer", func() {
@@ -286,14 +286,14 @@ var _ = Describe("The status poller", func() {
 
 		agents.set(errPodNotRunning)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning)
 
 		// The pod resolves now and refuses the connection while its container starts.
 		// The two minutes before were not this failure.
 		agents.set(errNoConnection)
 		clock.Advance(2 * time.Minute)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 	})
 
 	It("says Unknown and not True when the operator has no token, however long", func() {
@@ -302,7 +302,7 @@ var _ = Describe("The status poller", func() {
 		clock.Advance(time.Hour)
 		poll()
 
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonTokenUnavailable)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonTokenUnavailable)
 	})
 
 	It("reads the keys again when a token is refused, and puts the new ones where the agent reads them", func() {
@@ -317,7 +317,7 @@ var _ = Describe("The status poller", func() {
 		configMap := &corev1.ConfigMap{}
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: treebind.Name + "-sync-keys"}, configMap)).To(Succeed())
 		Expect(configMap.Data).To(Equal(keysData(rotated)))
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 	})
 
 	It("does not ask for the keys again when the agent answered", func() {
@@ -334,12 +334,12 @@ var _ = Describe("The status poller", func() {
 		agents.set(errTokenRefused)
 
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonKeysUnavailable)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonKeysUnavailable)
 
 		// It is not the agent failing to answer, so no time makes it True.
 		clock.Advance(time.Hour)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonKeysUnavailable)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonKeysUnavailable)
 		Expect(unreachable().Message).To(ContainSubstring(treebind.Name + "-sync-keys"))
 
 		// Once the ConfigMap is out of the way the keys are put in place on the next
@@ -349,10 +349,10 @@ var _ = Describe("The status poller", func() {
 		})).To(Succeed())
 		clock.Advance(statusKeysRepublish)
 		poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
 		clock.Advance(statusUnreachableAfter)
 		poll()
-		expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonTokenRefused)
+		expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonTokenRefused)
 	})
 
 	It("puts the keys where the agent reads them as part of a poll", func() {
@@ -431,10 +431,10 @@ var _ = Describe("The status poller", func() {
 	It("changes no condition but its own", func() {
 		resource := get()
 		for _, condition := range []metav1.Condition{
-			{Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: treebindv1alpha1.ReasonSyncPodReady, Message: "1 of 1 sync pods ready"},
-			{Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionTrue, Reason: reasonInSync},
-			{Type: treebindv1alpha1.ConditionConflict, Status: metav1.ConditionFalse, Reason: "NoConflict"},
-			{Type: treebindv1alpha1.ConditionSpecSupported, Status: metav1.ConditionTrue, Reason: treebindv1alpha1.ReasonSupported},
+			{Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionTrue, Reason: treebindv1beta1.ReasonSyncPodReady, Message: "1 of 1 sync pods ready"},
+			{Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionTrue, Reason: reasonInSync},
+			{Type: treebindv1beta1.ConditionConflict, Status: metav1.ConditionFalse, Reason: "NoConflict"},
+			{Type: treebindv1beta1.ConditionSpecSupported, Status: metav1.ConditionTrue, Reason: treebindv1beta1.ReasonSupported},
 		} {
 			condition.ObservedGeneration = resource.Generation
 			meta.SetStatusCondition(&resource.Status.Conditions, condition)
@@ -445,10 +445,10 @@ var _ = Describe("The status poller", func() {
 			var kept []metav1.Condition
 			for _, condition := range conditions {
 				switch condition.Type {
-				case treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ConditionSynced,
-					treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionFilesLeftOut,
-					treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow,
-					treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionHookFailed:
+				case treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ConditionSynced,
+					treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionFilesLeftOut,
+					treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow,
+					treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionHookFailed:
 				default:
 					kept = append(kept, condition)
 				}
@@ -462,7 +462,7 @@ var _ = Describe("The status poller", func() {
 		poll()
 		clock.Advance(statusUnreachableAfter)
 		poll()
-		Expect(meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionSynced)).
+		Expect(meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionSynced)).
 			To(HaveField("Reason", reasonUnreachable))
 		agents.set(nil)
 		agents.answer(currentReport(get(), commitOne))
@@ -476,7 +476,7 @@ var _ = Describe("The status poller", func() {
 	// The reconcile of the spec owns status.volume, and the poller writes the whole status.
 	It("keeps status.volume as the reconcile of the spec wrote it", func() {
 		stored := get()
-		stored.Status.Volume = &treebindv1alpha1.VolumeStatus{
+		stored.Status.Volume = &treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany},
 			StorageClassName: new("nfs"),
 			Capacity:         quantityOf("3Gi"),
@@ -505,7 +505,7 @@ var _ = Describe("The status poller", func() {
 		poll()
 		clock.Advance(statusUnreachableAfter)
 		poll()
-		expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonConnectionFailed)
+		expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonConnectionFailed)
 		kept()
 	})
 
@@ -524,13 +524,13 @@ var _ = Describe("The status poller", func() {
 		Expect(get().Status.Volume).To(BeNil(), "the poller made status.volume")
 
 		stored := get()
-		stored.Status.Volume = &treebindv1alpha1.VolumeStatus{
+		stored.Status.Volume = &treebindv1beta1.VolumeStatus{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}, Driver: csiDriver,
 		}
 		Expect(k8sClient.Status().Update(ctx, stored)).To(Succeed())
 		report(fsNFS4)
 
-		want := &treebindv1alpha1.VolumeStatus{
+		want := &treebindv1beta1.VolumeStatus{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}, Driver: csiDriver,
 			FSType: fsNFS4,
 		}
@@ -581,14 +581,14 @@ var _ = Describe("The status poller", func() {
 		agents.set(errPodNotRunning)
 
 		result := poll()
-		expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
+		expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning)
 		within(result.RequeueAfter, statusPollRetryInterval)
 
 		setReady := func(status metav1.ConditionStatus) {
 			GinkgoHelper()
 			got := get()
 			meta.SetStatusCondition(&got.Status.Conditions, metav1.Condition{
-				Type: treebindv1alpha1.ConditionReady, Status: status, Reason: "Test",
+				Type: treebindv1beta1.ConditionReady, Status: status, Reason: "Test",
 			})
 			Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
 		}
@@ -633,7 +633,7 @@ var _ = Describe("The status poller", func() {
 		Expect(err).NotTo(HaveOccurred())
 		conflicting := interceptor.NewClient(watching, interceptor.Funcs{
 			SubResourceUpdate: func(context.Context, client.Client, string, client.Object, ...client.SubResourceUpdateOption) error {
-				return apierrors.NewConflict(treebindv1alpha1.GroupVersion.WithResource("treebinds").GroupResource(), treebind.Name,
+				return apierrors.NewConflict(treebindv1beta1.GroupVersion.WithResource("treebinds").GroupResource(), treebind.Name,
 					errors.New("changed meanwhile"))
 			},
 		})
@@ -709,10 +709,10 @@ var _ = Describe("The status poller", func() {
 
 			poll()
 
-			expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
-			Expect(find(treebindv1alpha1.ConditionSynced).Message).To(ContainSubstring(msgAgreedOne))
+			expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
+			Expect(find(treebindv1beta1.ConditionSynced).Message).To(ContainSubstring(msgAgreedOne))
 			stored := get().Status
 			Expect(stored.LastSyncedCommit).To(Equal(commitOne))
 			Expect(stored.LastSyncTime).NotTo(BeNil())
@@ -757,7 +757,7 @@ var _ = Describe("The status poller", func() {
 			stored := get().Status
 			Expect(stored.LastSyncedCommit).To(Equal(commitTwo))
 			Expect(stored.LastSyncTime.Time).To(BeTemporally("==", agreedAt.Add(time.Hour)))
-			Expect(find(treebindv1alpha1.ConditionSynced).Message).To(ContainSubstring(msgAgreedTwo))
+			Expect(find(treebindv1beta1.ConditionSynced).Message).To(ContainSubstring(msgAgreedTwo))
 		})
 
 		It("says False with the reason of the step that failed, and keeps the last agreement", func() {
@@ -768,9 +768,9 @@ var _ = Describe("The status poller", func() {
 
 			poll()
 
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionFalse, reasonTooManyDeletions)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionTrue, reasonTooManyDeletions)
-			Expect(find(treebindv1alpha1.ConditionSynced).Message).To(ContainSubstring(msgAgreedOne))
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionFalse, reasonTooManyDeletions)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionTrue, reasonTooManyDeletions)
+			Expect(find(treebindv1beta1.ConditionSynced).Message).To(ContainSubstring(msgAgreedOne))
 			Expect(get().Status.LastSyncedCommit).To(Equal(commitOne))
 		})
 
@@ -779,8 +779,8 @@ var _ = Describe("The status poller", func() {
 
 			poll()
 
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonPending)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionUnknown, reasonPending)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonPending)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionUnknown, reasonPending)
 			Expect(get().Status.LastSyncedCommit).To(BeEmpty())
 			Expect(get().Status.LastSyncTime).To(BeNil())
 		})
@@ -791,23 +791,23 @@ var _ = Describe("The status poller", func() {
 			agents.set(errNoConnection)
 
 			poll()
-			expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
+			expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
 
 			clock.Advance(statusUnreachableAfter)
 			result := poll()
-			expectCondition(metav1.ConditionTrue, treebindv1alpha1.ReasonConnectionFailed)
+			expectCondition(metav1.ConditionTrue, treebindv1beta1.ReasonConnectionFailed)
 			within(result.RequeueAfter, statusPollRetryInterval)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionUnknown, reasonUnreachable)
-			Expect(find(treebindv1alpha1.ConditionSynced).Message).To(Equal(msgUnreachable))
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionUnknown, reasonUnreachable)
+			Expect(find(treebindv1beta1.ConditionSynced).Message).To(Equal(msgUnreachable))
 			Expect(get().Status.LastSyncedCommit).To(Equal(commitOne), "a poll that failed cleared the agreement")
 
 			agents.set(nil)
 			poll()
-			expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 		})
 
 		// A sync pod that the scheduler cannot place has no address, so its name does not resolve, and AgentUnreachable
@@ -820,36 +820,36 @@ var _ = Describe("The status poller", func() {
 			poll()
 			clock.Advance(statusUnreachableAfter - time.Second)
 			poll()
-			expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
+			expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
 
 			clock.Advance(time.Second)
 			poll()
-			expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionUnknown, reasonUnreachable)
-			Expect(find(treebindv1alpha1.ConditionSynced).Message).To(Equal(msgUnreachable))
+			expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionUnknown, reasonUnreachable)
+			Expect(find(treebindv1beta1.ConditionSynced).Message).To(Equal(msgUnreachable))
 			Expect(get().Status.LastSyncedCommit).To(Equal(commitOne), "a poll that failed cleared the agreement")
 
 			// Without a token the operator reads no report either, and the count goes on.
 			agents.set(&statusclient.Error{Kind: statusclient.KindTokenUnavailable, Message: "no token"})
 			clock.Advance(time.Hour)
 			poll()
-			expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonTokenUnavailable)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
+			expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonTokenUnavailable)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonUnreachable)
 
 			agents.set(nil)
 			poll()
-			expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
+			expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
 
 			// The count began again with the report.
 			agents.set(errPodNotRunning)
 			clock.Advance(statusUnreachableAfter)
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 		})
 
 		// A sync pod that waits for its claim to be bound or its image to be pulled has never been read, and its status
@@ -866,9 +866,9 @@ var _ = Describe("The status poller", func() {
 				poll()
 			}
 
-			expectCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport)
+			expectCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport)
 			Expect(poller.unreadSince).To(BeEmpty())
 			Expect(recorder.summaries()).To(BeEmpty())
 		})
@@ -880,15 +880,15 @@ var _ = Describe("The status poller", func() {
 
 			poll()
 
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionUnknown, reasonOutdated)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionUnknown, reasonOutdated)
 			Expect(get().Status.LastSyncedCommit).To(BeEmpty())
 
 			// An agent of the release before reports no hash.
 			report.TemplateHash = ""
 			agents.answer(report)
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
 			Expect(get().Status.LastSyncedCommit).To(BeEmpty())
 		})
 
@@ -896,7 +896,7 @@ var _ = Describe("The status poller", func() {
 			before := currentReport(get(), commitOne)
 			agents.answer(before)
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 
 			changed := get()
 			changed.Spec.Sync.Interval = &metav1.Duration{Duration: 5 * time.Minute}
@@ -905,24 +905,24 @@ var _ = Describe("The status poller", func() {
 
 			// The agent still runs in the pod of the template before.
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionUnknown, reasonOutdated)
 			Expect(get().Status.LastSyncedCommit).To(Equal(commitOne))
 
 			// The pod was replaced.
 			agents.answer(currentReport(get(), commitOne))
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 
 			// A change of the spec that the agent does not see replaces no pod, and the report
 			// of the same template is of the new generation.
 			same := get()
 			generation := same.Generation
 			// An empty block gets the default limit of commits, which the agent has by itself.
-			same.Spec.Commit = &treebindv1alpha1.CommitSpec{}
+			same.Spec.Commit = &treebindv1beta1.CommitSpec{}
 			Expect(k8sClient.Update(ctx, same)).To(Succeed())
 			Expect(get().Generation).To(BeNumerically(">", generation))
 			poll()
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 		})
 
 		It("takes a report of the template that the reconcile of the spec wrote", func() {
@@ -948,14 +948,14 @@ var _ = Describe("The status poller", func() {
 
 			poll()
 
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
 		})
 
 		It("tries again after someone else wrote the status meanwhile, and loses neither condition", func() {
 			agents.answer(currentReport(get(), commitOne))
 			ready := metav1.Condition{
-				Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionTrue,
-				Reason: treebindv1alpha1.ReasonSyncPodReady, Message: "1 of 1 sync pods ready",
+				Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionTrue,
+				Reason: treebindv1beta1.ReasonSyncPodReady, Message: "1 of 1 sync pods ready",
 			}
 			// The reconcile of the spec writes Ready while the poll waits for the agent.
 			agents.beforeAnswering = func() {
@@ -969,17 +969,17 @@ var _ = Describe("The status poller", func() {
 
 			Expect(result.RequeueAfter).To(Equal(statusPollConflictWait))
 			Expect(unreachable()).To(BeNil())
-			Expect(find(treebindv1alpha1.ConditionSynced)).To(BeNil())
+			Expect(find(treebindv1beta1.ConditionSynced)).To(BeNil())
 
 			agents.beforeAnswering = nil
 			clock.Advance(statusPollConflictWait)
 			poll()
 
-			expectCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived)
-			expectSync(treebindv1alpha1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
-			expectSync(treebindv1alpha1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
+			expectCondition(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived)
+			expectSync(treebindv1beta1.ConditionSynced, metav1.ConditionTrue, reasonInSync)
+			expectSync(treebindv1beta1.ConditionConflict, metav1.ConditionFalse, reasonNoConflict)
 			Expect(get().Status.LastSyncedCommit).To(Equal(commitOne))
-			Expect(find(treebindv1alpha1.ConditionReady).Status).To(Equal(metav1.ConditionTrue), "the other write was lost")
+			Expect(find(treebindv1beta1.ConditionReady).Status).To(Equal(metav1.ConditionTrue), "the other write was lost")
 		})
 	})
 
@@ -1021,18 +1021,18 @@ var _ = Describe("The status poller", func() {
 				"the event is not of the status that the poll wrote")
 
 			Expect(gatheredSeries(registry, metricOutcomeChanges)).To(Equal(map[string]float64{
-				series(treebindv1alpha1.ConditionSynced, "Unknown", reasonPending):    1,
-				series(treebindv1alpha1.ConditionSynced, "True", reasonInSync):        1,
-				series(treebindv1alpha1.ConditionSynced, "False", reasonPushRejected): 1,
+				series(treebindv1beta1.ConditionSynced, "Unknown", reasonPending):    1,
+				series(treebindv1beta1.ConditionSynced, "True", reasonInSync):        1,
+				series(treebindv1beta1.ConditionSynced, "False", reasonPushRejected): 1,
 			}))
 			Expect(conditionSeries()).To(Equal([]string{
-				series(treebindv1alpha1.ConditionAgentUnreachable, "False", treebindv1alpha1.ReasonReportReceived),
-				series(treebindv1alpha1.ConditionConflict, "False", reasonNoConflict),
-				series(treebindv1alpha1.ConditionFilesLeftOut, "Unknown", treebindv1alpha1.ReasonSyncPending),
-				series(treebindv1alpha1.ConditionGitHostReachable, "Unknown", treebindv1alpha1.ReasonSyncPending),
-				series(treebindv1alpha1.ConditionPullsDelayed, "Unknown", treebindv1alpha1.ReasonSyncPending),
-				series(treebindv1alpha1.ConditionSynced, "False", reasonPushRejected),
-				series(treebindv1alpha1.ConditionVolumeRoomLow, "Unknown", treebindv1alpha1.ReasonSyncPending),
+				series(treebindv1beta1.ConditionAgentUnreachable, "False", treebindv1beta1.ReasonReportReceived),
+				series(treebindv1beta1.ConditionConflict, "False", reasonNoConflict),
+				series(treebindv1beta1.ConditionFilesLeftOut, "Unknown", treebindv1beta1.ReasonSyncPending),
+				series(treebindv1beta1.ConditionGitHostReachable, "Unknown", treebindv1beta1.ReasonSyncPending),
+				series(treebindv1beta1.ConditionPullsDelayed, "Unknown", treebindv1beta1.ReasonSyncPending),
+				series(treebindv1beta1.ConditionSynced, "False", reasonPushRejected),
+				series(treebindv1beta1.ConditionVolumeRoomLow, "Unknown", treebindv1beta1.ReasonSyncPending),
 			}))
 		})
 
@@ -1044,7 +1044,7 @@ var _ = Describe("The status poller", func() {
 				poll()
 			}
 			delayed := func() *metav1.Condition {
-				return meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionPullsDelayed)
+				return meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionPullsDelayed)
 			}
 
 			effective := func() []float64 {
@@ -1053,11 +1053,11 @@ var _ = Describe("The status poller", func() {
 
 			held(100)
 			Expect(effective()).To(Equal([]float64{100}))
-			Expect(delayed()).To(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", treebindv1alpha1.ReasonGitHostBudget),
+			Expect(delayed()).To(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", treebindv1beta1.ReasonGitHostBudget),
 				HaveField("Message", ContainSubstring("every 1m40s and not every 30s"))))
 			held(0)
 			Expect(effective()).To(Equal([]float64{30}))
-			Expect(delayed()).To(And(HaveField("Status", metav1.ConditionFalse), HaveField("Reason", treebindv1alpha1.ReasonWithinBudget)))
+			Expect(delayed()).To(And(HaveField("Status", metav1.ConditionFalse), HaveField("Reason", treebindv1beta1.ReasonWithinBudget)))
 
 			Expect(recorder.summaries()).To(Equal([]string{
 				recordedInSync,
@@ -1068,7 +1068,7 @@ var _ = Describe("The status poller", func() {
 
 		It("says in HookFailed how the call after a pull went, for as long as the spec asks for one", func() {
 			resource := get()
-			resource.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: postPull()}
+			resource.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: postPull()}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			called := func(outcome preflight.Outcome, reason string) {
 				report := currentReport(get(), commitOne)
@@ -1077,23 +1077,23 @@ var _ = Describe("The status poller", func() {
 				poll()
 			}
 			failed := func() *metav1.Condition {
-				return meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionHookFailed)
+				return meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionHookFailed)
 			}
 			exported := func() []string {
 				var found []string
 				for labels := range gatheredSeries(registry, metricCondition) {
-					if strings.Contains(labels, treebindv1alpha1.ConditionHookFailed) {
+					if strings.Contains(labels, treebindv1beta1.ConditionHookFailed) {
 						found = append(found, labels)
 					}
 				}
 				return found
 			}
 
-			called(preflight.Failed, treebindv1alpha1.ReasonHookRefused)
-			Expect(failed()).To(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", treebindv1alpha1.ReasonHookRefused)))
-			Expect(exported()).To(ConsistOf(ContainSubstring(treebindv1alpha1.ReasonHookRefused)))
-			called(preflight.Passed, treebindv1alpha1.ReasonHookSucceeded)
-			Expect(failed()).To(And(HaveField("Status", metav1.ConditionFalse), HaveField("Reason", treebindv1alpha1.ReasonHookSucceeded)))
+			called(preflight.Failed, treebindv1beta1.ReasonHookRefused)
+			Expect(failed()).To(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", treebindv1beta1.ReasonHookRefused)))
+			Expect(exported()).To(ConsistOf(ContainSubstring(treebindv1beta1.ReasonHookRefused)))
+			called(preflight.Passed, treebindv1beta1.ReasonHookSucceeded)
+			Expect(failed()).To(And(HaveField("Status", metav1.ConditionFalse), HaveField("Reason", treebindv1beta1.ReasonHookSucceeded)))
 			Expect(recorder.summaries()).To(Equal([]string{
 				recordedInSync,
 				"Warning HookRefused HookFailed",
@@ -1126,8 +1126,8 @@ var _ = Describe("The status poller", func() {
 			agents.beforeAnswering = func() {
 				other := get()
 				meta.SetStatusCondition(&other.Status.Conditions, metav1.Condition{
-					Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionTrue,
-					Reason: treebindv1alpha1.ReasonSyncPodReady, Message: messagePodReady,
+					Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionTrue,
+					Reason: treebindv1beta1.ReasonSyncPodReady, Message: messagePodReady,
 					ObservedGeneration: other.Generation,
 				})
 				Expect(k8sClient.Status().Update(ctx, other)).To(Succeed())
@@ -1256,7 +1256,7 @@ func hashVariableOf(template corev1.PodTemplateSpec) string {
 
 // currentReport returns the report of the agent of the Treebind as syncReport makes it, of the pod template that the
 // reconcile of the spec builds for its spec now, with the settings that the poller of the tests is given.
-func currentReport(treebind *treebindv1alpha1.Treebind, agreed string, given ...status.Check) *status.Report {
+func currentReport(treebind *treebindv1beta1.Treebind, agreed string, given ...status.Check) *status.Report {
 	GinkgoHelper()
 	reconciler := &TreebindReconciler{AgentImage: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject}
 	statefulSet, err := desiredStatefulSet(treebind, reconciler.agentSettings())
@@ -1269,9 +1269,9 @@ func currentReport(treebind *treebindv1alpha1.Treebind, agreed string, given ...
 
 // A poll changes the status, so a change of the status starts none, except the one that says that there is an agent to ask.
 func TestWhatStartsAPoll(t *testing.T) {
-	const ready, synced = treebindv1alpha1.ConditionReady, treebindv1alpha1.ConditionSynced
-	of := func(generation int64, conditions ...metav1.Condition) *treebindv1alpha1.Treebind {
-		treebind := &treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Generation: generation}}
+	const ready, synced = treebindv1beta1.ConditionReady, treebindv1beta1.ConditionSynced
+	of := func(generation int64, conditions ...metav1.Condition) *treebindv1beta1.Treebind {
+		treebind := &treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Generation: generation}}
 		treebind.Status.Conditions = conditions
 		return treebind
 	}
@@ -1280,7 +1280,7 @@ func TestWhatStartsAPoll(t *testing.T) {
 	}
 	for _, change := range []struct {
 		name     string
-		old, now *treebindv1alpha1.Treebind
+		old, now *treebindv1beta1.Treebind
 		want     bool
 	}{
 		{"the spec changed", of(1), of(2), true},
@@ -1379,16 +1379,16 @@ func TestThePollerExpectsTheHashThatTheReconcileOfTheSpecGivesTheAgent(t *testin
 	full := newTreebind(testTreebindName)
 	full.Spec.Target.SubPath = subPathNested
 	full.Spec.Repository.Path = repoPathDashboards
-	full.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()}
+	full.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef()}
 	full.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
-	full.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{pathsJSON}}
+	full.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{pathsJSON}}
 	pullOnly := newTreebind(testTreebindName)
-	pullOnly.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+	pullOnly.Spec.Sync.Direction = treebindv1beta1.SyncDirectionPull
 	slower := newTreebind(testTreebindName)
 	slower.Spec.Sync.Interval = &metav1.Duration{Duration: 5 * time.Minute}
 
 	seen := map[string]string{}
-	for name, treebind := range map[string]*treebindv1alpha1.Treebind{
+	for name, treebind := range map[string]*treebindv1beta1.Treebind{
 		"the defaults":     newTreebind(testTreebindName),
 		"every setting":    full,
 		"only pulls":       pullOnly,

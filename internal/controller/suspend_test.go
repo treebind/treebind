@@ -39,7 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/statusclient"
 	"github.com/treebind/treebind/internal/webhookreceiver"
 )
@@ -86,7 +86,7 @@ var _ = Describe("A suspended Treebind", func() {
 	AfterEach(func() {
 		// envtest has no garbage collector, and the count of the replacements reads the StatefulSets of every namespace.
 		for _, list := range []client.ObjectList{
-			&treebindv1alpha1.TreebindList{}, &appsv1.StatefulSetList{}, &corev1.ServiceList{}, &corev1.ConfigMapList{},
+			&treebindv1beta1.TreebindList{}, &appsv1.StatefulSetList{}, &corev1.ServiceList{}, &corev1.ConfigMapList{},
 		} {
 			Expect(k8sClient.List(ctx, list, client.InNamespace(namespace))).To(Succeed())
 			Expect(meta.EachListItem(list, func(object runtime.Object) error {
@@ -109,7 +109,7 @@ var _ = Describe("A suspended Treebind", func() {
 		})).To(Succeed())
 	}
 	// create makes a Treebind on a claim of its own name.
-	create := func(name string, change func(*treebindv1alpha1.Treebind)) {
+	create := func(name string, change func(*treebindv1beta1.Treebind)) {
 		GinkgoHelper()
 		treebind := newTreebind(name)
 		treebind.Namespace = namespace
@@ -119,9 +119,9 @@ var _ = Describe("A suspended Treebind", func() {
 		}
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 	}
-	get := func(name string) *treebindv1alpha1.Treebind {
+	get := func(name string) *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key(name), treebind)).To(Succeed())
 		return treebind
 	}
@@ -164,7 +164,7 @@ var _ = Describe("A suspended Treebind", func() {
 	}
 	expectReady := func(name string, status metav1.ConditionStatus, reason string) {
 		GinkgoHelper()
-		ready := conditionOf(name, treebindv1alpha1.ConditionReady)
+		ready := conditionOf(name, treebindv1beta1.ConditionReady)
 		Expect(string(ready.Status)+" "+ready.Reason).To(Equal(string(status)+" "+reason), ready.Message)
 		Expect(ready.ObservedGeneration).To(Equal(get(name).Generation))
 	}
@@ -176,7 +176,7 @@ var _ = Describe("A suspended Treebind", func() {
 		pass(name)
 		pods(name, 1, true)
 		pass(name)
-		expectReady(name, metav1.ConditionTrue, treebindv1alpha1.ReasonSyncPodReady)
+		expectReady(name, metav1.ConditionTrue, treebindv1beta1.ReasonSyncPodReady)
 	}
 
 	It("stops the sync pod, says when it is gone, and starts it again with the template that it had", func() {
@@ -187,28 +187,28 @@ var _ = Describe("A suspended Treebind", func() {
 		pass(suspendedName)
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(BeZero())
 		Expect(statefulSet(suspendedName).Spec.Template).To(Equal(before))
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 
 		By("the StatefulSet controller has seen it, and the pod is still stopping")
 		pods(suspendedName, 1, false)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
-		Expect(conditionOf(suspendedName, treebindv1alpha1.ConditionReady).Message).To(ContainSubstring(suspendedName + "-sync-0"))
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
+		Expect(conditionOf(suspendedName, treebindv1beta1.ConditionReady).Message).To(ContainSubstring(suspendedName + "-sync-0"))
 
 		By("the pod is gone")
 		pods(suspendedName, 0, false)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 
 		By("the end of the pause")
 		suspend(suspendedName, false)
 		pass(suspendedName)
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(Equal(int32(1)))
 		Expect(statefulSet(suspendedName).Spec.Template).To(Equal(before))
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSyncPodNotReady)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSyncPodNotReady)
 		pods(suspendedName, 1, true)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionTrue, treebindv1alpha1.ReasonSyncPodReady)
+		expectReady(suspendedName, metav1.ConditionTrue, treebindv1beta1.ReasonSyncPodReady)
 	})
 
 	It("does not say that the pod is gone from a count that is of before the pause", func() {
@@ -219,14 +219,14 @@ var _ = Describe("A suspended Treebind", func() {
 
 		suspend(suspendedName, true)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 	})
 
 	It("makes no sync pod for one that is created suspended", func() {
 		makeClaim(suspendedName)
-		create(suspendedName, func(treebind *treebindv1alpha1.Treebind) { treebind.Spec.Suspend = true })
+		create(suspendedName, func(treebind *treebindv1beta1.Treebind) { treebind.Spec.Suspend = true })
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key(suspendedName+"-sync"), &appsv1.StatefulSet{}))).To(BeTrue())
 
 		suspend(suspendedName, false)
@@ -237,7 +237,7 @@ var _ = Describe("A suspended Treebind", func() {
 	// expectVolumeUnknown expects that nothing is said of the volume, and that no event calls a person for it.
 	expectVolumeUnknown := func(name string) {
 		GinkgoHelper()
-		volume := conditionOf(name, treebindv1alpha1.ConditionVolumeReady)
+		volume := conditionOf(name, treebindv1beta1.ConditionVolumeReady)
 		Expect(string(volume.Status) + " " + volume.Reason).To(Equal("Unknown Suspended"))
 		for _, event := range recorder.taken() {
 			Expect(event.eventType).NotTo(Equal(corev1.EventTypeWarning), "%s: %s", event.reason, event.note)
@@ -245,16 +245,16 @@ var _ = Describe("A suspended Treebind", func() {
 	}
 
 	It("is suspended also while its claim is not there, and says that the claim is missing when the pause ends", func() {
-		create(suspendedName, func(treebind *treebindv1alpha1.Treebind) { treebind.Spec.Suspend = true })
+		create(suspendedName, func(treebind *treebindv1beta1.Treebind) { treebind.Spec.Suspend = true })
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 		expectVolumeUnknown(suspendedName)
 
 		suspend(suspendedName, false)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonVolumeNotReady)
-		Expect(conditionOf(suspendedName, treebindv1alpha1.ConditionVolumeReady).Reason).
-			To(Equal(treebindv1alpha1.ReasonClaimNotFound))
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonVolumeNotReady)
+		Expect(conditionOf(suspendedName, treebindv1beta1.ConditionVolumeReady).Reason).
+			To(Equal(treebindv1beta1.ReasonClaimNotFound))
 
 		makeClaim(suspendedName)
 		pass(suspendedName)
@@ -274,19 +274,19 @@ var _ = Describe("A suspended Treebind", func() {
 
 		pass(suspendedName)
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(BeZero())
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 		expectVolumeUnknown(suspendedName)
 	})
 
 	// refuse gives the Treebind a repository that the operator makes no sync pod for: the reconciler of the test allows a
 	// GitHub App with no host but GitHub's own.
-	refuse := func(treebind *treebindv1alpha1.Treebind) {
+	refuse := func(treebind *treebindv1beta1.Treebind) {
 		treebind.Spec.Repository.URL = "https://github.example.com/acme/app.git"
-		treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: &treebindv1alpha1.GitHubAppSpec{
-			AppID: 1, InstallationID: 2, PrivateKeySecretRef: treebindv1alpha1.KeySelector{Name: "github-app", Key: "key"},
+		treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: &treebindv1beta1.GitHubAppSpec{
+			AppID: 1, InstallationID: 2, PrivateKeySecretRef: treebindv1beta1.KeySelector{Name: "github-app", Key: "key"},
 		}}
 	}
-	edit := func(name string, change func(*treebindv1alpha1.Treebind)) {
+	edit := func(name string, change func(*treebindv1beta1.Treebind)) {
 		GinkgoHelper()
 		treebind := get(name)
 		change(treebind)
@@ -300,7 +300,7 @@ var _ = Describe("A suspended Treebind", func() {
 		pass(name)
 		pods(name, 0, false)
 		pass(name)
-		expectReady(name, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(name, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 	}
 	// through is the client of the API server with the calls that the functions take over.
 	through := func(calls interceptor.Funcs) client.WithWatch {
@@ -328,8 +328,8 @@ var _ = Describe("A suspended Treebind", func() {
 
 	It("does not say that the claim is free while a pod of the application still has the agent of the mode before", func() {
 		makeClaim(suspendedName)
-		create(suspendedName, func(treebind *treebindv1alpha1.Treebind) {
-			treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		create(suspendedName, func(treebind *treebindv1beta1.Treebind) {
+			treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		})
 		labels := map[string]string{sidecarLabel(): suspendedName}
 		agent := []corev1.Container{{
@@ -346,13 +346,13 @@ var _ = Describe("A suspended Treebind", func() {
 		Expect(k8sClient.Status().Update(ctx, ended)).To(Succeed())
 		pass(suspendedName)
 
-		edit(suspendedName, func(treebind *treebindv1alpha1.Treebind) {
-			treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
+		edit(suspendedName, func(treebind *treebindv1beta1.Treebind) {
+			treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeStandalone
 			treebind.Spec.Suspend = true
 		})
 		result := pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
-		message := conditionOf(suspendedName, treebindv1alpha1.ConditionReady).Message
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
+		message := conditionOf(suspendedName, treebindv1beta1.ConditionReady).Message
 		Expect(message).To(ContainSubstring("app-1"))
 		Expect(message).NotTo(ContainSubstring("app-2"), "a pod without the agent does not use the claim for Treebind")
 		Expect(message).NotTo(ContainSubstring("app-3"), "a pod that has ended does not write")
@@ -361,14 +361,14 @@ var _ = Describe("A suspended Treebind", func() {
 		By("the pod is told to stop, and is not gone")
 		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 
 		By("the pod is gone")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
 		pod.Finalizers = nil
 		Expect(k8sClient.Update(ctx, pod)).To(Succeed())
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 	})
 
 	It("does not say that the claim is free while the sync pod is there and its StatefulSet counts none", func() {
@@ -378,12 +378,12 @@ var _ = Describe("A suspended Treebind", func() {
 		pass(suspendedName)
 		pods(suspendedName, 0, false)
 		result := pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 		Expect(result.RequeueAfter).To(BeNumerically("<=", 2*syncPodRecheck))
 
 		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(0))).To(Succeed())
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 	})
 
 	It("does not say that the claim is free from an old read of the StatefulSet", func() {
@@ -396,7 +396,7 @@ var _ = Describe("A suspended Treebind", func() {
 		pass(suspendedName)
 
 		// The cache has the StatefulSet as it was in the pause before, with no replica and no pod.
-		edit(suspendedName, func(treebind *treebindv1alpha1.Treebind) { treebind.Spec.Suspend = true })
+		edit(suspendedName, func(treebind *treebindv1beta1.Treebind) { treebind.Spec.Suspend = true })
 		reconciler.Client = through(interceptor.Funcs{Get: func(
 			ctx context.Context, c client.WithWatch, key client.ObjectKey, object client.Object, options ...client.GetOption,
 		) error {
@@ -408,14 +408,14 @@ var _ = Describe("A suspended Treebind", func() {
 		}})
 		pass(suspendedName)
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(Equal(int32(1)), "the case is one of an old read")
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 
 		By("the cache has caught up")
 		reconciler.Client = k8sClient
 		pass(suspendedName)
 		pods(suspendedName, 0, false)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 	})
 
 	It("does not say that the claim is free when it cannot find out", func() {
@@ -433,7 +433,7 @@ var _ = Describe("A suspended Treebind", func() {
 		}})
 		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key(suspendedName)})
 		Expect(err).To(MatchError(ContainSubstring("the API server is overloaded")))
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonReconcileFailed)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonReconcileFailed)
 	})
 
 	It("does not say that the claim is free for a StatefulSet that it does not control and cannot stop", func() {
@@ -441,21 +441,21 @@ var _ = Describe("A suspended Treebind", func() {
 		orphan := statefulSet(suspendedName)
 		orphan.OwnerReferences = nil
 		Expect(k8sClient.Update(ctx, orphan)).To(Succeed())
-		for _, change := range []func(*treebindv1alpha1.Treebind){
-			func(treebind *treebindv1alpha1.Treebind) { treebind.Spec.Suspend = true }, refuse,
+		for _, change := range []func(*treebindv1beta1.Treebind){
+			func(treebind *treebindv1beta1.Treebind) { treebind.Spec.Suspend = true }, refuse,
 		} {
 			edit(suspendedName, change)
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key(suspendedName)})
 			Expect(err).To(MatchError(errNotTheTreebinds))
-			expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonReconcileFailed)
+			expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonReconcileFailed)
 			Expect(*statefulSet(suspendedName).Spec.Replicas).To(Equal(int32(1)))
 		}
 	})
 
 	It("stops the sync pod also when the API server refuses its template, or its Service is not the Treebind's", func() {
 		running("template")
-		edit("template", func(treebind *treebindv1alpha1.Treebind) {
-			treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{PriorityClassName: "Not_A_Name"}
+		edit("template", func(treebind *treebindv1beta1.Treebind) {
+			treebind.Spec.Agent = &treebindv1beta1.AgentSpec{PriorityClassName: "Not_A_Name"}
 		})
 		running("service")
 		service := &corev1.Service{}
@@ -471,7 +471,7 @@ var _ = Describe("A suspended Treebind", func() {
 			Expect(*statefulSet(name).Spec.Replicas).To(BeZero())
 			pods(name, 0, false)
 			pass(name)
-			expectReady(name, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+			expectReady(name, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 		}
 	})
 
@@ -491,7 +491,7 @@ var _ = Describe("A suspended Treebind", func() {
 		}})
 		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key(suspendedName)})
 		Expect(apierrors.IsConflict(err)).To(BeTrue(), "got: %v", err)
-		Expect(conditionOf(suspendedName, treebindv1alpha1.ConditionReady).Reason).To(Equal(treebindv1alpha1.ReasonSuspended))
+		Expect(conditionOf(suspendedName, treebindv1beta1.ConditionReady).Reason).To(Equal(treebindv1beta1.ReasonSuspended))
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(BeZero(), "the status says that the claim is free, and the sync pod starts")
 	})
 
@@ -504,15 +504,15 @@ var _ = Describe("A suspended Treebind", func() {
 
 		pass(suspendedName)
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(BeZero())
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspending)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspending)
 		pods(suspendedName, 0, false)
 		pass(suspendedName)
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 
 		suspend(suspendedName, false)
 		pass(suspendedName)
-		ready := conditionOf(suspendedName, treebindv1alpha1.ConditionReady)
-		Expect(ready.Reason).NotTo(BeElementOf(treebindv1alpha1.ReasonSuspended, treebindv1alpha1.ReasonSuspending))
+		ready := conditionOf(suspendedName, treebindv1beta1.ConditionReady)
+		Expect(ready.Reason).NotTo(BeElementOf(treebindv1beta1.ReasonSuspended, treebindv1beta1.ReasonSuspending))
 		Expect(*statefulSet(suspendedName).Spec.Replicas).To(BeZero(), "a spec that is refused starts no pod")
 	})
 
@@ -524,7 +524,7 @@ var _ = Describe("A suspended Treebind", func() {
 		reconciler = operator(upgradedImage)
 		pass(suspendedName)
 		Expect(statefulSet(suspendedName).ResourceVersion).To(Equal(before.ResourceVersion))
-		expectReady(suspendedName, metav1.ConditionFalse, treebindv1alpha1.ReasonSuspended)
+		expectReady(suspendedName, metav1.ConditionFalse, treebindv1beta1.ReasonSuspended)
 		pass("other")
 		Expect(statefulSet("other").Spec.Template.Spec.Containers[0].Image).To(Equal(upgradedImage), "its place was taken")
 		Expect(statefulSet("other").Annotations).To(HaveKey(replacingUntilAnnotation))
@@ -566,7 +566,7 @@ var _ = Describe("A suspended Treebind", func() {
 	It("is refused with the agent in the pods of the application, which the operator cannot take out", func() {
 		treebind := newTreebind(suspendedName)
 		treebind.Namespace = namespace
-		treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		treebind.Spec.Suspend = true
 		err := k8sClient.Create(ctx, treebind)
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected an Invalid error, got: %v", err)
@@ -574,7 +574,7 @@ var _ = Describe("A suspended Treebind", func() {
 
 		treebind = newTreebind(suspendedName)
 		treebind.Namespace = namespace
-		treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 		treebind.Spec.Suspend = true
 		Expect(apierrors.IsInvalid(k8sClient.Update(ctx, treebind))).To(BeTrue())
@@ -595,9 +595,9 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 
 	// The conditions that the poller makes, but for HookFailed, which only a Treebind with the hook has.
 	polled := []string{
-		treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionFilesLeftOut,
-		treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow,
-		treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionAgentUnreachable,
+		treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionFilesLeftOut,
+		treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow,
+		treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionAgentUnreachable,
 	}
 
 	BeforeEach(func() {
@@ -622,9 +622,9 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 		})
 	})
 
-	get := func() *treebindv1alpha1.Treebind {
+	get := func() *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, name, got)).To(Succeed())
 		return got
 	}
@@ -669,7 +669,7 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 		result := poll()
 		Expect(result.RequeueAfter).To(BeNumerically(">", 0))
 		Expect(agents.asked()).To(HaveLen(asked), "the agent was asked")
-		expectAll(metav1.ConditionUnknown, treebindv1alpha1.ReasonSuspended)
+		expectAll(metav1.ConditionUnknown, treebindv1beta1.ReasonSuspended)
 		Expect(get().Status.LastSyncedCommit).To(Equal(agreed.LastSyncedCommit))
 		Expect(get().Status.LastSyncTime).To(Equal(agreed.LastSyncTime))
 		Expect(lastSeen()).To(BeEmpty(), "the alert on the last time in sync would fire during the pause")
@@ -686,8 +686,8 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 		suspend(false)
 		agents.set(errPodNotRunning)
 		poll()
-		expectAll(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport,
-			treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ReasonAgentNotRunning)
+		expectAll(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport,
+			treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ReasonAgentNotRunning)
 		for _, seen := range lastSeen() {
 			Expect(seen).To(Equal(seconds(clock.Now())), "the time without a sync counts from the end of the pause")
 		}
@@ -696,8 +696,8 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 		By("a start that takes longer than an outage may is still a start")
 		clock.Advance(2 * statusUnreachableAfter)
 		poll()
-		expectAll(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport,
-			treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ReasonAgentNotRunning)
+		expectAll(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport,
+			treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ReasonAgentNotRunning)
 
 		By("the first report")
 		agents.set(nil)
@@ -751,30 +751,30 @@ var _ = Describe("The status poller of a suspended Treebind", func() {
 		poll()
 		clock.Advance(statusUnreachableAfter)
 		poll()
-		Expect(meta.IsStatusConditionTrue(get().Status.Conditions, treebindv1alpha1.ConditionAgentUnreachable)).To(BeTrue())
+		Expect(meta.IsStatusConditionTrue(get().Status.Conditions, treebindv1beta1.ConditionAgentUnreachable)).To(BeTrue())
 
 		suspend(true)
 		poll()
-		expectAll(metav1.ConditionUnknown, treebindv1alpha1.ReasonSuspended)
+		expectAll(metav1.ConditionUnknown, treebindv1beta1.ReasonSuspended)
 		clock.Advance(time.Hour)
 		suspend(false)
 		poll()
-		expectAll(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport,
-			treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ReasonPollFailing)
+		expectAll(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport,
+			treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ReasonPollFailing)
 	})
 
 	It("says Suspended in HookFailed for one that has the hook, also when it is added during the pause", func() {
 		suspend(true)
 		poll()
 		treebind := get()
-		treebind.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: &treebindv1alpha1.PostPullHookSpec{
-			Service: treebindv1alpha1.HookServiceSpec{Name: suspendedName, Port: 8080}, Path: "/reload",
+		treebind.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: &treebindv1beta1.PostPullHookSpec{
+			Service: treebindv1beta1.HookServiceSpec{Name: suspendedName, Port: 8080}, Path: "/reload",
 		}}
 		Expect(k8sClient.Update(ctx, treebind)).To(Succeed())
 		poll()
-		hook := meta.FindStatusCondition(get().Status.Conditions, treebindv1alpha1.ConditionHookFailed)
+		hook := meta.FindStatusCondition(get().Status.Conditions, treebindv1beta1.ConditionHookFailed)
 		Expect(hook).NotTo(BeNil())
-		Expect(hook.Reason).To(Equal(treebindv1alpha1.ReasonSuspended))
+		Expect(hook.Reason).To(Equal(treebindv1beta1.ReasonSuspended))
 	})
 })
 
@@ -785,7 +785,7 @@ func TestATreebindWithItsAgentInThePodsOfTheApplicationIsNeverSuspended(t *testi
 		t.Error("a Treebind with spec.suspend is not suspended")
 	}
 	// The schema refuses this one. Were there one, its agent would run on.
-	treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+	treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 	if suspended(treebind) {
 		t.Error("a Treebind is said to be suspended whose agent the operator cannot stop")
 	}

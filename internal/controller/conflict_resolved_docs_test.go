@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The message of a resolved conflict is what a person reads to learn where the version that lost is, so the page that it sends
@@ -41,8 +41,8 @@ func docsPage(t *testing.T, name string) string {
 }
 
 func TestAResolvedConflictSendsTheReaderToAPageThatIsThere(t *testing.T) {
-	for _, policy := range []treebindv1alpha1.ConflictPolicy{
-		treebindv1alpha1.ConflictPolicyFollowRemote, treebindv1alpha1.ConflictPolicyFollowLocal,
+	for _, policy := range []treebindv1beta1.ConflictPolicy{
+		treebindv1beta1.ConflictPolicyFollowRemote, treebindv1beta1.ConflictPolicyFollowLocal,
 	} {
 		message := conflictResolvedMessage(policy)
 		if !strings.Contains(message, "docs/"+recoveryPage) {
@@ -70,7 +70,7 @@ func TestTheExampleShowsTheMessageOfAConflictThatFollowLocalResolved(t *testing.
 	}
 	block, _, _ := strings.Cut(rest, "\n```")
 
-	want := "    Message:               " + conflictResolvedMessage(treebindv1alpha1.ConflictPolicyFollowLocal) + "\n"
+	want := "    Message:               " + conflictResolvedMessage(treebindv1beta1.ConflictPolicyFollowLocal) + "\n"
 	if !strings.Contains(block+"\n", want) {
 		t.Errorf("the example shows\n%s\nwant it to show the line\n%s", block, want)
 	}

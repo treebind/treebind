@@ -44,7 +44,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -85,7 +85,7 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 	AfterEach(func() {
 		// envtest has no garbage collector, and the count of the replacements reads the StatefulSets of every namespace.
 		for _, list := range []client.ObjectList{
-			&treebindv1alpha1.TreebindList{}, &appsv1.StatefulSetList{}, &corev1.ServiceList{}, &corev1.ConfigMapList{},
+			&treebindv1beta1.TreebindList{}, &appsv1.StatefulSetList{}, &corev1.ServiceList{}, &corev1.ConfigMapList{},
 		} {
 			Expect(k8sClient.List(ctx, list, client.InNamespace(namespace))).To(Succeed())
 			Expect(meta.EachListItem(list, func(object runtime.Object) error {
@@ -118,9 +118,9 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 		treebind.Namespace = namespace
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 	}
-	get := func(name string) *treebindv1alpha1.Treebind {
+	get := func(name string) *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key(name), treebind)).To(Succeed())
 		return treebind
 	}
@@ -187,7 +187,7 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 	}
 	ready := func(name string) metav1.Condition {
 		GinkgoHelper()
-		condition := meta.FindStatusCondition(get(name).Status.Conditions, treebindv1alpha1.ConditionReady)
+		condition := meta.FindStatusCondition(get(name).Status.Conditions, treebindv1beta1.ConditionReady)
 		Expect(condition).NotTo(BeNil())
 		return *condition
 	}
@@ -533,7 +533,7 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 		agents.answer(report)
 		_, err := poller.Reconcile(ctx, reconcile.Request{NamespacedName: key(name)})
 		Expect(err).NotTo(HaveOccurred())
-		return meta.FindStatusCondition(get(name).Status.Conditions, treebindv1alpha1.ConditionSynced)
+		return meta.FindStatusCondition(get(name).Status.Conditions, treebindv1beta1.ConditionSynced)
 	}
 
 	It("takes the template of an older release for one of the spec only when it is, and says so only then", func() {
@@ -560,13 +560,13 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 		By("the template that is of the spec before is not said to be of this one, so its reports are of another")
 		Expect(statefulSet(failed).Annotations).NotTo(HaveKeyWithValue(templateGenerationAnnotation,
 			strconv.FormatInt(get(failed).Generation, 10)))
-		Expect(pollOf(failed)).To(HaveField("Reason", treebindv1alpha1.ReasonAgentOutdated))
+		Expect(pollOf(failed)).To(HaveField("Reason", treebindv1beta1.ReasonAgentOutdated))
 
 		By("the one that is of the spec waits, and its reports count")
 		Expect(imageOf(unchanged)).To(Equal(testImage))
 		Expect(statefulSet(unchanged).Annotations).To(HaveKeyWithValue(templateGenerationAnnotation,
 			strconv.FormatInt(get(unchanged).Generation, 10)))
-		Expect(pollOf(unchanged)).To(HaveField("Reason", treebindv1alpha1.ReasonInSync))
+		Expect(pollOf(unchanged)).To(HaveField("Reason", treebindv1beta1.ReasonInSync))
 	})
 
 	It("does not take a change of the placement for the operator's own when the claim could not be read in its pass", func() {
@@ -665,7 +665,7 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 		running(all)
 		legacy(all[0])
 		// The poller of the new operator comes before the reconcile of the spec has been through this Treebind.
-		Expect(pollOf(all[0])).To(HaveField("Reason", treebindv1alpha1.ReasonInSync))
+		Expect(pollOf(all[0])).To(HaveField("Reason", treebindv1beta1.ReasonInSync))
 	})
 
 	It("keeps counting a replacement under way when a change of the spec writes the template again", func() {
@@ -859,16 +859,16 @@ var _ = Describe("Replacing the sync pods for a change of the operator's own", f
 			GinkgoHelper()
 			_, err := poller.Reconcile(ctx, reconcile.Request{NamespacedName: key(waiting)})
 			Expect(err).NotTo(HaveOccurred())
-			return meta.FindStatusCondition(get(waiting).Status.Conditions, treebindv1alpha1.ConditionSynced)
+			return meta.FindStatusCondition(get(waiting).Status.Conditions, treebindv1beta1.ConditionSynced)
 		}
 
-		Expect(poll()).To(HaveField("Reason", treebindv1alpha1.ReasonInSync))
+		Expect(poll()).To(HaveField("Reason", treebindv1beta1.ReasonInSync))
 
 		By("a change of the spec makes the report one of the spec before")
 		changed := get(waiting)
 		changed.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
 		Expect(k8sClient.Update(ctx, changed)).To(Succeed())
-		Expect(poll()).To(HaveField("Reason", treebindv1alpha1.ReasonAgentOutdated))
+		Expect(poll()).To(HaveField("Reason", treebindv1beta1.ReasonAgentOutdated))
 	})
 })
 
@@ -932,7 +932,7 @@ func TestAReplacementCountsUntilItIsDoneOrLate(t *testing.T) {
 func ofATreebind(name string) []metav1.OwnerReference {
 	controller := true
 	return []metav1.OwnerReference{{
-		APIVersion: treebindv1alpha1.GroupVersion.String(), Kind: treebindKind, Name: name, UID: types.UID(name),
+		APIVersion: treebindv1beta1.GroupVersion.String(), Kind: treebindKind, Name: name, UID: types.UID(name),
 		Controller: &controller,
 	}}
 }
@@ -966,7 +966,7 @@ type staleReader struct {
 }
 
 func (s *staleReader) Get(_ context.Context, key client.ObjectKey, object client.Object, _ ...client.GetOption) error {
-	treebind, ok := object.(*treebindv1alpha1.Treebind)
+	treebind, ok := object.(*treebindv1beta1.Treebind)
 	if !ok {
 		return apierrors.NewNotFound(schema.GroupResource{}, key.Name)
 	}
@@ -975,7 +975,7 @@ func (s *staleReader) Get(_ context.Context, key client.ObjectKey, object client
 		uid, found = s.treebinds[key]
 	}
 	if !found {
-		return apierrors.NewNotFound(schema.GroupResource{Group: treebindv1alpha1.GroupVersion.Group, Resource: "treebinds"}, key.Name)
+		return apierrors.NewNotFound(schema.GroupResource{Group: treebindv1beta1.GroupVersion.Group, Resource: "treebinds"}, key.Name)
 	}
 	treebind.Namespace, treebind.Name, treebind.UID = key.Namespace, key.Name, uid
 	return nil

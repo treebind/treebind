@@ -24,7 +24,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/statusclient"
 )
 
@@ -58,7 +58,7 @@ func failed(kind statusclient.Kind, message string) *statusclient.Error {
 	return &statusclient.Error{Kind: kind, Message: message, Err: errors.New(secretDetail)}
 }
 
-func testTreebindWithGeneration(generation int64) *treebindv1alpha1.Treebind {
+func testTreebindWithGeneration(generation int64) *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Namespace = testNamespace
 	treebind.Generation = generation
@@ -66,7 +66,7 @@ func testTreebindWithGeneration(generation int64) *treebindv1alpha1.Treebind {
 }
 
 func conditionWith(status metav1.ConditionStatus) *metav1.Condition {
-	return &metav1.Condition{Type: treebindv1alpha1.ConditionAgentUnreachable, Status: status}
+	return &metav1.Condition{Type: treebindv1beta1.ConditionAgentUnreachable, Status: status}
 }
 
 func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
@@ -76,7 +76,7 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 	// The reasons of Ready that the reconcile of the spec writes, for a sync pod on a node that is not ready and on one
 	// that is.
 	readyFor := func(reason string) *metav1.Condition {
-		return &metav1.Condition{Type: treebindv1alpha1.ConditionReady, Status: no, Reason: reason}
+		return &metav1.Condition{Type: treebindv1beta1.ConditionReady, Status: no, Reason: reason}
 	}
 
 	tests := []struct {
@@ -181,7 +181,7 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 			name:       "no answer in time from a sync pod whose node is not ready names the node and not a network policy",
 			outcome:    pollOutcome{failure: failed(statusclient.KindConnectionFailed, "the sync pod did not answer in time")},
 			failingFor: after,
-			ready:      readyFor(treebindv1alpha1.ReasonSyncPodNodeNotReady),
+			ready:      readyFor(treebindv1beta1.ReasonSyncPodNodeNotReady),
 			wantStatus: yes, wantReason: reasonConnectionFailed,
 			wantMessage: messageUnreachableStart + "the sync pod did not answer in time. " +
 				"The node of the sync pod is not ready: Ready names it and says what to do",
@@ -190,7 +190,7 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 			name:       "no answer in time from a sync pod that is not ready on a node that is keeps the network policy",
 			outcome:    pollOutcome{failure: failed(statusclient.KindConnectionFailed, "the sync pod did not answer in time")},
 			failingFor: after,
-			ready:      readyFor(treebindv1alpha1.ReasonSyncPodNotReady),
+			ready:      readyFor(treebindv1beta1.ReasonSyncPodNotReady),
 			wantStatus: yes, wantReason: reasonConnectionFailed,
 			wantMessage: messageUnreachableStart + "the sync pod did not answer in time" + messageUnreachableTail,
 		},
@@ -198,7 +198,7 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 			name:       "a node that is not ready is not why a poll failed for less than the time",
 			outcome:    pollOutcome{failure: failed(statusclient.KindConnectionFailed, msgRefusedConnection)},
 			failingFor: time.Minute,
-			ready:      readyFor(treebindv1alpha1.ReasonSyncPodNodeNotReady),
+			ready:      readyFor(treebindv1beta1.ReasonSyncPodNodeNotReady),
 			wantStatus: unknown, wantReason: reasonPollFailing,
 			wantMessage: "The last poll failed: the sync pod refused the connection. " + messagePollFailingTail,
 		},
@@ -251,7 +251,7 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 
 			got := agentUnreachableCondition(treebind, tt.outcome, tt.previous, tt.failingFor)
 
-			if got.Type != treebindv1alpha1.ConditionAgentUnreachable {
+			if got.Type != treebindv1beta1.ConditionAgentUnreachable {
 				t.Errorf("type = %s, want AgentUnreachable", got.Type)
 			}
 			if got.Status != tt.wantStatus || got.Reason != tt.wantReason || got.Message != tt.wantMessage {
@@ -279,28 +279,28 @@ func TestAgentUnreachableConditionForTheOutcomeOfAPoll(t *testing.T) {
 // two kinds that make it Unknown are mapped by name to their reasons.
 func TestTheKindsOfAFailedPollAreTheReasonsOfTheCondition(t *testing.T) {
 	for kind, reason := range map[statusclient.Kind]string{
-		statusclient.KindConnectionFailed:   treebindv1alpha1.ReasonConnectionFailed,
-		statusclient.KindTokenRefused:       treebindv1alpha1.ReasonTokenRefused,
-		statusclient.KindUnexpectedResponse: treebindv1alpha1.ReasonUnexpectedResponse,
-		statusclient.KindReportUnreadable:   treebindv1alpha1.ReasonReportUnreadable,
+		statusclient.KindConnectionFailed:   treebindv1beta1.ReasonConnectionFailed,
+		statusclient.KindTokenRefused:       treebindv1beta1.ReasonTokenRefused,
+		statusclient.KindUnexpectedResponse: treebindv1beta1.ReasonUnexpectedResponse,
+		statusclient.KindReportUnreadable:   treebindv1beta1.ReasonReportUnreadable,
 	} {
 		if string(kind) != reason {
 			t.Errorf("the client calls a failure %q, the API calls its reason %q", kind, reason)
 		}
 	}
 	// A kind that is not one of the four falls to the report that cannot be read.
-	if got := reasonOf(statusclient.Kind("Something")); got != treebindv1alpha1.ReasonReportUnreadable {
+	if got := reasonOf(statusclient.Kind("Something")); got != treebindv1beta1.ReasonReportUnreadable {
 		t.Errorf("reasonOf(unknown kind) = %q, want ReportUnreadable", got)
 	}
 }
 
 func TestEveryReasonOfAgentUnreachableIsDistinct(t *testing.T) {
 	reasons := []string{
-		treebindv1alpha1.ReasonReportReceived, treebindv1alpha1.ReasonConnectionFailed,
-		treebindv1alpha1.ReasonTokenRefused, treebindv1alpha1.ReasonUnexpectedResponse,
-		treebindv1alpha1.ReasonReportUnreadable, treebindv1alpha1.ReasonPollFailing,
-		treebindv1alpha1.ReasonAgentNotRunning, treebindv1alpha1.ReasonTokenUnavailable,
-		treebindv1alpha1.ReasonKeysUnavailable, treebindv1alpha1.ReasonAwaitingAgentReport,
+		treebindv1beta1.ReasonReportReceived, treebindv1beta1.ReasonConnectionFailed,
+		treebindv1beta1.ReasonTokenRefused, treebindv1beta1.ReasonUnexpectedResponse,
+		treebindv1beta1.ReasonReportUnreadable, treebindv1beta1.ReasonPollFailing,
+		treebindv1beta1.ReasonAgentNotRunning, treebindv1beta1.ReasonTokenUnavailable,
+		treebindv1beta1.ReasonKeysUnavailable, treebindv1beta1.ReasonAwaitingAgentReport,
 	}
 	seen := map[string]bool{}
 	for _, reason := range reasons {

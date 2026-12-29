@@ -26,7 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -101,9 +101,9 @@ const (
 
 // conflictResolvedMessage is the message of Conflict False with ConflictResolved for the policy of the spec. Any policy
 // but followLocal is followRemote, the default of the CRD and of the agent, as the pod template spells it.
-func conflictResolvedMessage(policy treebindv1alpha1.ConflictPolicy) string {
+func conflictResolvedMessage(policy treebindv1beta1.ConflictPolicy) string {
 	sentence := followRemoteResolvedSentence
-	if policy == treebindv1alpha1.ConflictPolicyFollowLocal {
+	if policy == treebindv1beta1.ConflictPolicyFollowLocal {
 		sentence = followLocalResolvedSentence
 	}
 	return conflictResolvedPhrase + sentence + ". " + readMoreSentence
@@ -142,84 +142,84 @@ const unknownStepPhrase = "A step of the sync that this release of the operator 
 // written as SyncFailed. A test holds them to the reasons that the agent gives (docs/adr/0009).
 var failedStepReasons = map[string]string{
 	// Mount, Writable and GitDir.
-	treebindv1alpha1.ReasonMountPathInvalid: "the path where the volume is mounted does not exist, cannot be read or " +
+	treebindv1beta1.ReasonMountPathInvalid: "the path where the volume is mounted does not exist, cannot be read or " +
 		"is not a directory",
-	treebindv1alpha1.ReasonNotMounted: "the path is on the container's own filesystem and not on a mounted volume",
-	treebindv1alpha1.ReasonObjectStoreVolume: "the volume is an object store mounted through FUSE, which does not rename " +
+	treebindv1beta1.ReasonNotMounted: "the path is on the container's own filesystem and not on a mounted volume",
+	treebindv1beta1.ReasonObjectStoreVolume: "the volume is an object store mounted through FUSE, which does not rename " +
 		"a file atomically, so the agent writes nothing to it: use a claim of block storage or of a network file system",
 	// POSIX.
-	treebindv1alpha1.ReasonNoExclusiveCreate: "a second exclusive create of a name on the volume did not fail, and the " +
+	treebindv1beta1.ReasonNoExclusiveCreate: "a second exclusive create of a name on the volume did not fail, and the " +
 		"writer lock and Git need it to: use a claim of block storage or of a network file system that does",
-	treebindv1alpha1.ReasonNoAtomicRename: "a rename over a file on the volume did not replace it, and Git needs a " +
+	treebindv1beta1.ReasonNoAtomicRename: "a rename over a file on the volume did not replace it, and Git needs a " +
 		"rename that replaces a file atomically: use a claim of block storage or of a network file system that does",
-	treebindv1alpha1.ReasonNotWritable:    "the user of the sync agent cannot create a file in the directory",
-	treebindv1alpha1.ReasonReadOnlyVolume: "the volume refuses writes",
-	treebindv1alpha1.ReasonWriteFailed:    "writing to the volume failed, as for an error of its storage",
+	treebindv1beta1.ReasonNotWritable:    "the user of the sync agent cannot create a file in the directory",
+	treebindv1beta1.ReasonReadOnlyVolume: "the volume refuses writes",
+	treebindv1beta1.ReasonWriteFailed:    "writing to the volume failed, as for an error of its storage",
 	// The checks of the volume, Checkout, Pull, Commit and Push.
-	treebindv1alpha1.ReasonInsufficientSpace: "the volume has too little room, so the sync agent does not write: make " +
+	treebindv1beta1.ReasonInsufficientSpace: "the volume has too little room, so the sync agent does not write: make " +
 		"the claim larger or free room on it, and the agent goes on by itself",
-	treebindv1alpha1.ReasonGitDirUnsafe: "the Git directory, the state directory or a directory on the way to the " +
+	treebindv1beta1.ReasonGitDirUnsafe: "the Git directory, the state directory or a directory on the way to the " +
 		"synced directory is not as the agent keeps it, so Git is not run against it",
-	treebindv1alpha1.ReasonTimedOut: "the volume did not answer in time",
+	treebindv1beta1.ReasonTimedOut: "the volume did not answer in time",
 	// Lock.
-	treebindv1alpha1.ReasonLockFailed: "the volume refused the lock, or the lock is held in a format that a newer " +
+	treebindv1beta1.ReasonLockFailed: "the volume refused the lock, or the lock is held in a format that a newer " +
 		"release wrote",
 	// Checkout.
-	treebindv1alpha1.ReasonDirectoryNotEmpty: "the directory holds files that are not the branch's, and the agent " +
+	treebindv1beta1.ReasonDirectoryNotEmpty: "the directory holds files that are not the branch's, and the agent " +
 		"does not write over data it did not put there: a bidirectional Treebind keeps both with spec.sync.existingFiles commit",
-	treebindv1alpha1.ReasonRepositoryMismatch: "the Git directory on the volume is of another repository or follows " +
+	treebindv1beta1.ReasonRepositoryMismatch: "the Git directory on the volume is of another repository or follows " +
 		"another branch",
-	treebindv1alpha1.ReasonBranchNotFound: "the repository has no such branch, or no default branch to follow",
-	treebindv1alpha1.ReasonReservedPath:   "the branch has a file where the agent keeps its own state",
-	treebindv1alpha1.ReasonCaseCollision: "the branch has names that differ only in case, which the volume holds as " +
+	treebindv1beta1.ReasonBranchNotFound: "the repository has no such branch, or no default branch to follow",
+	treebindv1beta1.ReasonReservedPath:   "the branch has a file where the agent keeps its own state",
+	treebindv1beta1.ReasonCaseCollision: "the branch has names that differ only in case, which the volume holds as " +
 		"one file: see the log of the sync pod",
-	treebindv1alpha1.ReasonFetchFailed: "the repository could not be asked: the host cannot be reached, its host key " +
+	treebindv1beta1.ReasonFetchFailed: "the repository could not be asked: the host cannot be reached, its host key " +
 		"is not trusted, or the repository does not exist",
-	treebindv1alpha1.ReasonAuthenticationFailed: "the Git host did not let the agent in: it refused the token, " +
+	treebindv1beta1.ReasonAuthenticationFailed: "the Git host did not let the agent in: it refused the token, " +
 		"the key or the GitHub App of spec.repository.auth, or asked for a credential that the Treebind does not give it",
-	treebindv1alpha1.ReasonCertificateNotTrusted: "the certificate of the Git host is not trusted or does not name " +
+	treebindv1beta1.ReasonCertificateNotTrusted: "the certificate of the Git host is not trusted or does not name " +
 		"it: see spec.agent.network.caBundleConfigMapRef, and the log of the sync pod",
-	treebindv1alpha1.ReasonHostKeyMismatch: "the key that the Git host offered is not one that known_hosts lists for " +
+	treebindv1beta1.ReasonHostKeyMismatch: "the key that the Git host offered is not one that known_hosts lists for " +
 		"it, because the host changed its key or because something else answers in its place: compare the fingerprint " +
 		"in the log of the sync pod with the ones that the host publishes before you change the ConfigMap of " +
 		"spec.repository.auth.knownHostsConfigMapRef",
-	treebindv1alpha1.ReasonHostKeyUnknown: "ssh knows no key for the Git host and its port: compare the fingerprints of " +
+	treebindv1beta1.ReasonHostKeyUnknown: "ssh knows no key for the Git host and its port: compare the fingerprints of " +
 		"the keys that the host offers with the ones that it publishes before you add them to the ConfigMap of " +
 		"spec.repository.auth.knownHostsConfigMapRef. A key that changed reads like this too where known_hosts lists " +
 		"the host without its port, or trusts it through a certificate authority",
-	treebindv1alpha1.ReasonCheckoutFailed: "the checkout could not be made on the volume",
-	treebindv1alpha1.ReasonPathNotFound:   "the branch has no directory at spec.repository.path",
-	treebindv1alpha1.ReasonPathMismatch: "the checkout was made for another directory of the repository than " +
+	treebindv1beta1.ReasonCheckoutFailed: "the checkout could not be made on the volume",
+	treebindv1beta1.ReasonPathNotFound:   "the branch has no directory at spec.repository.path",
+	treebindv1beta1.ReasonPathMismatch: "the checkout was made for another directory of the repository than " +
 		"spec.repository.path names, and a checkout is not changed to another",
 	// Pull.
-	treebindv1alpha1.ReasonBlocked: "the update changes a file that has a local edit, or that an untracked file is " +
+	treebindv1beta1.ReasonBlocked: "the update changes a file that has a local edit, or that an untracked file is " +
 		"in the way of",
-	treebindv1alpha1.ReasonDiverged: "the volume and the repository each have commits that the other lacks, and a " +
+	treebindv1beta1.ReasonDiverged: "the volume and the repository each have commits that the other lacks, and a " +
 		"Treebind that only pulls has no conflict policy to say which wins",
-	treebindv1alpha1.ReasonBranchGone: "the repository has no such branch any more",
-	treebindv1alpha1.ReasonTooManyDeletions: "more files would be removed than spec.sync.maxDeletions allows at once, or " +
+	treebindv1beta1.ReasonBranchGone: "the repository has no such branch any more",
+	treebindv1beta1.ReasonTooManyDeletions: "more files would be removed than spec.sync.maxDeletions allows at once, or " +
 		"all or nearly all files of the branch",
-	treebindv1alpha1.ReasonRefused: "the agent stopped the update itself, as when it could not check the writer lock",
-	treebindv1alpha1.ReasonTooManyCommits: "the agent has made as many commits in the last hour as " +
+	treebindv1beta1.ReasonRefused: "the agent stopped the update itself, as when it could not check the writer lock",
+	treebindv1beta1.ReasonTooManyCommits: "the agent has made as many commits in the last hour as " +
 		"spec.commit.maxPerHour allows",
-	treebindv1alpha1.ReasonPullFailed: "Git failed on the volume, or the checkout is not what a pull expects",
-	treebindv1alpha1.ReasonVerificationFailed: "an update was not applied, or a push was not made, because the commit that it is " +
+	treebindv1beta1.ReasonPullFailed: "Git failed on the volume, or the checkout is not what a pull expects",
+	treebindv1beta1.ReasonVerificationFailed: "an update was not applied, or a push was not made, because the commit that it is " +
 		"about is not signed by a key that the Treebind lists: see spec.repository.verification, and the log of the sync pod",
 	// Changes, Commit and Push.
-	treebindv1alpha1.ReasonScanFailed: "the agent could not look for the files that changed on the volume",
-	treebindv1alpha1.ReasonCommitFailed: "Git refused the commit, the lock could not be checked, or the volume " +
+	treebindv1beta1.ReasonScanFailed: "the agent could not look for the files that changed on the volume",
+	treebindv1beta1.ReasonCommitFailed: "Git refused the commit, the lock could not be checked, or the volume " +
 		"refused a write",
-	treebindv1alpha1.ReasonSigningFailed: "the commit cannot be signed: see spec.commit.signing, and the log of the " +
+	treebindv1beta1.ReasonSigningFailed: "the commit cannot be signed: see spec.commit.signing, and the log of the " +
 		"sync pod",
-	treebindv1alpha1.ReasonNonFastForward: "the repository has commits on the branch that the volume lacks, so the " +
+	treebindv1beta1.ReasonNonFastForward: "the repository has commits on the branch that the volume lacks, so the " +
 		"push is not a fast-forward",
-	treebindv1alpha1.ReasonPushRejected: "the repository refused the push, as for a protected branch, a hook or a rule",
-	treebindv1alpha1.ReasonPushFailed: "the push could not be made: the repository did not answer, the volume " +
+	treebindv1beta1.ReasonPushRejected: "the repository refused the push, as for a protected branch, a hook or a rule",
+	treebindv1beta1.ReasonPushFailed: "the push could not be made: the repository did not answer, the volume " +
 		"refused, or the lock could not be checked",
-	treebindv1alpha1.ReasonPushOutOfScope: "the agent did not push, because a commit that it would send changes a path " +
+	treebindv1beta1.ReasonPushOutOfScope: "the agent did not push, because a commit that it would send changes a path " +
 		"that the Treebind does not sync, and the commits that wait have to be taken off the branch",
 	// PullRequest.
-	treebindv1alpha1.ReasonPullRequestClosed: "a person closed the pull request of the agent's branch with no merge, and the " +
+	treebindv1beta1.ReasonPullRequestClosed: "a person closed the pull request of the agent's branch with no merge, and the " +
 		"agent opens no other for the same change: a change of a file opens one",
 }
 
@@ -234,12 +234,12 @@ const syncFailedSentence = "the agent gave a reason that this release of the ope
 // the way of the update, which the next pull then resolves. A Treebind that only pulls has no scan, so a local edit in
 // the way waits for a person there. Every other reason, SyncFailed among them, waits for a person: a file, a branch,
 // the volume, a limit of the spec or the repository's rules have to change before the next try can pass.
-func WaitsForRepository(reason string, direction treebindv1alpha1.SyncDirection) bool {
+func WaitsForRepository(reason string, direction treebindv1beta1.SyncDirection) bool {
 	switch reason {
-	case treebindv1alpha1.ReasonFetchFailed, treebindv1alpha1.ReasonPushFailed:
+	case treebindv1beta1.ReasonFetchFailed, treebindv1beta1.ReasonPushFailed:
 		return true
-	case treebindv1alpha1.ReasonNonFastForward, treebindv1alpha1.ReasonBlocked:
-		return direction == treebindv1alpha1.SyncDirectionBidirectional
+	case treebindv1beta1.ReasonNonFastForward, treebindv1beta1.ReasonBlocked:
+		return direction == treebindv1beta1.SyncDirectionBidirectional
 	}
 	return false
 }
@@ -300,25 +300,25 @@ type syncStatus struct {
 // condition that it leaves keeps the generation its last write gave it. The commit of the report is a full object name,
 // which the client checks before the report gets here.
 func syncStatusOf(
-	treebind *treebindv1alpha1.Treebind, report *status.Report, unreachable metav1.ConditionStatus,
+	treebind *treebindv1beta1.Treebind, report *status.Report, unreachable metav1.ConditionStatus,
 	unreadFor time.Duration, templateHash string,
 ) syncStatus {
 	generation := treebind.Generation
 	switch {
 	case unreachable == metav1.ConditionTrue, unreadFor >= statusUnreachableAfter:
-		return unknownSyncStatus(treebind, treebindv1alpha1.ReasonAgentUnreachable, agentUnreachableMessage)
+		return unknownSyncStatus(treebind, treebindv1beta1.ReasonAgentUnreachable, agentUnreachableMessage)
 	case unreachable == metav1.ConditionUnknown || report == nil:
 		return syncStatus{}
 	case report.TemplateHash == "" || report.TemplateHash != templateHash:
 		// An empty hash of the spec, which no caller passes, matches no report rather than the reports that have none.
 		if sidecarMode(treebind) {
-			return unknownSyncStatus(treebind, treebindv1alpha1.ReasonAgentOutdated, sidecarOutdatedMessage)
+			return unknownSyncStatus(treebind, treebindv1beta1.ReasonAgentOutdated, sidecarOutdatedMessage)
 		}
-		return unknownSyncStatus(treebind, treebindv1alpha1.ReasonAgentOutdated, agentOutdatedMessage)
+		return unknownSyncStatus(treebind, treebindv1beta1.ReasonAgentOutdated, agentOutdatedMessage)
 	}
 
 	result := syncStatus{fsType: fsTypeOfStatus(report.FSType)}
-	if treebind.Spec.Sync.Direction == treebindv1alpha1.SyncDirectionBidirectional {
+	if treebind.Spec.Sync.Direction == treebindv1beta1.SyncDirectionBidirectional {
 		result.scanInterval, result.fileEvents = localChangesOfStatus(report.LocalChanges)
 	}
 	agreedCommit := treebind.Status.LastSyncedCommit
@@ -333,7 +333,7 @@ func syncStatusOf(
 	leftOut := filesLeftOutConditionOf(report, direction, generation)
 	reachable := gitHostReachableConditionOf(report, generation, httpsProxyOf(treebind) != "")
 	result.synced, result.conflict, result.filesLeftOut, result.gitHostReachable = &synced, &conflict, &leftOut, &reachable
-	previous := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionVolumeRoomLow)
+	previous := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionVolumeRoomLow)
 	room := volumeRoomLowConditionOf(report, generation, previous)
 	result.volumeRoomLow, result.volume, result.said = &room, report.Volume, true
 	if report.PullFloorSeconds != nil {
@@ -353,7 +353,7 @@ func syncStatusOf(
 // lastTransitionTime only when its status changes, and the two fields are written only for another commit. The type of
 // the file system is written only into a status.volume that is there: the reconcile of the spec makes it and takes it
 // away with the claim.
-func (s syncStatus) apply(st *treebindv1alpha1.TreebindStatus) bool {
+func (s syncStatus) apply(st *treebindv1beta1.TreebindStatus) bool {
 	changed := false
 	for _, condition := range []*metav1.Condition{s.synced, s.conflict, s.filesLeftOut, s.gitHostReachable, s.volumeRoomLow,
 		s.pullsDelayed, s.hookFailed} {
@@ -375,7 +375,7 @@ func (s syncStatus) apply(st *treebindv1alpha1.TreebindStatus) bool {
 
 // applyLocalChanges writes how the agent finds the local changes into status.volume, when there is one, each as the report
 // gives it and only when it is one that the CRD takes, and says whether that changed it.
-func (s syncStatus) applyLocalChanges(volume *treebindv1alpha1.VolumeStatus) bool {
+func (s syncStatus) applyLocalChanges(volume *treebindv1beta1.VolumeStatus) bool {
 	if volume == nil {
 		return false
 	}
@@ -392,9 +392,9 @@ func (s syncStatus) applyLocalChanges(volume *treebindv1alpha1.VolumeStatus) boo
 // dropLocalChangesOfPull removes how the local changes are found from status.volume of a Treebind that only pulls, which looks
 // for none, and says whether that changed it. The reconcile does it, so that it holds while the sync pod is not yet of the new
 // spec.
-func dropLocalChangesOfPull(treebind *treebindv1alpha1.Treebind) bool {
+func dropLocalChangesOfPull(treebind *treebindv1beta1.Treebind) bool {
 	volume := treebind.Status.Volume
-	if treebind.Spec.Sync.Direction == treebindv1alpha1.SyncDirectionBidirectional || volume == nil ||
+	if treebind.Spec.Sync.Direction == treebindv1beta1.SyncDirectionBidirectional || volume == nil ||
 		volume.ScanInterval == nil && volume.FileEvents == "" {
 		return false
 	}
@@ -422,7 +422,7 @@ func localChangesOfStatus(reported *status.LocalChanges) (interval *metav1.Durat
 }
 
 // fsTypeOfVolume is the fsType of status.volume, and empty while there is no status.volume.
-func fsTypeOfVolume(volume *treebindv1alpha1.VolumeStatus) string {
+func fsTypeOfVolume(volume *treebindv1beta1.VolumeStatus) string {
 	if volume == nil {
 		return ""
 	}
@@ -444,26 +444,26 @@ func fsTypeOfStatus(reported string) string {
 }
 
 // unknownSyncStatus is the conditions of the Treebind Unknown with the reason, and no agreement.
-func unknownSyncStatus(treebind *treebindv1alpha1.Treebind, reason, message string) syncStatus {
+func unknownSyncStatus(treebind *treebindv1beta1.Treebind, reason, message string) syncStatus {
 	synced := metav1.Condition{
-		Type: treebindv1alpha1.ConditionSynced, Status: metav1.ConditionUnknown,
+		Type: treebindv1beta1.ConditionSynced, Status: metav1.ConditionUnknown,
 		Reason: reason, Message: message, ObservedGeneration: treebind.Generation,
 	}
 	conflict := synced
-	conflict.Type = treebindv1alpha1.ConditionConflict
+	conflict.Type = treebindv1beta1.ConditionConflict
 	leftOut := synced
-	leftOut.Type = treebindv1alpha1.ConditionFilesLeftOut
+	leftOut.Type = treebindv1beta1.ConditionFilesLeftOut
 	reachable := synced
-	reachable.Type = treebindv1alpha1.ConditionGitHostReachable
+	reachable.Type = treebindv1beta1.ConditionGitHostReachable
 	room := synced
-	room.Type = treebindv1alpha1.ConditionVolumeRoomLow
+	room.Type = treebindv1beta1.ConditionVolumeRoomLow
 	delayed := synced
-	delayed.Type = treebindv1alpha1.ConditionPullsDelayed
+	delayed.Type = treebindv1beta1.ConditionPullsDelayed
 	unknown := syncStatus{synced: &synced, conflict: &conflict, filesLeftOut: &leftOut, gitHostReachable: &reachable, volumeRoomLow: &room,
 		pullsDelayed: &delayed, said: true}
 	if postPullOf(treebind) != nil {
 		failed := synced
-		failed.Type = treebindv1alpha1.ConditionHookFailed
+		failed.Type = treebindv1beta1.ConditionHookFailed
 		unknown.hookFailed = &failed
 	}
 	return unknown
@@ -515,9 +515,9 @@ func heldAt(at time.Time, grace time.Duration) func(status.Check) bool {
 // True without it, as InSync or PullRequestOpen. Before the agent has seen the two agree since it started Synced would say
 // SyncPending, that no step has failed, so a failure that is held there is said at once, as it was before.
 func syncedConditionOf(
-	report *status.Report, direction treebindv1alpha1.SyncDirection, interval time.Duration, agreedCommit string, generation int64,
+	report *status.Report, direction treebindv1beta1.SyncDirection, interval time.Duration, agreedCommit string, generation int64,
 ) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionSynced, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionSynced, ObservedGeneration: generation}
 	failedCondition := func(check status.Check, reason string) metav1.Condition {
 		condition.Status, condition.Reason = metav1.ConditionFalse, reason
 		condition.Message = failureMessage(stepPhrase(check.Name), reason, direction) + ". " +
@@ -530,13 +530,13 @@ func syncedConditionOf(
 	if pullRequestIsOpen(report.Checks) {
 		// The commits of the volume wait in a pull request for a person, so the two do not agree until it is merged, and Synced says why
 		// and not that they agree or that nothing is known. The number and the address of the pull request are in the check.
-		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1alpha1.ReasonPullRequestOpen
+		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1beta1.ReasonPullRequestOpen
 		condition.Message = "No step of the sync failed. The commits of the volume wait in a pull request that a person has to merge, " +
 			"and the volume and the repository do not agree until they do. " + agreementSentence(agreedCommit)
 		return condition
 	}
 	if report.LastSynced.Commit != "" {
-		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1alpha1.ReasonInSync
+		condition.Status, condition.Reason = metav1.ConditionTrue, treebindv1beta1.ReasonInSync
 		condition.Message = "No step of the sync failed. " + agreementSentence(agreedCommit)
 		return condition
 	}
@@ -544,7 +544,7 @@ func syncedConditionOf(
 		return failedCondition(check, reason)
 	}
 	condition.Status, condition.Reason, condition.Message =
-		metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, syncPendingMessage
+		metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, syncPendingMessage
 	return condition
 }
 
@@ -555,7 +555,7 @@ func syncedConditionOf(
 // step like the others, so a conflict that could not be resolved keeps its reason while a later pull fails for the
 // host. A failure that waits for the repository is passed over when held says that it is held, and held is nil for none.
 func failedStep(
-	checks []status.Check, direction treebindv1alpha1.SyncDirection, held func(status.Check) bool,
+	checks []status.Check, direction treebindv1beta1.SyncDirection, held func(status.Check) bool,
 ) (status.Check, string, bool) {
 	var first status.Check
 	var firstReason string
@@ -581,7 +581,7 @@ func failedStep(
 func pullRequestIsOpen(checks []status.Check) bool {
 	return slices.ContainsFunc(checks, func(check status.Check) bool {
 		return check.Name == checkPullRequest && check.Outcome == string(preflight.Passed) &&
-			check.Reason == treebindv1alpha1.ReasonPullRequestOpen
+			check.Reason == treebindv1beta1.ReasonPullRequestOpen
 	})
 }
 
@@ -591,7 +591,7 @@ func knownReason(reason string) string {
 	if _, known := failedStepReasons[reason]; known {
 		return reason
 	}
-	return treebindv1alpha1.ReasonSyncFailed
+	return treebindv1beta1.ReasonSyncFailed
 }
 
 // stepPhrase begins the message of Synced False for the check.
@@ -604,7 +604,7 @@ func stepPhrase(check string) string {
 
 // failureMessage is the phrase of the step, the sentence of the reason and, for a reason that waits for the repository,
 // that the agent tries again by itself.
-func failureMessage(phrase, reason string, direction treebindv1alpha1.SyncDirection) string {
+func failureMessage(phrase, reason string, direction treebindv1beta1.SyncDirection) string {
 	sentence, known := failedStepReasons[reason]
 	if !known {
 		sentence = syncFailedSentence
@@ -630,10 +630,10 @@ func agreementSentence(commit string) string {
 // conflictConditionOf is the Conflict condition for a report of the current template, with the Synced condition that
 // the same report makes. policy is spec.sync.conflictPolicy, which the message of a resolved conflict is chosen by.
 func conflictConditionOf(
-	report *status.Report, direction treebindv1alpha1.SyncDirection, policy treebindv1alpha1.ConflictPolicy,
+	report *status.Report, direction treebindv1beta1.SyncDirection, policy treebindv1beta1.ConflictPolicy,
 	synced metav1.Condition, generation int64,
 ) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionConflict, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionConflict, ObservedGeneration: generation}
 	set := func(value metav1.ConditionStatus, reason, message string) metav1.Condition {
 		condition.Status, condition.Reason, condition.Message = value, reason, message
 		return condition
@@ -641,8 +641,8 @@ func conflictConditionOf(
 	if synced.Status == metav1.ConditionUnknown {
 		return set(metav1.ConditionUnknown, synced.Reason, synced.Message)
 	}
-	if direction != treebindv1alpha1.SyncDirectionBidirectional {
-		return set(metav1.ConditionFalse, treebindv1alpha1.ReasonNoConflict, pullOnlyMessage)
+	if direction != treebindv1beta1.SyncDirectionBidirectional {
+		return set(metav1.ConditionFalse, treebindv1beta1.ReasonNoConflict, pullOnlyMessage)
 	}
 
 	var check *status.Check
@@ -659,9 +659,9 @@ func conflictConditionOf(
 		reason := knownReason(check.Reason)
 		return set(metav1.ConditionTrue, reason, failureMessage(unresolvedConflictPhrase, reason, direction)+". "+
 			readMoreSentence)
-	case check.Outcome == string(preflight.Passed) && check.Reason == treebindv1alpha1.ReasonConflictResolved:
-		return set(metav1.ConditionFalse, treebindv1alpha1.ReasonConflictResolved, conflictResolvedMessage(policy))
+	case check.Outcome == string(preflight.Passed) && check.Reason == treebindv1beta1.ReasonConflictResolved:
+		return set(metav1.ConditionFalse, treebindv1beta1.ReasonConflictResolved, conflictResolvedMessage(policy))
 	}
 	// Skipped, which the check is until a conflict is resolved, or absent.
-	return set(metav1.ConditionFalse, treebindv1alpha1.ReasonNoConflict, noConflictMessage)
+	return set(metav1.ConditionFalse, treebindv1beta1.ReasonNoConflict, noConflictMessage)
 }

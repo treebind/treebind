@@ -22,7 +22,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/reach"
 )
@@ -30,9 +30,9 @@ import (
 // proxiedReachCondition is GitHostReachable for a report of a Treebind that has a proxy, or none.
 func proxiedReachCondition(t *testing.T, proxy string, check string) metav1.Condition {
 	t.Helper()
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	if proxy != "" {
-		treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Network: &treebindv1alpha1.NetworkSpec{HTTPSProxy: proxy}}
+		treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Network: &treebindv1beta1.NetworkSpec{HTTPSProxy: proxy}}
 	}
 	report := reachReport(reachCheck(preflight.Failed, check))
 	syncStatusOf(treebind, report, no, 0, hashOfSpec).apply(&treebind.Status)
@@ -77,7 +77,7 @@ func TestGitHostReachableSaysTheHostForATreebindWithNoProxy(t *testing.T) {
 	// A Treebind with no proxy has no proxy to refuse: a reason of an agent that is not the one of this Treebind is one
 	// that this release does not know.
 	got := proxiedReachCondition(t, "", reach.ReasonProxyRefused)
-	if got.Reason != treebindv1alpha1.ReasonOtherReason || got.Message != otherUnreachableSentence+". "+reachRetrySentence+". "+readMoreSentence {
+	if got.Reason != treebindv1beta1.ReasonOtherReason || got.Message != otherUnreachableSentence+". "+reachRetrySentence+". "+readMoreSentence {
 		t.Errorf("ProxyRefused without a proxy: %s %q, want OtherReason", got.Reason, got.Message)
 	}
 }
@@ -92,7 +92,7 @@ func TestEveryReasonOfTheProbeThroughAProxyHasASentenceThatSaysTheProxy(t *testi
 			t.Errorf("%s has no sentence of its own for a Treebind with a proxy", reason)
 		}
 	}
-	if treebindv1alpha1.ReasonProxyRefused != reach.ReasonProxyRefused {
-		t.Errorf("the API spells the reason %q, the agent %q", treebindv1alpha1.ReasonProxyRefused, reach.ReasonProxyRefused)
+	if treebindv1beta1.ReasonProxyRefused != reach.ReasonProxyRefused {
+		t.Errorf("the API spells the reason %q, the agent %q", treebindv1beta1.ReasonProxyRefused, reach.ReasonProxyRefused)
 	}
 }

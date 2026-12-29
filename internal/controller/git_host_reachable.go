@@ -19,7 +19,7 @@ package controller
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
 )
@@ -39,15 +39,15 @@ const (
 // spells them, each with the sentence that the message says for it. A reason that is not here, from an agent of another
 // release, is written as OtherReason. A test holds them to the reasons of the probe.
 var unreachableSentences = map[string]string{
-	treebindv1alpha1.ReasonHostNotResolved: "The name of the Git host did not resolve in the sync pod: DNS gave no " +
+	treebindv1beta1.ReasonHostNotResolved: "The name of the Git host did not resolve in the sync pod: DNS gave no " +
 		"answer in time, answered with an error, or said that there is no such name. A network policy that keeps the " +
 		"sync pod from the cluster's DNS, or a host in spec.repository.url that does not exist, does this",
-	treebindv1alpha1.ReasonConnectionRefused: "A connection to the port of the Git host was refused: nothing listens " +
+	treebindv1beta1.ReasonConnectionRefused: "A connection to the port of the Git host was refused: nothing listens " +
 		"on it at the address that its name resolved to. A port in spec.repository.url that is not the host's, or a " +
 		"host that is down, does this",
-	treebindv1alpha1.ReasonNetworkUnreachable: "The sync pod has no route to the address of the Git host, as for an " +
+	treebindv1beta1.ReasonNetworkUnreachable: "The sync pod has no route to the address of the Git host, as for an " +
 		"IPv6 address in a cluster of IPv4",
-	treebindv1alpha1.ReasonConnectionTimedOut: "A connection to the port of the Git host got no answer in time: a " +
+	treebindv1beta1.ReasonConnectionTimedOut: "A connection to the port of the Git host got no answer in time: a " +
 		"network policy, a firewall or a host that is down drops it",
 }
 
@@ -55,17 +55,17 @@ var unreachableSentences = map[string]string{
 // then asks the proxy for the host, so each cause is the proxy's, and the proxy can refuse. The reasons are the ones of
 // unreachableSentences and ProxyRefused. A test holds them to the reasons of the probe.
 var proxyUnreachableSentences = map[string]string{
-	treebindv1alpha1.ReasonHostNotResolved: "The name of the proxy did not resolve in the sync pod: DNS gave no " +
+	treebindv1beta1.ReasonHostNotResolved: "The name of the proxy did not resolve in the sync pod: DNS gave no " +
 		"answer in time, answered with an error, or said that there is no such name. A network policy that keeps the " +
 		"sync pod from the cluster's DNS, or a host in spec.agent.network.httpsProxy that does not exist, does this",
-	treebindv1alpha1.ReasonConnectionRefused: "A connection to the port of the proxy was refused: nothing listens " +
+	treebindv1beta1.ReasonConnectionRefused: "A connection to the port of the proxy was refused: nothing listens " +
 		"on it at the address that its name resolved to. A port in spec.agent.network.httpsProxy that is not the " +
 		"proxy's, or a proxy that is down, does this",
-	treebindv1alpha1.ReasonNetworkUnreachable: "The sync pod has no route to the address of the proxy",
-	treebindv1alpha1.ReasonConnectionTimedOut: "The proxy did not answer in time: a network policy, a firewall or a " +
+	treebindv1beta1.ReasonNetworkUnreachable: "The sync pod has no route to the address of the proxy",
+	treebindv1beta1.ReasonConnectionTimedOut: "The proxy did not answer in time: a network policy, a firewall or a " +
 		"proxy that is down drops the connection, or the proxy took too long to answer the request to open a " +
 		"connection to the Git host",
-	treebindv1alpha1.ReasonProxyRefused: "The proxy answered the request to open a connection to the Git host with an " +
+	treebindv1beta1.ReasonProxyRefused: "The proxy answered the request to open a connection to the Git host with an " +
 		"error and not with success: it may not allow the host or the port, may ask for a login, which is not " +
 		"supported, or may not reach the host. The log of the sync pod has its answer",
 }
@@ -76,7 +76,7 @@ var proxyUnreachableSentences = map[string]string{
 // because everyone who can read the Treebind reads it (docs/adr/0037, docs/adr/0058). It does not depend on Synced: the
 // host is known not to answer before any step has passed, as while the first checkout fails.
 func gitHostReachableConditionOf(report *status.Report, generation int64, viaProxy bool) metav1.Condition {
-	condition := metav1.Condition{Type: treebindv1alpha1.ConditionGitHostReachable, ObservedGeneration: generation}
+	condition := metav1.Condition{Type: treebindv1beta1.ConditionGitHostReachable, ObservedGeneration: generation}
 	set := func(value metav1.ConditionStatus, reason, message string) metav1.Condition {
 		condition.Status, condition.Reason, condition.Message = value, reason, message
 		return condition
@@ -84,9 +84,9 @@ func gitHostReachableConditionOf(report *status.Report, generation int64, viaPro
 	check := report.Reachability
 	switch {
 	case check == nil:
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, reachUnsaidMessage)
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, reachUnsaidMessage)
 	case check.Outcome == string(preflight.Passed):
-		return set(metav1.ConditionTrue, treebindv1alpha1.ReasonReachable, reachableMessage)
+		return set(metav1.ConditionTrue, treebindv1beta1.ReasonReachable, reachableMessage)
 	case check.Outcome == string(preflight.Failed):
 		sentences := unreachableSentences
 		if viaProxy {
@@ -94,12 +94,12 @@ func gitHostReachableConditionOf(report *status.Report, generation int64, viaPro
 		}
 		reason, sentence := check.Reason, sentences[check.Reason]
 		if sentence == "" {
-			reason, sentence = treebindv1alpha1.ReasonOtherReason, otherUnreachableSentence
+			reason, sentence = treebindv1beta1.ReasonOtherReason, otherUnreachableSentence
 		}
 		return set(metav1.ConditionFalse, reason, sentence+". "+reachRetrySentence+". "+readMoreSentence)
 	}
 	// An outcome that this release does not know says nothing that it can write.
-	return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, reachUnsaidMessage)
+	return set(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, reachUnsaidMessage)
 }
 
 // reachChangeIsNews says whether a change of GitHostReachable is told: that the host cannot be reached, or for another

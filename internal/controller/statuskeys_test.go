@@ -43,7 +43,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/auth"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/pace"
@@ -330,7 +330,7 @@ var _ = Describe("The ConfigMap of keys", func() {
 		publisher *StatusKeyPublisher
 		writes    *writeLog
 		cl        client.Client
-		treebind  *treebindv1alpha1.Treebind
+		treebind  *treebindv1beta1.Treebind
 		name      types.NamespacedName
 		counter   int
 	)

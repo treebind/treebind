@@ -25,7 +25,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -46,7 +46,7 @@ const (
 // awaiting is what the reconcile of the spec gives a new Treebind: Synced, Conflict and AgentUnreachable Unknown with
 // AwaitingAgentReport.
 func awaiting() []metav1.Condition {
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	addAwaitingReportConditions(treebind)
 	return treebind.Status.Conditions
 }
@@ -54,10 +54,10 @@ func awaiting() []metav1.Condition {
 // poll is the conditions after a poll of a Treebind of the direction with the conditions before it, which got the
 // report, nil for none, and made AgentUnreachable say unreachable.
 func pollFrom(
-	before []metav1.Condition, direction treebindv1alpha1.SyncDirection, report *status.Report,
+	before []metav1.Condition, direction treebindv1beta1.SyncDirection, report *status.Report,
 	unreachable metav1.ConditionStatus,
 ) []metav1.Condition {
-	treebind := syncTreebind(direction, treebindv1alpha1.TreebindStatus{Conditions: slices.Clone(before)})
+	treebind := syncTreebind(direction, treebindv1beta1.TreebindStatus{Conditions: slices.Clone(before)})
 	syncStatusOf(treebind, report, unreachable, 0, hashOfSpec).apply(&treebind.Status)
 	return treebind.Status.Conditions
 }
@@ -75,7 +75,7 @@ var (
 	conflictReport = syncReport(bidirectional, commitOne,
 		failedCheck(app.CheckPull, reasonTooManyDeletions), failedCheck(app.CheckConflict, reasonTooManyDeletions))
 	resolvedReport = syncReport(bidirectional, commitTwo,
-		checkOf(app.CheckConflict, preflight.Passed, treebindv1alpha1.ReasonConflictResolved))
+		checkOf(app.CheckConflict, preflight.Passed, treebindv1beta1.ReasonConflictResolved))
 )
 
 // summary is an event as the tests compare it: its type, the condition, and the reason.
@@ -174,7 +174,7 @@ func TestAPollThatChangesNoStatusAndNoReasonMakesNoEvent(t *testing.T) {
 
 func TestAConflictThatComesToNoConflictMakesAnEventOnlyFromAStateThatSaidSomething(t *testing.T) {
 	condition := func(value metav1.ConditionStatus, reason string) []metav1.Condition {
-		return []metav1.Condition{{Type: treebindv1alpha1.ConditionConflict, Status: value, Reason: reason}}
+		return []metav1.Condition{{Type: treebindv1beta1.ConditionConflict, Status: value, Reason: reason}}
 	}
 	noConflict := condition(no, reasonNoConflict)
 	for _, tt := range []struct {
@@ -200,15 +200,15 @@ func TestTheTypeOfAnEventIsWarningForWhatAPersonShouldLookAt(t *testing.T) {
 		condition metav1.Condition
 		want      string
 	}{
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: yes, Reason: reasonInSync}, eventNormal},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: no, Reason: reasonFetchFailed}, eventWarning},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: no, Reason: reasonPushRejected}, eventWarning},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: unknown, Reason: reasonUnreachable}, eventWarning},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: unknown, Reason: reasonPending}, eventNormal},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: unknown, Reason: reasonOutdated}, eventNormal},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionConflict, Status: yes, Reason: reasonBlocked}, eventWarning},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionConflict, Status: no, Reason: reasonResolved}, eventNormal},
-		{metav1.Condition{Type: treebindv1alpha1.ConditionConflict, Status: no, Reason: reasonNoConflict}, eventNormal},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: yes, Reason: reasonInSync}, eventNormal},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: no, Reason: reasonFetchFailed}, eventWarning},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: no, Reason: reasonPushRejected}, eventWarning},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: unknown, Reason: reasonUnreachable}, eventWarning},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: unknown, Reason: reasonPending}, eventNormal},
+		{metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: unknown, Reason: reasonOutdated}, eventNormal},
+		{metav1.Condition{Type: treebindv1beta1.ConditionConflict, Status: yes, Reason: reasonBlocked}, eventWarning},
+		{metav1.Condition{Type: treebindv1beta1.ConditionConflict, Status: no, Reason: reasonResolved}, eventNormal},
+		{metav1.Condition{Type: treebindv1beta1.ConditionConflict, Status: no, Reason: reasonNoConflict}, eventNormal},
 	} {
 		if got := eventTypeOf(tt.condition); got != tt.want {
 			t.Errorf("%s %s %s: %s, want %s", tt.condition.Type, tt.condition.Status, tt.condition.Reason, got, tt.want)
@@ -230,7 +230,7 @@ func TestEveryEventNamesItsConditionCarriesNoTextOfTheAgentAndFitsTheAPI(t *test
 		reasons = append(reasons, reason)
 	}
 	seen := 0
-	for _, direction := range []treebindv1alpha1.SyncDirection{bidirectional, pullOnly} {
+	for _, direction := range []treebindv1beta1.SyncDirection{bidirectional, pullOnly} {
 		for _, step := range steps {
 			for _, reason := range reasons {
 				before := pollFrom(awaiting(), direction, syncReport(direction, commitOne), no)
@@ -248,7 +248,7 @@ func TestEveryEventNamesItsConditionCarriesNoTextOfTheAgentAndFitsTheAPI(t *test
 					if len(event.note) > maxEventNote {
 						t.Errorf("%s: the note has %d bytes, more than the API takes", name, len(event.note))
 					}
-					if event.condition != treebindv1alpha1.ConditionSynced && event.condition != treebindv1alpha1.ConditionConflict {
+					if event.condition != treebindv1beta1.ConditionSynced && event.condition != treebindv1beta1.ConditionConflict {
 						t.Errorf("%s: an event of the condition %s", name, event.condition)
 					}
 				}

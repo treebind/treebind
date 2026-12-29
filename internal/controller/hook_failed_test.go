@@ -26,7 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/notify"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -46,9 +46,9 @@ func hookSaid(outcome preflight.Outcome, reason string) *status.Hook {
 	}
 }
 
-func hookedTreebind() *treebindv1alpha1.Treebind {
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
-	treebind.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: postPull()}
+func hookedTreebind() *treebindv1beta1.Treebind {
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
+	treebind.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: postPull()}
 	return treebind
 }
 
@@ -59,29 +59,29 @@ func TestHookFailedSaysHowTheCallWent(t *testing.T) {
 		reason   string
 		sentence string
 	}{
-		"the agent has not come to it": {nil, metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, hookUnsaidMessage},
+		"the agent has not come to it": {nil, metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, hookUnsaidMessage},
 		// The agent says so too when it has made no call, as after a start with nothing owed, so the sentence claims none.
-		"it went well": {hookSaid(preflight.Passed, notify.ReasonSucceeded), metav1.ConditionFalse, treebindv1alpha1.ReasonHookSucceeded,
+		"it went well": {hookSaid(preflight.Passed, notify.ReasonSucceeded), metav1.ConditionFalse, treebindv1beta1.ReasonHookSucceeded,
 			"No pull that changed files is waiting to be told to the application of spec.hooks.postPull"},
 		"it went well for an agent of another release": {hookSaid(preflight.Passed, "Told"), metav1.ConditionFalse,
-			treebindv1alpha1.ReasonHookSucceeded, hookSucceededMessage},
-		"no connection": {hookSaid(preflight.Failed, notify.ReasonUnreachable), metav1.ConditionTrue, treebindv1alpha1.ReasonHookUnreachable,
+			treebindv1beta1.ReasonHookSucceeded, hookSucceededMessage},
+		"no connection": {hookSaid(preflight.Failed, notify.ReasonUnreachable), metav1.ConditionTrue, treebindv1beta1.ReasonHookUnreachable,
 			"The Service of spec.hooks.postPull cannot be reached"},
-		"no answer in time": {hookSaid(preflight.Failed, notify.ReasonTimedOut), metav1.ConditionTrue, treebindv1alpha1.ReasonHookTimedOut,
+		"no answer in time": {hookSaid(preflight.Failed, notify.ReasonTimedOut), metav1.ConditionTrue, treebindv1beta1.ReasonHookTimedOut,
 			"did not answer within spec.hooks.postPull.timeout"},
-		"no credential": {hookSaid(preflight.Failed, notify.ReasonUnauthorized), metav1.ConditionTrue, treebindv1alpha1.ReasonHookUnauthorized,
+		"no credential": {hookSaid(preflight.Failed, notify.ReasonUnauthorized), metav1.ConditionTrue, treebindv1beta1.ReasonHookUnauthorized,
 			"The application answered 401 or 403, or the Secret of spec.hooks.postPull.auth is not there"},
-		"another answer": {hookSaid(preflight.Failed, notify.ReasonRefused), metav1.ConditionTrue, treebindv1alpha1.ReasonHookRefused,
+		"another answer": {hookSaid(preflight.Failed, notify.ReasonRefused), metav1.ConditionTrue, treebindv1beta1.ReasonHookRefused,
 			"with a status that is not 2xx"},
-		"the agent could not make it": {hookSaid(preflight.Failed, notify.ReasonNotRun), metav1.ConditionTrue, treebindv1alpha1.ReasonHookNotRun,
+		"the agent could not make it": {hookSaid(preflight.Failed, notify.ReasonNotRun), metav1.ConditionTrue, treebindv1beta1.ReasonHookNotRun,
 			"The sync agent could not make the call"},
-		"a cause of another release": {hookSaid(preflight.Failed, "HookTeapot"), metav1.ConditionTrue, treebindv1alpha1.ReasonOtherReason,
+		"a cause of another release": {hookSaid(preflight.Failed, "HookTeapot"), metav1.ConditionTrue, treebindv1beta1.ReasonOtherReason,
 			"for a cause that this release of the operator does not know"},
 		"an outcome of another release": {hookSaid("Resting", notify.ReasonRefused), metav1.ConditionUnknown,
-			treebindv1alpha1.ReasonSyncPending, hookUnsaidMessage},
+			treebindv1beta1.ReasonSyncPending, hookUnsaidMessage},
 	} {
 		got := hookFailedConditionOf(&status.Report{Hook: test.said}, 7)
-		if got.Type != treebindv1alpha1.ConditionHookFailed || got.Status != test.status || got.Reason != test.reason || got.ObservedGeneration != 7 {
+		if got.Type != treebindv1beta1.ConditionHookFailed || got.Status != test.status || got.Reason != test.reason || got.ObservedGeneration != 7 {
 			t.Errorf("%s: %+v, want %s %s of generation 7", name, got, test.status, test.reason)
 		}
 		if !strings.Contains(got.Message, test.sentence) {
@@ -103,12 +103,12 @@ func TestHookFailedSaysHowTheCallWent(t *testing.T) {
 // The agent spells the reasons where it makes the call, and the API where people match on them.
 func TestTheReasonsOfTheCallAreTheOnesOfTheAPI(t *testing.T) {
 	want := map[string]string{
-		notify.ReasonSucceeded:    treebindv1alpha1.ReasonHookSucceeded,
-		notify.ReasonUnreachable:  treebindv1alpha1.ReasonHookUnreachable,
-		notify.ReasonTimedOut:     treebindv1alpha1.ReasonHookTimedOut,
-		notify.ReasonUnauthorized: treebindv1alpha1.ReasonHookUnauthorized,
-		notify.ReasonRefused:      treebindv1alpha1.ReasonHookRefused,
-		notify.ReasonNotRun:       treebindv1alpha1.ReasonHookNotRun,
+		notify.ReasonSucceeded:    treebindv1beta1.ReasonHookSucceeded,
+		notify.ReasonUnreachable:  treebindv1beta1.ReasonHookUnreachable,
+		notify.ReasonTimedOut:     treebindv1beta1.ReasonHookTimedOut,
+		notify.ReasonUnauthorized: treebindv1beta1.ReasonHookUnauthorized,
+		notify.ReasonRefused:      treebindv1beta1.ReasonHookRefused,
+		notify.ReasonNotRun:       treebindv1beta1.ReasonHookNotRun,
 	}
 	for agents, apis := range want {
 		if agents != apis {
@@ -125,12 +125,12 @@ func TestTheReasonsOfTheCallAreTheOnesOfTheAPI(t *testing.T) {
 func TestOnlyATreebindWithACallHasHookFailed(t *testing.T) {
 	report := syncReport(bidirectional, commitOne)
 	report.Hook = hookSaid(preflight.Failed, notify.ReasonRefused)
-	of := func(treebind *treebindv1alpha1.Treebind, report *status.Report, unreachable metav1.ConditionStatus) *metav1.Condition {
+	of := func(treebind *treebindv1beta1.Treebind, report *status.Report, unreachable metav1.ConditionStatus) *metav1.Condition {
 		polled := syncStatusOf(treebind, report, unreachable, 0, hashOfSpec)
 		polled.apply(&treebind.Status)
-		return meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionHookFailed)
+		return meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionHookFailed)
 	}
-	none := treebindv1alpha1.TreebindStatus{}
+	none := treebindv1beta1.TreebindStatus{}
 	if got := of(syncTreebind(bidirectional, none), report, no); got != nil {
 		t.Errorf("a Treebind with no call has %+v", got)
 	}
@@ -141,13 +141,13 @@ func TestOnlyATreebindWithACallHasHookFailed(t *testing.T) {
 		t.Errorf("HookFailed = %+v, want True of generation %d", got, syncGeneration)
 	}
 	if got := of(hookedTreebind(), report, yes); got == nil || got.Status != metav1.ConditionUnknown ||
-		got.Reason != treebindv1alpha1.ReasonAgentUnreachable {
+		got.Reason != treebindv1beta1.ReasonAgentUnreachable {
 		t.Errorf("HookFailed = %+v, want Unknown AgentUnreachable", got)
 	}
 	outdated := *report
 	outdated.TemplateHash = hashOfBefore
 	if got := of(hookedTreebind(), &outdated, no); got == nil || got.Status != metav1.ConditionUnknown ||
-		got.Reason != treebindv1alpha1.ReasonAgentOutdated {
+		got.Reason != treebindv1beta1.ReasonAgentOutdated {
 		t.Errorf("HookFailed = %+v, want Unknown AgentOutdated", got)
 	}
 }
@@ -157,7 +157,7 @@ func TestACallThatFailedLeavesSynced(t *testing.T) {
 	report := syncReport(bidirectional, commitOne)
 	report.Hook = hookSaid(preflight.Failed, notify.ReasonRefused)
 	if got := syncStatusOf(hookedTreebind(), report, no, 0, hashOfSpec).synced; got == nil ||
-		got.Status != metav1.ConditionTrue || got.Reason != treebindv1alpha1.ReasonInSync {
+		got.Status != metav1.ConditionTrue || got.Reason != treebindv1beta1.ReasonInSync {
 		t.Errorf("Synced = %+v, want True InSync", got)
 	}
 }
@@ -169,13 +169,13 @@ func TestTheReconcileKeepsHookFailedForACallOnly(t *testing.T) {
 		t.Error("the condition was not added, or was dropped, for a Treebind with a call")
 	}
 	find := func() *metav1.Condition {
-		return meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionHookFailed)
+		return meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionHookFailed)
 	}
-	if got := find(); got == nil || got.Status != metav1.ConditionUnknown || got.Reason != treebindv1alpha1.ReasonAwaitingAgentReport {
+	if got := find(); got == nil || got.Status != metav1.ConditionUnknown || got.Reason != treebindv1beta1.ReasonAwaitingAgentReport {
 		t.Errorf("HookFailed = %+v, want Unknown AwaitingAgentReport", got)
 	}
 
-	treebind.Spec.Hooks = &treebindv1alpha1.HooksSpec{}
+	treebind.Spec.Hooks = &treebindv1beta1.HooksSpec{}
 	if !dropHookFailed(treebind) || find() != nil {
 		t.Errorf("HookFailed = %+v without a call, want none", find())
 	}
@@ -187,12 +187,12 @@ func TestTheReconcileKeepsHookFailedForACallOnly(t *testing.T) {
 // That the call fails, or fails for another cause, and that it works again, are events. That it never failed is none.
 func TestAChangeOfHookFailedIsAnEventWhenTheCallsFailOrWorkAgain(t *testing.T) {
 	condition := func(state metav1.ConditionStatus, reason string) []metav1.Condition {
-		return []metav1.Condition{{Type: treebindv1alpha1.ConditionHookFailed, Status: state, Reason: reason, Message: "m"}}
+		return []metav1.Condition{{Type: treebindv1beta1.ConditionHookFailed, Status: state, Reason: reason, Message: "m"}}
 	}
-	refused := condition(metav1.ConditionTrue, treebindv1alpha1.ReasonHookRefused)
-	timedOut := condition(metav1.ConditionTrue, treebindv1alpha1.ReasonHookTimedOut)
-	succeeded := condition(metav1.ConditionFalse, treebindv1alpha1.ReasonHookSucceeded)
-	unknown := condition(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending)
+	refused := condition(metav1.ConditionTrue, treebindv1beta1.ReasonHookRefused)
+	timedOut := condition(metav1.ConditionTrue, treebindv1beta1.ReasonHookTimedOut)
+	succeeded := condition(metav1.ConditionFalse, treebindv1beta1.ReasonHookSucceeded)
+	unknown := condition(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending)
 	for name, test := range map[string]struct {
 		before, after []metav1.Condition
 		want          string
@@ -208,7 +208,7 @@ func TestAChangeOfHookFailedIsAnEventWhenTheCallsFailOrWorkAgain(t *testing.T) {
 		events := syncEventsOf(test.before, test.after)
 		switch {
 		case test.want == "" && len(events) == 0:
-		case len(events) != 1 || events[0].eventType != test.want || events[0].condition != treebindv1alpha1.ConditionHookFailed:
+		case len(events) != 1 || events[0].eventType != test.want || events[0].condition != treebindv1beta1.ConditionHookFailed:
 			t.Errorf("%s: the events are %+v, want one of the type %q", name, events, test.want)
 		}
 	}

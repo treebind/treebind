@@ -31,7 +31,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The chart ships the alert rules of docs/metrics-and-events.md and a Grafana dashboard, both off by default. The rules are
@@ -467,8 +467,8 @@ func TestTheDashboardShowsEveryMetricAndEveryConditionByReason(t *testing.T) {
 // says the color of each status, and only the status that is the good one is green.
 func TestTheDashboardDrawsOnlyTheGoodStatusOfAConditionInGreen(t *testing.T) {
 	goodIsFalse := []string{
-		treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionFilesLeftOut, treebindv1alpha1.ConditionVolumeRoomLow,
-		treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionHookFailed,
+		treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionFilesLeftOut, treebindv1beta1.ConditionVolumeRoomLow,
+		treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionHookFailed,
 	}
 	checked := 0
 	for _, panel := range queryPanels(t) {
@@ -513,17 +513,17 @@ func TestTheDashboardCountsASuspendedTreebindApart(t *testing.T) {
 				// Of each metric that a sync that is not known can be in.
 				wanted := strings.Count(target.Expr, `status!="True"`)
 				left[panel.Title] = wanted > 0 &&
-					strings.Count(target.Expr, `status!="True", reason!="`+treebindv1alpha1.ReasonSuspended+`"`) == wanted
+					strings.Count(target.Expr, `status!="True", reason!="`+treebindv1beta1.ReasonSuspended+`"`) == wanted
 			}
 		}
 		if panel.Title == suspendedPanel {
-			counted = strings.Contains(panel.Targets[0].Expr, `condition="Ready", reason="`+treebindv1alpha1.ReasonSuspended+`"`)
+			counted = strings.Contains(panel.Targets[0].Expr, `condition="Ready", reason="`+treebindv1beta1.ReasonSuspended+`"`)
 		}
-		if !slices.Contains(knownValues()[labelCondition], panel.Title) || panel.Title == treebindv1alpha1.ConditionSpecSupported {
+		if !slices.Contains(knownValues()[labelCondition], panel.Title) || panel.Title == treebindv1beta1.ConditionSpecSupported {
 			continue
 		}
 		neutral := slices.ContainsFunc(panel.FieldConfig.Overrides, func(override fieldOverride) bool {
-			return override.Matcher.Options == "/ "+treebindv1alpha1.ReasonSuspended+"$/"
+			return override.Matcher.Options == "/ "+treebindv1beta1.ReasonSuspended+"$/"
 		})
 		if !neutral {
 			t.Errorf("the panel %s has no color of its own for a Treebind that is suspended", panel.Title)

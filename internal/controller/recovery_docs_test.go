@@ -34,7 +34,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/jsonpath"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -117,16 +117,16 @@ func evaluate(t *testing.T, expression string, object any) string {
 }
 
 // listOf is what kubectl gets for a list: a List of the objects.
-func listOf(items ...*treebindv1alpha1.Treebind) map[string]any {
+func listOf(items ...*treebindv1beta1.Treebind) map[string]any {
 	return map[string]any{"apiVersion": "v1", "kind": "List", "items": items}
 }
 
 // refusedPush is a Treebind whose last push the host refused, with the conditions that the code makes for it, in the order
 // that the page shows them: the reconcile writes SpecSupported, Ready and VolumeReady, and the poller Synced, Conflict,
 // FilesLeftOut, GitHostReachable, VolumeRoomLow, PullsDelayed and AgentUnreachable.
-func refusedPush(t *testing.T) *treebindv1alpha1.Treebind {
+func refusedPush(t *testing.T) *treebindv1beta1.Treebind {
 	t.Helper()
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 30 * time.Second}
 	report := syncReport(bidirectional, commitOne, failedCheck(app.CheckPush, reasonPushRejected))
 	// Nothing is left out, which an agent that has scanned says, and the host answered the push that it refused.
@@ -136,7 +136,7 @@ func refusedPush(t *testing.T) *treebindv1alpha1.Treebind {
 	// The agent holds no floor under its interval: its Git host is within the budget.
 	report.PullFloorSeconds = new(int64(0))
 	report.Reachability = &status.Check{Name: status.CheckReachability, Outcome: string(preflight.Passed),
-		Reason: treebindv1alpha1.ReasonReachable, Message: agentText}
+		Reason: treebindv1beta1.ReasonReachable, Message: agentText}
 	synced := syncStatusOf(treebind, report, metav1.ConditionFalse, 0, hashOfSpec)
 	if synced.synced == nil || synced.synced.Reason != reasonPushRejected {
 		t.Fatalf("Synced = %+v, want it False with PushRejected", synced.synced)
@@ -181,7 +181,7 @@ func TestTheCommandsThatReadTheConditionsPrintWhatThePageShows(t *testing.T) {
 
 func TestTheCommandThatReadsTheSettingsPrintsThem(t *testing.T) {
 	treebind := refusedPush(t)
-	treebind.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowLocal
+	treebind.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowLocal
 	treebind.Spec.Repository.Path = "team/dashboards"
 
 	got := evaluate(t, expressions(t, "read-the-settings")[0], treebind)
@@ -205,10 +205,10 @@ func TestTheCommandThatSaysSinceWhenSyncedSaysWhatItSaysPrintsWhatThePageShows(t
 func TestTheCommandsThatListEveryTreebindPrintOneLineEach(t *testing.T) {
 	refused := refusedPush(t)
 	refused.Namespace, refused.Name = "apps", "grafana"
-	other := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	other := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	other.Namespace, other.Name, other.Spec.Target.ClaimName, other.Spec.Target.SubPath = "apps", "second", testClaimName, "alerts"
 	refused.Spec.Target.ClaimName, refused.Spec.Target.SubPath = testClaimName, "alerts"
-	pending := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	pending := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	pending.Namespace, pending.Name = "other", "bystander"
 	list := listOf(refused, other, pending)
 
@@ -276,7 +276,7 @@ func TestTheTableOfReasonsHasEveryReasonOfSyncedAndSaysWhatReadyDoes(t *testing.
 	for reason := range failedStepReasons {
 		want = append(want, reason)
 	}
-	want = append(want, treebindv1alpha1.ReasonSyncFailed)
+	want = append(want, treebindv1beta1.ReasonSyncFailed)
 	slices.Sort(want)
 	got := make([]string, 0, len(rows))
 	for reason := range rows {
@@ -288,7 +288,7 @@ func TestTheTableOfReasonsHasEveryReasonOfSyncedAndSaysWhatReadyDoes(t *testing.
 	}
 
 	for reason, ready := range rows {
-		if reason == treebindv1alpha1.ReasonSyncFailed {
+		if reason == treebindv1beta1.ReasonSyncFailed {
 			if !strings.HasPrefix(ready, "`False`") {
 				t.Errorf("%s: Ready = %q, want False: a reason that waits for a person", reason, ready)
 			}

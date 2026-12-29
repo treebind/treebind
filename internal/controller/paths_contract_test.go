@@ -30,7 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -143,7 +143,7 @@ func TestTheAgentReadsTheListsOfTheSpec(t *testing.T) {
 	for i, list := range lists {
 		// Each list goes in as an include list once and as an exclude list once, beside another list.
 		other := lists[(i+1)%len(lists)]
-		for _, paths := range []treebindv1alpha1.PathsSpec{{Include: list, Exclude: other}, {Include: other, Exclude: list}} {
+		for _, paths := range []treebindv1beta1.PathsSpec{{Include: list, Exclude: other}, {Include: other, Exclude: list}} {
 			treebind := newTreebind(testTreebindName)
 			treebind.Spec.Paths = &paths
 
@@ -175,8 +175,8 @@ func TestTheAgentReadsTheListsOfTheSpec(t *testing.T) {
 }
 
 // withoutLists are the ways to write a spec.paths that has no lists.
-func withoutLists() []*treebindv1alpha1.PathsSpec {
-	return []*treebindv1alpha1.PathsSpec{nil, {}, {Include: []string{}, Exclude: []string{}}}
+func withoutLists() []*treebindv1beta1.PathsSpec {
+	return []*treebindv1beta1.PathsSpec{nil, {}, {Include: []string{}, Exclude: []string{}}}
 }
 
 // Without lists there are no variables, and the agent reads no patterns.
@@ -207,9 +207,9 @@ var _ = Describe("spec.paths", func() {
 	valid := func(ctx context.Context, include, exclude, notScanned []string) error {
 		GinkgoHelper()
 		treebind := newTreebind("paths")
-		treebind.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: include, Exclude: exclude}
+		treebind.Spec.Paths = &treebindv1beta1.PathsSpec{Include: include, Exclude: exclude}
 		if notScanned != nil {
-			treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{SecretScan: &treebindv1alpha1.SecretScanSpec{Exclude: notScanned}}
+			treebind.Spec.Commit = &treebindv1beta1.CommitSpec{SecretScan: &treebindv1beta1.SecretScanSpec{Exclude: notScanned}}
 		}
 		err := k8sClient.Create(ctx, treebind, client.DryRunAll)
 		if err != nil && !apierrors.IsInvalid(err) {

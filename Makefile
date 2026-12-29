@@ -343,7 +343,7 @@ dev: ko ## Create a kind cluster, build the images into it, deploy the operator 
 	echo ""; \
 	echo "The dev cluster is ready. Next steps:"; \
 	echo ""; \
-	echo "  kubectl apply -f config/samples/treebind_v1alpha1_treebind.yaml"; \
+	echo "  kubectl apply -f config/samples/treebind_v1beta1_treebind.yaml"; \
 	echo "  kubectl get treebind,statefulset,service"; \
 	echo "  kubectl -n treebind-system logs -l control-plane=controller-manager --prefix -f"; \
 	echo "  kubectl -n treebind-system get lease   # HOLDER is the replica that reconciles"; \

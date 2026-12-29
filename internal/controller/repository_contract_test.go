@@ -26,7 +26,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/githubapp"
 )
@@ -44,7 +44,7 @@ const (
 	envKnownHostsFile = agentconfig.EnvKnownHostsFile
 )
 
-func agentConfigOf(t *testing.T, treebind *treebindv1alpha1.Treebind) (agentconfig.Config, map[string]string, error) {
+func agentConfigOf(t *testing.T, treebind *treebindv1beta1.Treebind) (agentconfig.Config, map[string]string, error) {
 	t.Helper()
 	treebind.Namespace = testNamespace
 	container, _ := agentContainer(t, treebind)
@@ -95,9 +95,9 @@ func TestTheAgentIsToldTheFilesOfTheCredentialsAndNeverTheirContent(t *testing.T
 	treebind.Spec.Repository.URL = sshRepositoryURL
 	// Keys that are not the ones every other test uses, so that a name that is made up
 	// cannot pass for the one the spec has.
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
-		SSHKeySecretRef:        &treebindv1alpha1.KeySelector{Name: testSSHKeyName, Key: "deploy_key"},
-		KnownHostsConfigMapRef: &treebindv1alpha1.KeySelector{Name: testHostsName, Key: "hosts.pub"},
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
+		SSHKeySecretRef:        &treebindv1beta1.KeySelector{Name: testSSHKeyName, Key: "deploy_key"},
+		KnownHostsConfigMapRef: &treebindv1beta1.KeySelector{Name: testHostsName, Key: "hosts.pub"},
 	}
 
 	config, env, err := agentConfigOf(t, treebind)
@@ -135,18 +135,18 @@ func TestTheAgentIsToldTheFilesOfTheCredentialsAndNeverTheirContent(t *testing.T
 func TestTheAgentAcceptsTheRepositoriesTheOperatorCanPutInThePod(t *testing.T) {
 	tests := []struct {
 		name  string
-		build func(*treebindv1alpha1.Treebind)
+		build func(*treebindv1beta1.Treebind)
 	}{
-		{"an https repository", func(tb *treebindv1alpha1.Treebind) {}},
-		{"an https repository with a key and host keys it does not use", func(tb *treebindv1alpha1.Treebind) {
+		{"an https repository", func(tb *treebindv1beta1.Treebind) {}},
+		{"an https repository with a key and host keys it does not use", func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Repository.Auth = newSSHAuth()
 		}},
-		{"an ssh repository", func(tb *treebindv1alpha1.Treebind) {
+		{"an ssh repository", func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Repository.URL = sshRepositoryURL
 			tb.Spec.Repository.Auth = newSSHAuth()
 		}},
-		{"no branch", func(tb *treebindv1alpha1.Treebind) { tb.Spec.Repository.Branch = "" }},
-		{"a sub path", func(tb *treebindv1alpha1.Treebind) {
+		{"no branch", func(tb *treebindv1beta1.Treebind) { tb.Spec.Repository.Branch = "" }},
+		{"a sub path", func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Target.SubPath = subPathNested
 		}},
 	}
@@ -326,8 +326,8 @@ var _ = Describe("repository.url", func() {
 func TestTheAgentIsToldTheFileOfTheTokenAndNeverTheToken(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Repository.URL = "https://git.example.com/acme/dashboards.git"
-	treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
-		TokenSecretRef: &treebindv1alpha1.KeySelector{Name: testTokenName, Key: "gitlab-token"},
+	treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
+		TokenSecretRef: &treebindv1beta1.KeySelector{Name: testTokenName, Key: "gitlab-token"},
 	}
 
 	config, env, err := agentConfigOf(t, treebind)
@@ -393,7 +393,7 @@ var _ = Describe("repository.auth.githubApp", func() {
 		counter++
 		treebind := newTreebind(fmt.Sprintf("app-url-%d", counter))
 		treebind.Spec.Repository.URL = address
-		treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()}
+		treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()}
 		err := k8sClient.Create(ctx, treebind)
 		if err == nil {
 			Expect(k8sClient.Delete(ctx, treebind)).To(Succeed())
@@ -407,7 +407,7 @@ var _ = Describe("repository.auth.githubApp", func() {
 		treebind := newTreebind(testTreebindName)
 		treebind.Namespace = testNamespace
 		treebind.Spec.Repository.URL = address
-		treebind.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: gitHubApp()}
+		treebind.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: gitHubApp()}
 		statefulSet, err := desiredStatefulSet(treebind, agentSettings{Image: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject})
 		if err != nil {
 			return err

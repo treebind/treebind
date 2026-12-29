@@ -34,7 +34,7 @@ git remote add upstream https://github.com/treebind/treebind.git
 
 make install        # install the CRD into the current cluster
 make run            # run the operator from your machine
-kubectl apply -f config/samples/treebind_v1alpha1_treebind.yaml
+kubectl apply -f config/samples/treebind_v1beta1_treebind.yaml
 kubectl get treebind -w
 ```
 
@@ -52,7 +52,7 @@ again after a code change: the cluster is reused and the images are rebuilt.
 
 ```sh
 make dev
-kubectl apply -f config/samples/treebind_v1alpha1_treebind.yaml
+kubectl apply -f config/samples/treebind_v1beta1_treebind.yaml
 kubectl get treebind,statefulset,service,pod
 kubectl -n treebind-system logs -l control-plane=controller-manager --prefix -f
 ```
@@ -399,6 +399,7 @@ is not ready or is ending. After that:
 - the Treebind and the claim are the same objects, the spec has every field that it had with the same value (a field that the new CRD
   gives a default may be added), and the value of the release is kept;
 - the CRD of the cluster is the CRD of the checkout, and serves every version that objects are stored in;
+- the Treebind reads the same in every version that the CRD serves, and `kubectl` warns of a deprecated one;
 - the operator runs the images of the checkout, and the sync pod is replaced by one with the new agent image, without a commit that the
   upgrade made on the remote;
 - every file is intact on the volume and on the remote, and a file from the pod and a commit from the remote reach the other side, with
@@ -418,8 +419,8 @@ under the owner that the repository had before, so the script takes the address 
 of the cluster, takes away what the test put there and keeps the cluster, as `make test-chart` does; `make cleanup-test-e2e`
 deletes it.
 
-A change that this test turns red is a change that a cluster feels when it upgrades. Fix the change, or, when the break is meant (the API
-is `v1alpha1`), write what to do in the upgrade notes of the release and adapt the test in the same pull request.
+A change that this test turns red is a change that a cluster feels when it upgrades. Fix the change, or, when the break is meant and
+[the policy](api-versioning.md) allows it, write what to do in the upgrade notes of the release and adapt the test in the same pull request.
 
 The releases up to `0.1.0-beta.5` have another API group, so an upgrade from one of them creates every Treebind again. From them the target runs
 `hack/test-migration.sh`: it installs the release with two Treebinds, runs the commands of [the page of the move](new-api-group.md) as they are written, and

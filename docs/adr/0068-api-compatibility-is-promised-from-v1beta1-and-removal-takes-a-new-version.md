@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-08
 - Issue: #69
+- Extended by: [0120](0120-v1beta1-is-served-beside-v1alpha1-which-stays-stored-for-one-more-minor-release.md), which says when `v1beta1` comes and `v1alpha1` goes
 
 ## Context
 

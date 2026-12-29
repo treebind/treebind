@@ -33,7 +33,7 @@ kind create cluster --name treebind
 
 <!-- tested: install -->
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.6 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.7 \
   --namespace treebind-system --create-namespace --wait
 ```
 
@@ -172,7 +172,7 @@ spec:
   resources:
     requests: {storage: 100Mi}
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: quickstart, namespace: demo}
 spec:
@@ -441,8 +441,7 @@ deleting the CRD deletes every Treebind of the cluster.
 
 ## What this page does not show
 
-- **Treebind is beta.** Its releases are pre-releases, and its API is `v1alpha1`, which
-  [may still break](api-versioning.md). Keep your own backups of what is on a claim.
+- **Treebind is beta.** Its releases are pre-releases. Keep your own backups of what is on a claim.
 - **Its tests run on kind.** This page and most end-to-end tests run on kind clusters of one node, with kind's `local-path`
   storage; the end-to-end tests of where the sync pod runs, of a drain and of an application that moves run on a kind cluster of
   three nodes, with volumes that every node mounts. The conformance suite also runs against NFS on a kind cluster of three nodes.

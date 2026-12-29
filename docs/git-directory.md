@@ -12,7 +12,7 @@ by `spec.target.subPath`, or the whole claim when there is none.
 ## Use a `subPath`, and mount only that
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: dashboards

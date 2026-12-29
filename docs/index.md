@@ -87,7 +87,7 @@ What happens when Git and your app change the same file, and how you choose who 
 You describe what to sync in one short YAML file. This one keeps two files on a volume and the default branch of a repository the same:
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: automations, namespace: home}
 spec:

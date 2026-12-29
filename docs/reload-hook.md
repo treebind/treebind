@@ -12,7 +12,7 @@ You need a Service in the namespace of the Treebind that reaches the application
 asks for one. For [Home Assistant](https://www.home-assistant.io/), with a token in the Secret `home-assistant-reload`:
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: home-assistant

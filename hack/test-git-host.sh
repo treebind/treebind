@@ -169,7 +169,7 @@ spec:
 EOF
 demo wait pod/app --for=condition=Ready --timeout=180s
 demo apply -f - <<EOF
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: check}
 spec:

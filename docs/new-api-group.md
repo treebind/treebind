@@ -21,16 +21,17 @@ If you have no manifests, take them from the cluster. This leaves out labels and
 
 <!-- tested: take-them-from-the-cluster -->
 ```sh
-kubectl get treebinds.treebind.example.org -A -o jsonpath='{range .items[*]}{"{\"apiVersion\":\"treebind.github.io/v1alpha1\",\"kind\":\"Treebind\",\"metadata\":{\"name\":\""}{.metadata.name}{"\",\"namespace\":\""}{.metadata.namespace}{"\"},\"spec\":"}{.spec}{"}\n"}{end}' > treebinds.json
+kubectl get treebinds.treebind.example.org -A -o jsonpath='{range .items[*]}{"{\"apiVersion\":\"treebind.github.io/v1beta1\",\"kind\":\"Treebind\",\"metadata\":{\"name\":\""}{.metadata.name}{"\",\"namespace\":\""}{.metadata.namespace}{"\"},\"spec\":"}{.spec}{"}\n"}{end}' > treebinds.json
 ```
 
-The new API refuses three things that the old one took:
+The new API refuses four things that the old one took:
 
 | In your manifest | What to do |
 | :-- | :-- |
 | `spec.target.mountPath` | Take it out. The agent has the claim at `/work` now. When yours was another path, there is [one more command](#when-you-had-set-mountpath) |
 | `spec.sync.interval` below `5s` | Write `5s` or more |
 | `spec.commit` with `direction: pull` | Take it out. It never did anything there |
+| `spec.agent.resources.claims` | Take it out. It never did anything |
 
 ## 2. Upgrade
 
@@ -38,7 +39,7 @@ Your Treebinds go on syncing with the sync pods that they have. Their status sta
 
 <!-- tested: upgrade -->
 ```sh
-helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.6 \
+helm upgrade treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.7 \
   --namespace treebind-system --reset-then-reuse-values --wait
 ```
 

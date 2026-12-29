@@ -22,7 +22,7 @@ The Treebind changes in one field. Everything else is as for any Treebind, and `
 mount:
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: dashboards, namespace: apps}
 spec:

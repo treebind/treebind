@@ -37,7 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -160,7 +160,7 @@ type replacementGate struct {
 // (checksTheOperatorsToken). Otherwise the change is the operator's own, and it is written when fewer than the limit of
 // other sync pods are being replaced for one, and waits otherwise.
 func (r *TreebindReconciler) decideReplacement(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, statefulSet *appsv1.StatefulSet, desired corev1.PodTemplateSpec,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, statefulSet *appsv1.StatefulSet, desired corev1.PodTemplateSpec,
 	wanted string,
 ) (replacementPlan, error) {
 	now := r.clock()
@@ -186,7 +186,7 @@ func (r *TreebindReconciler) decideReplacement(
 // through, and also after one that failed: a change of the spec whose write failed just before the upgrade then waits for
 // its turn among the others, and is not said to be of the current spec while it waits.
 func templateOfTheSpec(
-	treebind *treebindv1alpha1.Treebind, statefulSet *appsv1.StatefulSet, desired corev1.PodTemplateSpec,
+	treebind *treebindv1beta1.Treebind, statefulSet *appsv1.StatefulSet, desired corev1.PodTemplateSpec,
 ) (ofTheSpec, known bool) {
 	if generation, found := statefulSet.Annotations[templateGenerationAnnotation]; found {
 		return generation == strconv.FormatInt(treebind.Generation, 10), true
@@ -205,7 +205,7 @@ func templateOfTheSpec(
 // the settings that the template shows: the image of the agent, the issuer and the subject of the operator's token, and
 // the passwd file for any user ID or not. The hash that the agent is given is of the template without the affinity, so the
 // affinity, which depends on the claim, does not count.
-func renderedWithItsSettings(treebind *treebindv1alpha1.Treebind, template corev1.PodTemplateSpec) bool {
+func renderedWithItsSettings(treebind *treebindv1beta1.Treebind, template corev1.PodTemplateSpec) bool {
 	given := agentEnv(template, agentconfig.EnvTemplateHash)
 	if given == "" {
 		return false
@@ -265,12 +265,12 @@ func agentEnv(template corev1.PodTemplateSpec, name string) string {
 
 // replacementBound is how long a replacement of the sync pod of the Treebind counts at most: replacementWait, and its sync
 // interval up to longestIntervalWaitedFor. Both are small, so the sum does not overflow.
-func replacementBound(treebind *treebindv1alpha1.Treebind) time.Duration {
+func replacementBound(treebind *treebindv1beta1.Treebind) time.Duration {
 	return replacementWait + min(syncInterval(treebind), longestIntervalWaitedFor)
 }
 
 // syncInterval is the interval of the sync of the Treebind, or the default of the CRD.
-func syncInterval(treebind *treebindv1alpha1.Treebind) time.Duration {
+func syncInterval(treebind *treebindv1beta1.Treebind) time.Duration {
 	if interval := treebind.Spec.Sync.Interval; interval != nil && interval.Duration > 0 {
 		return interval.Duration
 	}
@@ -335,7 +335,7 @@ func treebindOf(statefulSet *appsv1.StatefulSet) *metav1.OwnerReference {
 		return nil
 	}
 	if version, err := schema.ParseGroupVersion(owner.APIVersion); err != nil ||
-		version.Group != treebindv1alpha1.GroupVersion.Group {
+		version.Group != treebindv1beta1.GroupVersion.Group {
 		return nil
 	}
 	return owner
@@ -350,7 +350,7 @@ func ofItsTreebind(ctx context.Context, reader client.Reader, statefulSet *appsv
 	if owner == nil {
 		return false
 	}
-	treebind := &treebindv1alpha1.Treebind{}
+	treebind := &treebindv1beta1.Treebind{}
 	if err := reader.Get(ctx, client.ObjectKey{Namespace: statefulSet.Namespace, Name: owner.Name}, treebind); err != nil {
 		return !apierrors.IsNotFound(err)
 	}
@@ -544,7 +544,7 @@ func (r *TreebindReconciler) wakeNext() {
 		return
 	}
 	for _, request := range r.gate.firstWaiting(r.AgentMaxUnavailable) {
-		treebind := &treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Namespace: request.Namespace, Name: request.Name}}
+		treebind := &treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Namespace: request.Namespace, Name: request.Name}}
 		select {
 		case r.wakeups <- event.GenericEvent{Object: treebind}:
 		default:
@@ -658,7 +658,7 @@ func finishedReplacement(statefulSet *appsv1.StatefulSet, now time.Time) replace
 // a change of the operator's own: that it began, with how long the next ones wait for it at most, or that its pod was not
 // ready by the time that the StatefulSet had for it. That time was set when the replacement began, from the sync interval
 // of then, so the warning names it and not a bound made from the interval of now.
-func (r *TreebindReconciler) recordReplacement(treebind *treebindv1alpha1.Treebind, plan replacementPlan) {
+func (r *TreebindReconciler) recordReplacement(treebind *treebindv1beta1.Treebind, plan replacementPlan) {
 	if r.Recorder == nil {
 		return
 	}

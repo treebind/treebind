@@ -35,7 +35,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/notify"
 )
@@ -56,9 +56,9 @@ func blockOf(t *testing.T, page, language, start string) string {
 }
 
 // treebindOfTheReloadGuide is the Treebind that the page shows.
-func treebindOfTheReloadGuide(t *testing.T) *treebindv1alpha1.Treebind {
+func treebindOfTheReloadGuide(t *testing.T) *treebindv1beta1.Treebind {
 	t.Helper()
-	treebind := &treebindv1alpha1.Treebind{}
+	treebind := &treebindv1beta1.Treebind{}
 	if err := yaml.UnmarshalStrict([]byte(blockOf(t, pageOf(t, reloadHookPage), "yaml", "apiVersion: treebind.github.io/v1alpha1\n")), treebind); err != nil {
 		t.Fatalf("the Treebind of docs/%s does not parse: %v", reloadHookPage, err)
 	}
@@ -100,9 +100,9 @@ func TestTheReloadGuideShowsTheRequestThatTheAgentMakes(t *testing.T) {
 	treebind := treebindWithHook(shownTreebind.Spec.Hooks.PostPull)
 	treebind.Name, treebind.Namespace = shownTreebind.Name, shownTreebind.Namespace
 	for _, test := range []struct {
-		payload treebindv1alpha1.HookPayload
+		payload treebindv1beta1.HookPayload
 		body    string
-	}{{"", ""}, {treebindv1alpha1.HookPayloadChangedPaths, payload}} {
+	}{{"", ""}, {treebindv1beta1.HookPayloadChangedPaths, payload}} {
 		treebind.Spec.Hooks.PostPull.Payload = test.payload
 		call, err := hookOfTheAgent(treebind)
 		if err != nil {
@@ -144,7 +144,7 @@ func TestTheReloadGuideSaysTheLimitsOfTheCall(t *testing.T) {
 	for _, want := range []string{
 		fmt.Sprintf("from %d to %d seconds. The agent pulls and commits nothing meanwhile | %d seconds |",
 			int(notify.MinTimeout.Seconds()), int(notify.MaxTimeout.Seconds()), int(agentconfig.DefaultHookTimeout.Seconds())),
-		"`" + treebindv1alpha1.ConditionHookFailed + "`",
+		"`" + treebindv1beta1.ConditionHookFailed + "`",
 		"Up to 16 headers",
 	} {
 		if !strings.Contains(page, want) {
@@ -157,7 +157,7 @@ func TestTheReloadGuideSaysTheLimitsOfTheCall(t *testing.T) {
 		t.Error("the CRD takes another number of headers than the page says")
 	}
 	// Every field of the hook has a row.
-	for field := range reflect.TypeFor[treebindv1alpha1.PostPullHookSpec]().Fields() {
+	for field := range reflect.TypeFor[treebindv1beta1.PostPullHookSpec]().Fields() {
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		if !strings.Contains(page, "\n| `"+name+"` | ") {
 			t.Errorf("docs/%s has no row for the field %s", reloadHookPage, name)

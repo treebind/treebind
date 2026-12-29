@@ -34,7 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -52,12 +52,12 @@ const (
 )
 
 // aTreebind is a Treebind that takes the webhook of the provider, or none when the provider is empty.
-func aTreebind(name string, provider treebindv1alpha1.WebhookProvider) *treebindv1alpha1.Treebind {
-	treebind := &treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: name}}
+func aTreebind(name string, provider treebindv1beta1.WebhookProvider) *treebindv1beta1.Treebind {
+	treebind := &treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: name}}
 	if provider != "" {
-		treebind.Spec.Repository.Webhook = &treebindv1alpha1.WebhookSpec{
+		treebind.Spec.Repository.Webhook = &treebindv1beta1.WebhookSpec{
 			Provider:  provider,
-			SecretRef: treebindv1alpha1.KeySelector{Name: "webhook", Key: "secret"},
+			SecretRef: treebindv1beta1.KeySelector{Name: "webhook", Key: "secret"},
 		}
 	}
 	return treebind
@@ -66,7 +66,7 @@ func aTreebind(name string, provider treebindv1alpha1.WebhookProvider) *treebind
 func newScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	if err := treebindv1alpha1.AddToScheme(scheme); err != nil {
+	if err := treebindv1beta1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	return scheme
@@ -86,7 +86,7 @@ type forwardedCall struct {
 	delivery        status.Delivery
 }
 
-func (f *forwarding) Forward(_ context.Context, treebind *treebindv1alpha1.Treebind, delivery status.Delivery) Answer {
+func (f *forwarding) Forward(_ context.Context, treebind *treebindv1beta1.Treebind, delivery status.Delivery) Answer {
 	f.mu.Lock()
 	f.calls = append(f.calls, forwardedCall{treebind.Namespace, treebind.Name, delivery})
 	answer, entered, release := f.answer, f.entered, f.release
@@ -133,7 +133,7 @@ func (s *theTest) recorded() []string {
 	return append([]string(nil), s.results...)
 }
 
-func newTest(t *testing.T, treebinds ...*treebindv1alpha1.Treebind) *theTest {
+func newTest(t *testing.T, treebinds ...*treebindv1beta1.Treebind) *theTest {
 	t.Helper()
 	scheme := newScheme(t)
 	builder := fake.NewClientBuilder().WithScheme(scheme)
@@ -169,7 +169,7 @@ func (s *theTest) serve(r *http.Request) *httptest.ResponseRecorder {
 }
 
 func TestADeliveryOfATreebindThatTakesAWebhookIsForwardedAsItCameAndTheAnswerIsGivenBack(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	r := githubDelivery(testPath, "push")
 	r.Header.Set("Authorization", "Bearer whatever")
 	r.Header.Set("User-Agent", "GitHub-Hookshot/1")
@@ -213,7 +213,7 @@ func TestTheAnswerOfTheAgentIsGivenBackAndCounted(t *testing.T) {
 		{"an agent that could not be called", Answer{Status: http.StatusBadGateway}, ResultFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+			s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 			s.forward.answer = tc.answer
 
 			w := s.serve(githubDelivery(testPath, "push"))
@@ -231,7 +231,7 @@ func TestTheAnswerOfTheAgentIsGivenBackAndCounted(t *testing.T) {
 // A Treebind that does not exist and one that takes no webhook are answered alike, so that the receiver does not tell a caller which
 // Treebinds there are.
 func TestATreebindThatDoesNotExistAndOneThatTakesNoWebhookAreAnsweredAlike(t *testing.T) {
-	s := newTest(t, aTreebind("plain", ""), aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind("plain", ""), aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 
 	missing := s.serve(githubDelivery(PathPrefix+testNamespace+"/missing", "push"))
 	plain := s.serve(githubDelivery(PathPrefix+testNamespace+"/plain", "push"))
@@ -251,7 +251,7 @@ func TestATreebindThatDoesNotExistAndOneThatTakesNoWebhookAreAnsweredAlike(t *te
 }
 
 func TestAPathThatIsNotOfATreebindIsNotFound(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	for _, path := range []string{
 		"/", "/v1/webhooks", "/v1/webhooks/", "/v1/webhooks/apps", "/v1/webhooks/apps/", "/v1/webhooks/apps/grafana/", "/v1/webhooks/apps/grafana/x",
 		"/v1/webhooks//grafana", "/v1/webhooks/Apps/grafana", "/v1/webhooks/apps/Grafana", "/v1/webhooks/apps/gra%2Ffana", "/v1/webhooks/apps/..",
@@ -269,7 +269,7 @@ func TestAPathThatIsNotOfATreebindIsNotFound(t *testing.T) {
 }
 
 func TestOnlyAPostIsADelivery(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions} {
 		r := githubDelivery(testPath, "push")
 		r.Method = method
@@ -289,20 +289,20 @@ func TestOnlyAPostIsADelivery(t *testing.T) {
 func TestOnlyThePushAndThePingOfTheProviderAreForwarded(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		provider treebindv1alpha1.WebhookProvider
+		provider treebindv1beta1.WebhookProvider
 		header   http.Header
 		want     int
 	}{
-		{"GitHub push", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {eventPush}}, http.StatusAccepted},
-		{"GitHub ping", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {"ping"}}, http.StatusAccepted},
-		{"GitHub issues", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {"issues"}}, http.StatusNoContent},
-		{"GitHub no event", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}}, http.StatusNoContent},
-		{"GitHub two events", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {eventPush, eventPush}}, http.StatusNoContent},
-		{"GitHub with the event of GitLab", treebindv1alpha1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitLabEvent: {"Push Hook"}}, http.StatusNoContent},
-		{"Gitea push", treebindv1alpha1.WebhookProviderGitea, http.Header{"X-Gitea-Signature": {"x"}, "X-Gitea-Event": {eventPush}}, http.StatusAccepted},
-		{"Gitea ping", treebindv1alpha1.WebhookProviderGitea, http.Header{"X-Gitea-Signature": {"x"}, "X-Gitea-Event": {"ping"}}, http.StatusNoContent},
-		{"GitLab push", treebindv1alpha1.WebhookProviderGitLab, http.Header{"X-Gitlab-Token": {"x"}, headerGitLabEvent: {"Push Hook"}}, http.StatusAccepted},
-		{"GitLab tag push", treebindv1alpha1.WebhookProviderGitLab, http.Header{"X-Gitlab-Token": {"x"}, headerGitLabEvent: {"Tag Push Hook"}}, http.StatusNoContent},
+		{"GitHub push", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {eventPush}}, http.StatusAccepted},
+		{"GitHub ping", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {"ping"}}, http.StatusAccepted},
+		{"GitHub issues", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {"issues"}}, http.StatusNoContent},
+		{"GitHub no event", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}}, http.StatusNoContent},
+		{"GitHub two events", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitHubEvent: {eventPush, eventPush}}, http.StatusNoContent},
+		{"GitHub with the event of GitLab", treebindv1beta1.WebhookProviderGitHub, http.Header{headerGitHubSignature: {"x"}, headerGitLabEvent: {"Push Hook"}}, http.StatusNoContent},
+		{"Gitea push", treebindv1beta1.WebhookProviderGitea, http.Header{"X-Gitea-Signature": {"x"}, "X-Gitea-Event": {eventPush}}, http.StatusAccepted},
+		{"Gitea ping", treebindv1beta1.WebhookProviderGitea, http.Header{"X-Gitea-Signature": {"x"}, "X-Gitea-Event": {"ping"}}, http.StatusNoContent},
+		{"GitLab push", treebindv1beta1.WebhookProviderGitLab, http.Header{"X-Gitlab-Token": {"x"}, headerGitLabEvent: {"Push Hook"}}, http.StatusAccepted},
+		{"GitLab tag push", treebindv1beta1.WebhookProviderGitLab, http.Header{"X-Gitlab-Token": {"x"}, headerGitLabEvent: {"Tag Push Hook"}}, http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTest(t, aTreebind(testName, tc.provider))
@@ -336,7 +336,7 @@ func TestADeliveryWithNoSignatureIsRefusedAndNotForwarded(t *testing.T) {
 		{"none, and an event that starts nothing", http.Header{headerGitHubEvent: {"issues"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+			s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 			r := httptest.NewRequest(http.MethodPost, testPath, strings.NewReader(testBody))
 			r.Header = tc.header
 
@@ -353,7 +353,7 @@ func TestADeliveryWithNoSignatureIsRefusedAndNotForwarded(t *testing.T) {
 }
 
 func TestABodyBeyondTheLimitIsRefusedAndNotForwarded(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 
 	t.Run("by its length", func(t *testing.T) {
 		r := githubDelivery(testPath, "push")
@@ -391,7 +391,7 @@ func TestABodyBeyondTheLimitIsRefusedAndNotForwarded(t *testing.T) {
 // A Treebind is given a delivery in 10 seconds, with a burst of three, and the Git host is told when to come back. The others are not
 // held by it.
 func TestATreebindIsGivenThreeDeliveriesAndThenOneInTenSeconds(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub), aTreebind("other", treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub), aTreebind("other", treebindv1beta1.WebhookProviderGitHub))
 
 	for i := range 3 {
 		if w := s.serve(githubDelivery(testPath, "push")); w.Code != http.StatusAccepted {
@@ -433,7 +433,7 @@ func TestATreebindIsGivenThreeDeliveriesAndThenOneInTenSeconds(t *testing.T) {
 }
 
 func TestADeliveryThatIsLimitedIsCountedAsLimited(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	for range 4 {
 		s.serve(githubDelivery(testPath, "push"))
 	}
@@ -451,7 +451,7 @@ func TestTheReceiverForwardsOnlySoManyDeliveriesInAllAndThenOneInAWhile(t *testi
 	s.receiver.GlobalBurst, s.receiver.GlobalEvery = 5, time.Second
 	builder := fake.NewClientBuilder().WithScheme(newScheme(t))
 	for i := range 10 {
-		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1alpha1.WebhookProviderGitHub))
+		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1beta1.WebhookProviderGitHub))
 	}
 	s.receiver.Reader = builder.Build()
 
@@ -479,7 +479,7 @@ func TestTheReceiverForwardsOnlySoManyDeliveriesInAllAndThenOneInAWhile(t *testi
 
 // What costs nothing is not counted against anyone: a caller that sends what the receiver refuses cannot use up the deliveries of a Treebind.
 func TestWhatIsRefusedBeforeItIsForwardedDoesNotSpendTheDeliveriesOfATreebind(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	for range 100 {
 		s.serve(githubDelivery(testPath, "issues"))
 		s.serve(githubDelivery(PathPrefix+testNamespace+"/missing", "push"))
@@ -506,7 +506,7 @@ func TestWhatIsRefusedBeforeItIsForwardedDoesNotSpendTheDeliveriesOfATreebind(t 
 func TestABucketThatIsFullAgainIsForgotten(t *testing.T) {
 	builder := fake.NewClientBuilder().WithScheme(newScheme(t))
 	for i := range 40 {
-		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1alpha1.WebhookProviderGitHub))
+		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1beta1.WebhookProviderGitHub))
 	}
 	s := newTest(t)
 	s.receiver.Reader = builder.Build()
@@ -530,7 +530,7 @@ func TestABucketThatIsFullAgainIsForgotten(t *testing.T) {
 func TestOnlySoManyDeliveriesAreBeingForwardedAtOnce(t *testing.T) {
 	builder := fake.NewClientBuilder().WithScheme(newScheme(t))
 	for i := range 4 {
-		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1alpha1.WebhookProviderGitHub))
+		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1beta1.WebhookProviderGitHub))
 	}
 	s := newTest(t)
 	s.receiver.Reader = builder.Build()
@@ -563,7 +563,7 @@ func TestOnlySoManyDeliveriesAreBeingForwardedAtOnce(t *testing.T) {
 }
 
 func TestAReceiverWithNoRecorderOrClockStillWorks(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	s.receiver.Now, s.receiver.Record = nil, nil
 
 	if w := s.serve(githubDelivery(testPath, "push")); w.Code != http.StatusAccepted {
@@ -577,7 +577,7 @@ func TestTheReceiverThatIsNotSetHoldsAllDeliveriesToFiftyAndThenTenInASecond(t *
 	s := newTest(t)
 	builder := fake.NewClientBuilder().WithScheme(newScheme(t))
 	for i := range 60 {
-		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1alpha1.WebhookProviderGitHub))
+		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1beta1.WebhookProviderGitHub))
 	}
 	s.receiver.Reader = builder.Build()
 	deliver := func(i int) *httptest.ResponseRecorder {
@@ -612,7 +612,7 @@ func TestTheReceiverThatIsNotSetForwardsThirtyTwoDeliveriesAtOnce(t *testing.T) 
 	s := newTest(t)
 	builder := fake.NewClientBuilder().WithScheme(newScheme(t))
 	for i := range 40 {
-		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1alpha1.WebhookProviderGitHub))
+		builder = builder.WithObjects(aTreebind(fmt.Sprintf("app-%d", i), treebindv1beta1.WebhookProviderGitHub))
 	}
 	s.receiver.Reader = builder.Build()
 	s.forward.entered, s.forward.release = make(chan struct{}, 40), make(chan struct{})
@@ -636,7 +636,7 @@ func TestTheReceiverThatIsNotSetForwardsThirtyTwoDeliveriesAtOnce(t *testing.T) 
 // The buckets of the Treebinds that have been quiet are dropped, and only those: a Treebind that was given its deliveries a moment ago
 // keeps the account of them when the others are swept.
 func TestTheSweepOfTheBucketsKeepsTheOnesThatAreNotFull(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub), aTreebind("other", treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub), aTreebind("other", treebindv1beta1.WebhookProviderGitHub))
 	other := PathPrefix + testNamespace + "/other"
 	s.serve(githubDelivery(other, eventPush))
 	s.advance(29 * time.Second)
@@ -655,7 +655,7 @@ func TestTheSweepOfTheBucketsKeepsTheOnesThatAreNotFull(t *testing.T) {
 
 // A path that cannot name a Treebind is turned away before the Treebinds are asked.
 func TestAPathThatCannotNameATreebindIsNotLookedUp(t *testing.T) {
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	reader := &countingReader{Reader: s.receiver.Reader}
 	s.receiver.Reader = reader
 
@@ -688,7 +688,7 @@ func (c *countingReader) Get(ctx context.Context, key client.ObjectKey, object c
 // A delivery that the receiver turns away because it is full is not one that the Treebind was given: the Treebind keeps its tokens, and
 // a delivery of it that is sent again soon after is not refused for what the others did.
 func TestADeliveryTurnedAwayByTheLimitOfAllCostsItsTreebindNothing(t *testing.T) {
-	s := newTest(t, aTreebind("busy", treebindv1alpha1.WebhookProviderGitHub), aTreebind("quiet", treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind("busy", treebindv1beta1.WebhookProviderGitHub), aTreebind("quiet", treebindv1beta1.WebhookProviderGitHub))
 	s.receiver.GlobalBurst, s.receiver.GlobalEvery = 1, time.Second
 	busy, quiet := PathPrefix+testNamespace+"/busy", PathPrefix+testNamespace+"/quiet"
 	if w := s.serve(githubDelivery(busy, eventPush)); w.Code != http.StatusAccepted {
@@ -716,7 +716,7 @@ func TestADeliveryTurnedAwayForWantOfAPlaceCostsNothing(t *testing.T) {
 		"the receiver keeps its token":  {3, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := newTest(t, aTreebind("first", treebindv1alpha1.WebhookProviderGitHub), aTreebind("second", treebindv1alpha1.WebhookProviderGitHub))
+			s := newTest(t, aTreebind("first", treebindv1beta1.WebhookProviderGitHub), aTreebind("second", treebindv1beta1.WebhookProviderGitHub))
 			s.receiver.MaxInFlight = 1
 			if test.globalBurst > 0 {
 				s.receiver.GlobalBurst, s.receiver.GlobalEvery = test.globalBurst, time.Hour

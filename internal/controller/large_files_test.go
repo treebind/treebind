@@ -29,7 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -37,12 +37,12 @@ func TestTheAgentIsToldTheLimitOfAFileOnlyWhenItIsNotTheDefault(t *testing.T) {
 	// leaveOut at 100 MiB is the default of the CRD and of the agent, so it is not passed: a pod template that never had the
 	// variables is not changed, and its pod is not replaced (docs/adr/0073).
 	defaulted := int32(agentconfig.DefaultLargeFileMiB)
-	for name, c := range map[string]*treebindv1alpha1.CommitSpec{
+	for name, c := range map[string]*treebindv1beta1.CommitSpec{
 		"without a commit section":     nil,
 		"with an empty commit":         {},
-		"an empty large files":         {LargeFiles: &treebindv1alpha1.LargeFilesSpec{}},
-		"the defaults, filled in":      {LargeFiles: &treebindv1alpha1.LargeFilesSpec{Mode: treebindv1alpha1.LargeFilesLeaveOut, MaxMiB: &defaulted}},
-		"a secret scan at its default": {SecretScan: &treebindv1alpha1.SecretScanSpec{Mode: treebindv1alpha1.SecretScanLeaveOut}},
+		"an empty large files":         {LargeFiles: &treebindv1beta1.LargeFilesSpec{}},
+		"the defaults, filled in":      {LargeFiles: &treebindv1beta1.LargeFilesSpec{Mode: treebindv1beta1.LargeFilesLeaveOut, MaxMiB: &defaulted}},
+		"a secret scan at its default": {SecretScan: &treebindv1beta1.SecretScanSpec{Mode: treebindv1beta1.SecretScanLeaveOut}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			treebind := newTreebind(testTreebindName)
@@ -65,7 +65,7 @@ func TestTheAgentIsToldTheLimitOfAFileOnlyWhenItIsNotTheDefault(t *testing.T) {
 	}
 
 	disabled := newTreebind(testTreebindName)
-	disabled.Spec.Commit = &treebindv1alpha1.CommitSpec{LargeFiles: &treebindv1alpha1.LargeFilesSpec{Mode: treebindv1alpha1.LargeFilesDisabled}}
+	disabled.Spec.Commit = &treebindv1beta1.CommitSpec{LargeFiles: &treebindv1beta1.LargeFilesSpec{Mode: treebindv1beta1.LargeFilesDisabled}}
 	config, env, err := agentConfigOf(t, disabled)
 	if err != nil || env[agentconfig.EnvCommitLargeFiles] != "disabled" || config.LargeFiles != agentconfig.LargeFilesDisabled {
 		t.Errorf("TREEBIND_COMMIT_LARGE_FILES = %q and the agent reads %q, %v, want disabled", env[agentconfig.EnvCommitLargeFiles], config.LargeFiles, err)
@@ -76,7 +76,7 @@ func TestTheAgentIsToldTheLimitOfAFileOnlyWhenItIsNotTheDefault(t *testing.T) {
 
 	limit := int32(250)
 	sized := newTreebind(testTreebindName)
-	sized.Spec.Commit = &treebindv1alpha1.CommitSpec{LargeFiles: &treebindv1alpha1.LargeFilesSpec{MaxMiB: &limit}}
+	sized.Spec.Commit = &treebindv1beta1.CommitSpec{LargeFiles: &treebindv1beta1.LargeFilesSpec{MaxMiB: &limit}}
 	config, env, err = agentConfigOf(t, sized)
 	if err != nil || env[agentconfig.EnvCommitMaxFileMiB] != "250" || config.MaxFileMiB != 250 || config.LargeFiles != agentconfig.LargeFilesLeaveOut {
 		t.Errorf("TREEBIND_COMMIT_MAX_FILE_MIB = %q and the agent reads %d, %q, %v, want 250 and leaveOut",
@@ -85,13 +85,13 @@ func TestTheAgentIsToldTheLimitOfAFileOnlyWhenItIsNotTheDefault(t *testing.T) {
 }
 
 func TestTheAgentLimitsAFileByDefaultAsTheCRDDoes(t *testing.T) {
-	if agentconfig.DefaultLargeFiles != string(treebindv1alpha1.LargeFilesLeaveOut) ||
-		agentconfig.LargeFilesDisabled != string(treebindv1alpha1.LargeFilesDisabled) {
+	if agentconfig.DefaultLargeFiles != string(treebindv1beta1.LargeFilesLeaveOut) ||
+		agentconfig.LargeFilesDisabled != string(treebindv1beta1.LargeFilesDisabled) {
 		t.Errorf("the agent has %q and %q, the API %q and %q", agentconfig.DefaultLargeFiles, agentconfig.LargeFilesDisabled,
-			treebindv1alpha1.LargeFilesLeaveOut, treebindv1alpha1.LargeFilesDisabled)
+			treebindv1beta1.LargeFilesLeaveOut, treebindv1beta1.LargeFilesDisabled)
 	}
-	if treebindv1alpha1.ReasonFileTooLarge != "FileTooLarge" {
-		t.Errorf("the reason is %q", treebindv1alpha1.ReasonFileTooLarge)
+	if treebindv1beta1.ReasonFileTooLarge != "FileTooLarge" {
+		t.Errorf("the reason is %q", treebindv1beta1.ReasonFileTooLarge)
 	}
 }
 
@@ -103,13 +103,13 @@ var _ = Describe("commit.largeFiles", func() {
 		Expect(err).NotTo(HaveOccurred())
 		set(object)
 		treebind := &unstructured.Unstructured{Object: object}
-		treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+		treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 		return k8sClient.Create(ctx, treebind, client.DryRunAll)
 	}
 
 	It("fills in leaveOut and 100", func() {
 		treebind := newTreebind("large-files-default")
-		treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{LargeFiles: &treebindv1alpha1.LargeFilesSpec{}}
+		treebind.Spec.Commit = &treebindv1beta1.CommitSpec{LargeFiles: &treebindv1beta1.LargeFilesSpec{}}
 		Expect(k8sClient.Create(ctx, treebind, client.DryRunAll)).To(Succeed())
 		Expect(string(treebind.Spec.Commit.LargeFiles.Mode)).To(Equal(agentconfig.DefaultLargeFiles))
 		Expect(treebind.Spec.Commit.LargeFiles.MaxMiB).To(HaveValue(BeEquivalentTo(agentconfig.DefaultLargeFileMiB)))
@@ -139,7 +139,7 @@ var _ = Describe("commit.largeFiles", func() {
 func TestTheReasonOfAFileThatIsTooLargeIsTheOneThatTheAgentReports(t *testing.T) {
 	found := false
 	for _, reason := range leftOutReasons {
-		if reason.reason == treebindv1alpha1.ReasonFileTooLarge {
+		if reason.reason == treebindv1beta1.ReasonFileTooLarge {
 			found = reason.reported == "FileTooLarge" && reflect.ValueOf(reason.says).IsValid()
 		}
 	}

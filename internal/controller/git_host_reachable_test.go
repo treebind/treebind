@@ -25,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/reach"
@@ -49,7 +49,7 @@ func reachCheck(outcome preflight.Outcome, reason string) *status.Check {
 
 func reachCondition(t *testing.T, conditions []metav1.Condition) metav1.Condition {
 	t.Helper()
-	condition := meta.FindStatusCondition(conditions, treebindv1alpha1.ConditionGitHostReachable)
+	condition := meta.FindStatusCondition(conditions, treebindv1beta1.ConditionGitHostReachable)
 	if condition == nil {
 		t.Fatal("there is no GitHostReachable condition")
 	}
@@ -65,48 +65,48 @@ func TestGitHostReachableSaysWhatTheAgentFoundInFixedSentences(t *testing.T) {
 	}{
 		"the agent does not say": {
 			report: reachReport(nil),
-			status: metav1.ConditionUnknown, reason: treebindv1alpha1.ReasonSyncPending, message: reachUnsaidMessage,
+			status: metav1.ConditionUnknown, reason: treebindv1beta1.ReasonSyncPending, message: reachUnsaidMessage,
 		},
 		"the host answered": {
 			report: reachReport(reachCheck(preflight.Passed, reach.ReasonReachable)),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonReachable, message: reachableMessage,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonReachable, message: reachableMessage,
 		},
 		"a passed check with a reason of another release": {
 			report: reachReport(reachCheck(preflight.Passed, "ReachableThroughAProxy")),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonReachable, message: reachableMessage,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonReachable, message: reachableMessage,
 		},
 		"no such name": {
 			report: reachReport(reachCheck(preflight.Failed, reach.ReasonHostNotResolved)),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonHostNotResolved,
-			message: unreachableSentences[treebindv1alpha1.ReasonHostNotResolved] + ". " + reachRetrySentence + ". " +
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonHostNotResolved,
+			message: unreachableSentences[treebindv1beta1.ReasonHostNotResolved] + ". " + reachRetrySentence + ". " +
 				readMoreSentence,
 		},
 		"a closed port": {
 			report: reachReport(reachCheck(preflight.Failed, reach.ReasonConnectionRefused)),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonConnectionRefused,
-			message: unreachableSentences[treebindv1alpha1.ReasonConnectionRefused] + ". " + reachRetrySentence + ". " +
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonConnectionRefused,
+			message: unreachableSentences[treebindv1beta1.ReasonConnectionRefused] + ". " + reachRetrySentence + ". " +
 				readMoreSentence,
 		},
 		"no route": {
 			report: reachReport(reachCheck(preflight.Failed, reach.ReasonNetworkUnreachable)),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonNetworkUnreachable,
-			message: unreachableSentences[treebindv1alpha1.ReasonNetworkUnreachable] + ". " + reachRetrySentence + ". " +
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonNetworkUnreachable,
+			message: unreachableSentences[treebindv1beta1.ReasonNetworkUnreachable] + ". " + reachRetrySentence + ". " +
 				readMoreSentence,
 		},
 		"dropped": {
 			report: reachReport(reachCheck(preflight.Failed, reach.ReasonConnectionTimedOut)),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonConnectionTimedOut,
-			message: unreachableSentences[treebindv1alpha1.ReasonConnectionTimedOut] + ". " + reachRetrySentence + ". " +
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonConnectionTimedOut,
+			message: unreachableSentences[treebindv1beta1.ReasonConnectionTimedOut] + ". " + reachRetrySentence + ". " +
 				readMoreSentence,
 		},
 		"a cause of another release": {
 			report: reachReport(reachCheck(preflight.Failed, "<script>")),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonOtherReason,
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonOtherReason,
 			message: otherUnreachableSentence + ". " + reachRetrySentence + ". " + readMoreSentence,
 		},
 		"an outcome of another release": {
 			report: reachReport(reachCheck("Maybe", reach.ReasonConnectionRefused)),
-			status: metav1.ConditionUnknown, reason: treebindv1alpha1.ReasonSyncPending, message: reachUnsaidMessage,
+			status: metav1.ConditionUnknown, reason: treebindv1beta1.ReasonSyncPending, message: reachUnsaidMessage,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -130,33 +130,33 @@ func TestGitHostReachableSaysWhatTheAgentFoundInFixedSentences(t *testing.T) {
 func TestGitHostReachableIsUnknownWhenTheReportIsNotReadOrNotOfTheSpec(t *testing.T) {
 	failedHost := reachReport(reachCheck(preflight.Failed, reach.ReasonConnectionTimedOut))
 	gone := reachCondition(t, pollFrom(answered(awaiting(), failedHost), bidirectional, nil, yes))
-	if gone.Status != metav1.ConditionUnknown || gone.Reason != treebindv1alpha1.ReasonAgentUnreachable {
+	if gone.Status != metav1.ConditionUnknown || gone.Reason != treebindv1beta1.ReasonAgentUnreachable {
 		t.Errorf("an agent that is not reached: %s %s, want Unknown AgentUnreachable", gone.Status, gone.Reason)
 	}
 
 	outdated := reachReport(reachCheck(preflight.Failed, reach.ReasonConnectionTimedOut))
 	outdated.TemplateHash = strings.Repeat("0", len(hashOfSpec))
 	old := reachCondition(t, answered(awaiting(), outdated))
-	if old.Status != metav1.ConditionUnknown || old.Reason != treebindv1alpha1.ReasonAgentOutdated {
+	if old.Status != metav1.ConditionUnknown || old.Reason != treebindv1beta1.ReasonAgentOutdated {
 		t.Errorf("a report of another template: %s %s, want Unknown AgentOutdated", old.Status, old.Reason)
 	}
 
 	// A poll that gets no report and is not unreachable yet changes nothing.
 	kept := reachCondition(t, pollFrom(answered(awaiting(), failedHost), bidirectional, nil, metav1.ConditionUnknown))
-	if kept.Status != metav1.ConditionFalse || kept.Reason != treebindv1alpha1.ReasonConnectionTimedOut {
+	if kept.Status != metav1.ConditionFalse || kept.Reason != treebindv1beta1.ReasonConnectionTimedOut {
 		t.Errorf("a poll that says nothing: %s %s, want what the last report said", kept.Status, kept.Reason)
 	}
 }
 
 func TestAWaitingTreebindHasTheGitHostReachableCondition(t *testing.T) {
 	got := reachCondition(t, awaiting())
-	if got.Status != metav1.ConditionUnknown || got.Reason != treebindv1alpha1.ReasonAwaitingAgentReport {
+	if got.Status != metav1.ConditionUnknown || got.Reason != treebindv1beta1.ReasonAwaitingAgentReport {
 		t.Errorf("condition = %s %s, want Unknown until the agent reports", got.Status, got.Reason)
 	}
 }
 
 func TestWhatTheAgentKnowsOfTheGitHostChangesNeitherSyncedNorReady(t *testing.T) {
-	fetchFailed := failedCheck(app.CheckPull, treebindv1alpha1.ReasonFetchFailed)
+	fetchFailed := failedCheck(app.CheckPull, treebindv1beta1.ReasonFetchFailed)
 	for _, reachability := range []*status.Check{
 		nil,
 		reachCheck(preflight.Passed, reach.ReasonReachable),
@@ -164,8 +164,8 @@ func TestWhatTheAgentKnowsOfTheGitHostChangesNeitherSyncedNorReady(t *testing.T)
 		reachCheck(preflight.Failed, "<a cause of another release>"),
 	} {
 		got := answered(awaiting(), reachReport(reachability, fetchFailed))
-		synced := meta.FindStatusCondition(got, treebindv1alpha1.ConditionSynced)
-		if synced.Status != metav1.ConditionFalse || synced.Reason != treebindv1alpha1.ReasonFetchFailed {
+		synced := meta.FindStatusCondition(got, treebindv1beta1.ConditionSynced)
+		if synced.Status != metav1.ConditionFalse || synced.Reason != treebindv1beta1.ReasonFetchFailed {
 			t.Errorf("with %+v Synced is %s %s, want False FetchFailed: the probe changes no step", reachability,
 				synced.Status, synced.Reason)
 		}
@@ -182,10 +182,10 @@ func TestWhatTheAgentKnowsOfTheGitHostChangesNeitherSyncedNorReady(t *testing.T)
 // into SyncFailed.
 func TestAReachabilityAmongTheChecksWouldMakeAnOperatorOfAnEarlierReleaseSayReadyFalse(t *testing.T) {
 	asAStep := *reachCheck(preflight.Failed, reach.ReasonConnectionTimedOut)
-	checks := syncReport(bidirectional, commitOne, failedCheck(app.CheckPull, treebindv1alpha1.ReasonFetchFailed), asAStep).Checks
+	checks := syncReport(bidirectional, commitOne, failedCheck(app.CheckPull, treebindv1beta1.ReasonFetchFailed), asAStep).Checks
 
 	_, reason, failed := failedStep(checks, bidirectional, nil)
-	if !failed || reason != treebindv1alpha1.ReasonSyncFailed || WaitsForRepository(reason, bidirectional) {
+	if !failed || reason != treebindv1beta1.ReasonSyncFailed || WaitsForRepository(reason, bidirectional) {
 		t.Errorf("a failed Reachability among the checks gives Synced %q; this test says why it is not one of them", reason)
 	}
 }
@@ -197,7 +197,7 @@ func TestAnEventTellsThatTheGitHostStoppedAndBeganAnswering(t *testing.T) {
 	unsaid := answered(awaiting(), reachReport(nil))
 	about := func(before, after []metav1.Condition) []string {
 		return slices.DeleteFunc(summary(syncEventsOf(before, after)), func(event string) bool {
-			return !strings.Contains(event, treebindv1alpha1.ConditionGitHostReachable)
+			return !strings.Contains(event, treebindv1beta1.ConditionGitHostReachable)
 		})
 	}
 
@@ -227,11 +227,11 @@ func TestAnEventTellsThatTheGitHostStoppedAndBeganAnswering(t *testing.T) {
 func TestThePollerPutsGitHostReachableInTheMetrics(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionGitHostReachable, no, treebindv1alpha1.ReasonConnectionTimedOut, agreedAt))
+		condition(treebindv1beta1.ConditionGitHostReachable, no, treebindv1beta1.ReasonConnectionTimedOut, agreedAt))
 
 	(&StatusPollerReconciler{Metrics: m}).report(treebind, nil, nil)
 
-	want := conditionLabels(treebind, treebindv1alpha1.ConditionGitHostReachable, "False", treebindv1alpha1.ReasonConnectionTimedOut)
+	want := conditionLabels(treebind, treebindv1beta1.ConditionGitHostReachable, "False", treebindv1beta1.ReasonConnectionTimedOut)
 	if _, there := gathered(t, registry, metricCondition)[want]; !there {
 		t.Errorf("no series %q in %v", want, gathered(t, registry, metricCondition))
 	}
@@ -241,11 +241,11 @@ func TestThePollerPutsGitHostReachableInTheMetrics(t *testing.T) {
 // spells them, one for each cause, and none of them is a reason that already means something else.
 func TestTheReasonsOfTheProbeAreTheAPIsWithTheSameSpelling(t *testing.T) {
 	for agent, api := range map[string]string{
-		reach.ReasonReachable:          treebindv1alpha1.ReasonReachable,
-		reach.ReasonHostNotResolved:    treebindv1alpha1.ReasonHostNotResolved,
-		reach.ReasonConnectionRefused:  treebindv1alpha1.ReasonConnectionRefused,
-		reach.ReasonNetworkUnreachable: treebindv1alpha1.ReasonNetworkUnreachable,
-		reach.ReasonConnectionTimedOut: treebindv1alpha1.ReasonConnectionTimedOut,
+		reach.ReasonReachable:          treebindv1beta1.ReasonReachable,
+		reach.ReasonHostNotResolved:    treebindv1beta1.ReasonHostNotResolved,
+		reach.ReasonConnectionRefused:  treebindv1beta1.ReasonConnectionRefused,
+		reach.ReasonNetworkUnreachable: treebindv1beta1.ReasonNetworkUnreachable,
+		reach.ReasonConnectionTimedOut: treebindv1beta1.ReasonConnectionTimedOut,
 	} {
 		if agent != api {
 			t.Errorf("the agent spells %q and the API %q", agent, api)
@@ -259,7 +259,7 @@ func TestTheReasonsOfTheProbeAreTheAPIsWithTheSameSpelling(t *testing.T) {
 	}
 	taken := map[string]bool{
 		// The volume did not answer, and the operator could not reach the agent.
-		treebindv1alpha1.ReasonTimedOut: true, treebindv1alpha1.ReasonConnectionFailed: true,
+		treebindv1beta1.ReasonTimedOut: true, treebindv1beta1.ReasonConnectionFailed: true,
 	}
 	for reason := range failedStepReasons {
 		taken[reason] = true

@@ -54,9 +54,10 @@ type crd struct {
 		}
 		Scope    string
 		Versions []struct {
-			Name            string
-			Served, Storage bool
-			Columns         []struct {
+			Name                        string
+			Served, Storage, Deprecated bool
+			DeprecationWarning          string
+			Columns                     []struct {
 				Name, Type, JSONPath string
 				Priority             int
 			} `json:"additionalPrinterColumns"`
@@ -139,10 +140,20 @@ func render(in []byte) ([]byte, error) {
 	if err := yaml.UnmarshalStrict(in, &c); err != nil {
 		return nil, fmt.Errorf("%w; crd-ref refuses what it does not show", err)
 	}
-	if c.Kind != "CustomResourceDefinition" || len(c.Spec.Versions) != 1 {
-		return nil, fmt.Errorf("a %s with %d versions: crd-ref shows a CRD of one", c.Kind, len(c.Spec.Versions))
+	// A deprecated version has the schema of the one that takes its place, so the page only names it.
+	current, deprecated := c.Spec.Versions[:0:0], []string(nil)
+	for _, v := range c.Spec.Versions {
+		if v.Deprecated {
+			deprecated = append(deprecated, v.Name)
+			continue
+		}
+		current = append(current, v)
 	}
-	v, n := c.Spec.Versions[0], c.Spec.Names
+	if c.Kind != "CustomResourceDefinition" || len(current) != 1 {
+		return nil, fmt.Errorf("a %s with %d versions that are not deprecated: crd-ref shows a CRD of one",
+			c.Kind, len(current))
+	}
+	v, n := current[0], c.Spec.Names
 	root := cmp.Or(v.Schema.OpenAPIV3Schema, new(schema))
 	p := &page{anchors: map[string]bool{}}
 	p.heading(1, n.Kind+" API reference", n.Kind+" API reference")
@@ -150,6 +161,9 @@ func render(in []byte) ([]byte, error) {
 	p.heading(2, n.Kind, n.Kind)
 	p.printf("- API group: %s\n- Version: %s\n- apiVersion: %s\n", code(c.Spec.Group), code(v.Name),
 		code(c.Spec.Group+"/"+v.Name))
+	if len(deprecated) > 0 {
+		p.printf("- Deprecated, with the same fields: %s\n", codes(deprecated))
+	}
 	p.printf("- Kind: %s, and %s for a list\n", code(n.Kind), code(n.ListKind))
 	p.printf("- Resource: %s, singular %s, %s\n", code(n.Plural), code(n.Singular), strings.ToLower(c.Spec.Scope))
 	if len(n.ShortNames) > 0 {

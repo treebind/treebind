@@ -45,7 +45,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // treebindCounts are the numbers of Treebinds that the operator is measured with.
@@ -138,7 +138,7 @@ func measureOperator(t *testing.T, binary, image string, probes []*corev1.Probe,
 	if err := clientgoscheme.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	if err := treebindv1alpha1.AddToScheme(scheme); err != nil {
+	if err := treebindv1beta1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	c, err := client.New(config, client.Options{Scheme: scheme})
@@ -212,7 +212,7 @@ func reconciled(ctx context.Context, t *testing.T, c client.Client, count int) b
 		lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity == "" {
 		return false
 	}
-	treebinds, statefulSets := &treebindv1alpha1.TreebindList{}, &appsv1.StatefulSetList{}
+	treebinds, statefulSets := &treebindv1beta1.TreebindList{}, &appsv1.StatefulSetList{}
 	if err := c.List(ctx, treebinds, client.InNamespace(namespace)); err != nil {
 		t.Fatal(err)
 	}
@@ -240,19 +240,19 @@ func claim(i int) *corev1.PersistentVolumeClaim {
 }
 
 // treebind is a Treebind that syncs in both directions over ssh, as the sample does, with the defaults of the CRD.
-func treebind(i int) *treebindv1alpha1.Treebind {
-	return &treebindv1alpha1.Treebind{
+func treebind(i int) *treebindv1beta1.Treebind {
+	return &treebindv1beta1.Treebind{
 		ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("app-%d", i), Namespace: namespace},
-		Spec: treebindv1alpha1.TreebindSpec{
-			Repository: treebindv1alpha1.RepositorySpec{
+		Spec: treebindv1beta1.TreebindSpec{
+			Repository: treebindv1beta1.RepositorySpec{
 				URL: fmt.Sprintf("ssh://git@git.example.org/footprint/app-%d.git", i), Branch: "main",
-				Auth: &treebindv1alpha1.AuthSpec{
-					SSHKeySecretRef:        &treebindv1alpha1.KeySelector{Name: "deploy-key", Key: "id_ed25519"},
-					KnownHostsConfigMapRef: &treebindv1alpha1.KeySelector{Name: "known-hosts", Key: "known_hosts"},
+				Auth: &treebindv1beta1.AuthSpec{
+					SSHKeySecretRef:        &treebindv1beta1.KeySelector{Name: "deploy-key", Key: "id_ed25519"},
+					KnownHostsConfigMapRef: &treebindv1beta1.KeySelector{Name: "known-hosts", Key: "known_hosts"},
 				},
 			},
-			Target: treebindv1alpha1.TargetSpec{ClaimName: fmt.Sprintf("data-%d", i)},
-			Sync:   treebindv1alpha1.SyncSpec{Direction: treebindv1alpha1.SyncDirectionBidirectional},
+			Target: treebindv1beta1.TargetSpec{ClaimName: fmt.Sprintf("data-%d", i)},
+			Sync:   treebindv1beta1.SyncSpec{Direction: treebindv1beta1.SyncDirectionBidirectional},
 		},
 	}
 }

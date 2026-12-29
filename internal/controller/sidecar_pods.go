@@ -31,17 +31,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // sidecarNotReadyReasons are the reasons of Ready for a Treebind that runs its agent in the pods of the application when it
 // has no agent that runs: the ones that a volume that is not ready explains better (volumeNotReadyCondition).
-var sidecarNotReadyReasons = []string{treebindv1alpha1.ReasonNoAgentPod, treebindv1alpha1.ReasonSyncPodNotReady}
+var sidecarNotReadyReasons = []string{treebindv1beta1.ReasonNoAgentPod, treebindv1beta1.ReasonSyncPodNotReady}
 
 // refusedClaimReasons are the reasons of VolumeReady for a claim that the operator refuses, whatever pods use it
 // (volume_ready.go): a claim of ReadWriteOncePod is not one for a sidecar.
 var refusedClaimReasons = []string{
-	treebindv1alpha1.ReasonClaimNotFound, treebindv1alpha1.ReasonBlockVolume, treebindv1alpha1.ReasonReadOnlyClaim,
+	treebindv1beta1.ReasonClaimNotFound, treebindv1beta1.ReasonBlockVolume, treebindv1beta1.ReasonReadOnlyClaim,
 }
 
 // namedPodsInAMessage is how many pods a message names before it says how many more there are.
@@ -101,7 +101,7 @@ func classifySidecarPods(pods []corev1.Pod) sidecarPods {
 // readSidecarPods reads the pods of the Treebind's namespace that carry its label, past the cache: the operator may list
 // pods and not watch them (docs/rbac.md). A name that cannot be the value of a label labels no pod. Without a reader, as in a
 // test that makes none, it finds none.
-func (r *TreebindReconciler) readSidecarPods(ctx context.Context, treebind *treebindv1alpha1.Treebind) (sidecarPods, error) {
+func (r *TreebindReconciler) readSidecarPods(ctx context.Context, treebind *treebindv1beta1.Treebind) (sidecarPods, error) {
 	pods, err := listSidecarPods(ctx, r.APIReader, treebind)
 	if err != nil {
 		return sidecarPods{}, err
@@ -110,7 +110,7 @@ func (r *TreebindReconciler) readSidecarPods(ctx context.Context, treebind *tree
 }
 
 // listSidecarPods lists the pods of the Treebind's namespace that carry its label.
-func listSidecarPods(ctx context.Context, reader client.Reader, treebind *treebindv1alpha1.Treebind) ([]corev1.Pod, error) {
+func listSidecarPods(ctx context.Context, reader client.Reader, treebind *treebindv1beta1.Treebind) ([]corev1.Pod, error) {
 	if reader == nil || len(validation.IsValidLabelValue(treebind.Name)) > 0 {
 		return nil, nil
 	}
@@ -132,35 +132,35 @@ func listSidecarPods(ctx context.Context, reader client.Reader, treebind *treebi
 // this generation, or for a commit that was synced. It stays as it is after that, as the readiness of the sync pod does,
 // unless a step fails for a reason that waits for a person.
 func sidecarReadyCondition(
-	treebind *treebindv1alpha1.Treebind, found sidecarPods, synced *metav1.Condition,
+	treebind *treebindv1beta1.Treebind, found sidecarPods, synced *metav1.Condition,
 ) metav1.Condition {
 	condition := metav1.Condition{
-		Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse, ObservedGeneration: treebind.Generation,
+		Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse, ObservedGeneration: treebind.Generation,
 	}
 	running := fmt.Sprintf("%d of %d pods run the sync container", len(found.running), len(found.with))
 	why := notSynced(synced, treebind.Generation, "but")
 	switch {
 	case len(found.without) > 0:
-		condition.Reason = treebindv1alpha1.ReasonPodsWithoutSidecar
+		condition.Reason = treebindv1beta1.ReasonPodsWithoutSidecar
 		condition.Message = fmt.Sprintf("%s with the label %s=%s without a sync container, which a pod gets "+
 			"only when it is made: restart %s", podCount(len(found.without)), sidecarLabel(), treebind.Name,
 			namedPods(found.without))
 	case len(found.with) == 0:
-		condition.Reason = treebindv1alpha1.ReasonNoAgentPod
+		condition.Reason = treebindv1beta1.ReasonNoAgentPod
 		condition.Message = fmt.Sprintf("No pod of the namespace that has the label %s=%s is running. The sync agent runs "+
 			"as a container of such a pod", sidecarLabel(), treebind.Name)
 	case len(found.running) == 0:
-		condition.Reason = treebindv1alpha1.ReasonSyncPodNotReady
+		condition.Reason = treebindv1beta1.ReasonSyncPodNotReady
 		condition.Message = running
 	case syncFailureWaitsForPerson(synced, treebind.Spec.Sync.Direction, treebind.Generation):
-		condition.Reason = treebindv1alpha1.ReasonNotSynced
+		condition.Reason = treebindv1beta1.ReasonNotSynced
 		condition.Message = running + why
 	case !hasSynced(treebind, synced):
-		condition.Reason = treebindv1alpha1.ReasonSyncPodNotReady
+		condition.Reason = treebindv1beta1.ReasonSyncPodNotReady
 		condition.Message = running + cmp.Or(why, ", and none has synced yet")
 	default:
 		condition.Status = metav1.ConditionTrue
-		condition.Reason = treebindv1alpha1.ReasonSyncPodReady
+		condition.Reason = treebindv1beta1.ReasonSyncPodReady
 		condition.Message = running + why
 	}
 	return condition
@@ -168,7 +168,7 @@ func sidecarReadyCondition(
 
 // hasSynced says whether the agent of the Treebind has synced once: Synced is True for the generation of the spec, or a commit
 // was synced, which the status keeps whatever Synced says later.
-func hasSynced(treebind *treebindv1alpha1.Treebind, synced *metav1.Condition) bool {
+func hasSynced(treebind *treebindv1beta1.Treebind, synced *metav1.Condition) bool {
 	if treebind.Status.LastSyncedCommit != "" {
 		return true
 	}
@@ -199,7 +199,7 @@ func namedPods(names []string) string {
 //
 // A replacement for a change of the operator's own that the StatefulSet had under way is over with its pod, so its time is taken
 // away, which gives its place back to the others before that time is past (replacement.go).
-func (r *TreebindReconciler) stopSyncPod(ctx context.Context, treebind *treebindv1alpha1.Treebind, why string) error {
+func (r *TreebindReconciler) stopSyncPod(ctx context.Context, treebind *treebindv1beta1.Treebind, why string) error {
 	key := client.ObjectKey{Namespace: treebind.Namespace, Name: syncName(treebind)}
 	statefulSet := &appsv1.StatefulSet{}
 	if err := r.Get(ctx, key, statefulSet); err != nil {

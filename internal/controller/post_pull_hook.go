@@ -25,7 +25,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/notify"
 )
@@ -34,7 +34,7 @@ import (
 // and the Secret, as a file that it does not read.
 
 // postPullOf is the call that the Treebind asks for after a pull, or nil.
-func postPullOf(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.PostPullHookSpec {
+func postPullOf(treebind *treebindv1beta1.Treebind) *treebindv1beta1.PostPullHookSpec {
 	if treebind.Spec.Hooks == nil {
 		return nil
 	}
@@ -42,7 +42,7 @@ func postPullOf(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.PostPullH
 }
 
 // withPostPull adds what the agent needs for the call to its pieces, and nothing for a Treebind that asks for none.
-func withPostPull(pieces agentPieces, hook *treebindv1alpha1.PostPullHookSpec) (agentPieces, error) {
+func withPostPull(pieces agentPieces, hook *treebindv1beta1.PostPullHookSpec) (agentPieces, error) {
 	if hook == nil {
 		return pieces, nil
 	}
@@ -61,7 +61,7 @@ func withPostPull(pieces agentPieces, hook *treebindv1alpha1.PostPullHookSpec) (
 // postPullVolume is the volume with the credential of the call, or nil when it has none. It is optional, as the one of the webhook is
 // and for the same reason: a Secret that is not there, or has no such key, fails the call, which the condition says, and not the sync.
 // It is mounted as a directory, so that the kubelet updates the files when the Secret changes.
-func postPullVolume(auth *treebindv1alpha1.HookAuthSpec) *corev1.Volume {
+func postPullVolume(auth *treebindv1beta1.HookAuthSpec) *corev1.Volume {
 	if auth == nil {
 		return nil
 	}
@@ -84,7 +84,7 @@ func postPullVolume(auth *treebindv1alpha1.HookAuthSpec) *corev1.Volume {
 
 // postPullEnv is what the agent is told of the call. A setting that the Treebind does not have is left out, and the agent has the default
 // of the CRD for it.
-func postPullEnv(hook *treebindv1alpha1.PostPullHookSpec) ([]corev1.EnvVar, error) {
+func postPullEnv(hook *treebindv1beta1.PostPullHookSpec) ([]corev1.EnvVar, error) {
 	env := []corev1.EnvVar{
 		{Name: agentconfig.EnvHookService, Value: hook.Service.Name},
 		{Name: agentconfig.EnvHookPort, Value: strconv.Itoa(int(hook.Service.Port))},

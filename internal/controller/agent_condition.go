@@ -25,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/statusclient"
 )
 
@@ -58,10 +58,10 @@ type pollOutcome struct {
 // the keys did not get to the pod, is not the agent failing to answer, so it never
 // makes the condition True.
 func agentUnreachableCondition(
-	treebind *treebindv1alpha1.Treebind, outcome pollOutcome, previous *metav1.Condition, failingFor time.Duration,
+	treebind *treebindv1beta1.Treebind, outcome pollOutcome, previous *metav1.Condition, failingFor time.Duration,
 ) metav1.Condition {
 	condition := metav1.Condition{
-		Type:               treebindv1alpha1.ConditionAgentUnreachable,
+		Type:               treebindv1beta1.ConditionAgentUnreachable,
 		ObservedGeneration: treebind.Generation,
 	}
 	set := func(status metav1.ConditionStatus, reason, message string) metav1.Condition {
@@ -71,20 +71,20 @@ func agentUnreachableCondition(
 
 	failure := outcome.failure
 	if failure == nil {
-		return set(metav1.ConditionFalse, treebindv1alpha1.ReasonReportReceived, "The operator read the sync agent's report")
+		return set(metav1.ConditionFalse, treebindv1beta1.ReasonReportReceived, "The operator read the sync agent's report")
 	}
 
 	switch {
 	case failure.Kind == statusclient.KindNotRunning && sidecarMode(treebind):
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning, sidecarNotRunningMessage(treebind))
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning, sidecarNotRunningMessage(treebind))
 	case failure.Kind == statusclient.KindNotRunning:
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonAgentNotRunning,
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonAgentNotRunning,
 			"The name of the sync pod does not resolve, so the pod is probably not running yet; Ready says more")
 	case failure.Kind == statusclient.KindTokenUnavailable:
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonTokenUnavailable,
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonTokenUnavailable,
 			"The operator could not get a token for the sync agent; its log says why")
 	case failure.Kind == statusclient.KindTokenRefused && outcome.keysFailed:
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonKeysUnavailable, fmt.Sprintf(
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonKeysUnavailable, fmt.Sprintf(
 			"The operator could not put the cluster's public keys where the sync agent reads them, "+
 				"so the agent refuses its token; the operator's log says why, and the ConfigMap %s may be in the way",
 			statusKeysConfigMapName(treebind)))
@@ -92,7 +92,7 @@ func agentUnreachableCondition(
 
 	alreadyTrue := previous != nil && previous.Status == metav1.ConditionTrue
 	if !alreadyTrue && failingFor < statusUnreachableAfter {
-		return set(metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing, fmt.Sprintf(
+		return set(metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing, fmt.Sprintf(
 			"The last poll failed: %s. AgentUnreachable becomes True if the polls keep failing for %d minutes",
 			failure.Message, int(statusUnreachableAfter.Minutes())))
 	}
@@ -104,25 +104,25 @@ func agentUnreachableCondition(
 func reasonOf(kind statusclient.Kind) string {
 	switch kind {
 	case statusclient.KindConnectionFailed:
-		return treebindv1alpha1.ReasonConnectionFailed
+		return treebindv1beta1.ReasonConnectionFailed
 	case statusclient.KindTokenRefused:
-		return treebindv1alpha1.ReasonTokenRefused
+		return treebindv1beta1.ReasonTokenRefused
 	case statusclient.KindUnexpectedResponse:
-		return treebindv1alpha1.ReasonUnexpectedResponse
+		return treebindv1beta1.ReasonUnexpectedResponse
 	default:
-		return treebindv1alpha1.ReasonReportUnreadable
+		return treebindv1beta1.ReasonReportUnreadable
 	}
 }
 
 // unreachableMessage is the message of the condition when it is True: what failed and
 // what is the likeliest thing to check. A connection that fails to a sync pod whose
 // node is not ready, as Ready says, is the node and not a network policy (#267).
-func unreachableMessage(treebind *treebindv1alpha1.Treebind, failure *statusclient.Error) string {
+func unreachableMessage(treebind *treebindv1beta1.Treebind, failure *statusclient.Error) string {
 	what := capitalize(failure.Message)
 	switch failure.Kind {
 	case statusclient.KindConnectionFailed:
-		ready := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionReady)
-		if ready != nil && ready.Reason == treebindv1alpha1.ReasonSyncPodNodeNotReady {
+		ready := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionReady)
+		if ready != nil && ready.Reason == treebindv1beta1.ReasonSyncPodNodeNotReady {
 			return fmt.Sprintf("The operator cannot reach the sync agent: %s. The node of the sync pod is not ready: "+
 				"Ready names it and says what to do", failure.Message)
 		}

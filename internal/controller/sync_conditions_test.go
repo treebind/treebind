@@ -26,7 +26,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -108,8 +108,8 @@ const (
 )
 
 var (
-	bidirectional = treebindv1alpha1.SyncDirectionBidirectional
-	pullOnly      = treebindv1alpha1.SyncDirectionPull
+	bidirectional = treebindv1beta1.SyncDirectionBidirectional
+	pullOnly      = treebindv1beta1.SyncDirectionPull
 
 	// agreedAt is when the agent first saw the volume and the repository agree at the commit it reports.
 	agreedAt = time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
@@ -127,7 +127,7 @@ func failedCheck(name, reason string) status.Check {
 // place of the ones of the same name and the rest passed, except the Conflict check, which is skipped until a conflict
 // was resolved. A check whose name the direction does not have is added at the end. agreed is the commit of lastSynced,
 // and none when it is empty.
-func syncReport(direction treebindv1alpha1.SyncDirection, agreed string, given ...status.Check) *status.Report {
+func syncReport(direction treebindv1beta1.SyncDirection, agreed string, given ...status.Check) *status.Report {
 	names := []string{
 		preflight.CheckMount, preflight.CheckWritable, preflight.CheckGitDir, preflight.CheckPOSIX, app.CheckLock, app.CheckCheckout, app.CheckPull,
 	}
@@ -170,8 +170,8 @@ func syncReport(direction treebindv1alpha1.SyncDirection, agreed string, given .
 
 // syncTreebind returns a Treebind of the direction at syncGeneration, with the status.
 func syncTreebind(
-	direction treebindv1alpha1.SyncDirection, current treebindv1alpha1.TreebindStatus,
-) *treebindv1alpha1.Treebind {
+	direction treebindv1beta1.SyncDirection, current treebindv1beta1.TreebindStatus,
+) *treebindv1beta1.Treebind {
 	treebind := testTreebindWithGeneration(syncGeneration)
 	treebind.Spec.Sync.Direction = direction
 	treebind.Status = current
@@ -180,26 +180,26 @@ func syncTreebind(
 
 // agreedStatus is the status of a Treebind whose volume and repository agreed at the commit, with a Synced condition
 // that was written for another generation.
-func agreedStatus(commit string) treebindv1alpha1.TreebindStatus {
+func agreedStatus(commit string) treebindv1beta1.TreebindStatus {
 	agreed := metav1.NewTime(agreedAt.Add(-24 * time.Hour))
-	return treebindv1alpha1.TreebindStatus{
+	return treebindv1beta1.TreebindStatus{
 		LastSyncedCommit: commit,
 		LastSyncTime:     &agreed,
 		Conditions: []metav1.Condition{{
-			Type: treebindv1alpha1.ConditionSynced, Status: no, Reason: reasonFetchFailed, Message: "an older message",
+			Type: treebindv1beta1.ConditionSynced, Status: no, Reason: reasonFetchFailed, Message: "an older message",
 			ObservedGeneration: syncGeneration - 1, LastTransitionTime: agreed,
 		}},
 	}
 }
 
 // roundTrip returns the Treebind as the API server gives it back: through JSON, which keeps times in whole seconds.
-func roundTrip(t *testing.T, treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.Treebind {
+func roundTrip(t *testing.T, treebind *treebindv1beta1.Treebind) *treebindv1beta1.Treebind {
 	t.Helper()
 	data, err := json.Marshal(treebind)
 	if err != nil {
 		t.Fatalf("encoding the Treebind: %v", err)
 	}
-	stored := &treebindv1alpha1.Treebind{}
+	stored := &treebindv1beta1.Treebind{}
 	if err := json.Unmarshal(data, stored); err != nil {
 		t.Fatalf("decoding the Treebind: %v", err)
 	}
@@ -214,10 +214,10 @@ type wantCondition struct {
 
 type syncCase struct {
 	name      string
-	direction treebindv1alpha1.SyncDirection
+	direction treebindv1beta1.SyncDirection
 	// policy is spec.sync.conflictPolicy, which is followRemote when it is empty, as the CRD defaults it.
-	policy  treebindv1alpha1.ConflictPolicy
-	current treebindv1alpha1.TreebindStatus
+	policy  treebindv1beta1.ConflictPolicy
+	current treebindv1beta1.TreebindStatus
 	report  *status.Report
 	// unreachable is the status of AgentUnreachable after the poll, False when it is empty.
 	unreachable metav1.ConditionStatus
@@ -348,7 +348,7 @@ func syncCases() []syncCase {
 		{
 			name:      "a conflict resolved by followRemote says that the volume's commits are only on the volume",
 			direction: bidirectional,
-			policy:    treebindv1alpha1.ConflictPolicyFollowRemote,
+			policy:    treebindv1beta1.ConflictPolicyFollowRemote,
 			report: syncReport(bidirectional, commitOne,
 				checkOf(app.CheckConflict, preflight.Passed, reasonResolved)),
 			synced: inSyncAtOne, conflict: falseCondition(reasonResolved, msgResolvedFollowRemote), commit: commitOne,
@@ -356,7 +356,7 @@ func syncCases() []syncCase {
 		{
 			name:      "a conflict resolved by followLocal says that the repository's version is on the Git host",
 			direction: bidirectional,
-			policy:    treebindv1alpha1.ConflictPolicyFollowLocal,
+			policy:    treebindv1beta1.ConflictPolicyFollowLocal,
 			report: syncReport(bidirectional, commitOne,
 				checkOf(app.CheckConflict, preflight.Passed, reasonResolved)),
 			synced: inSyncAtOne, conflict: falseCondition(reasonResolved, msgResolvedFollowLocal), commit: commitOne,
@@ -645,8 +645,8 @@ func TestTheSyncConditionsForAReport(t *testing.T) {
 
 			got := syncStatusOf(treebind, tc.report, unreachable, tc.unreadFor, hashOfSpec)
 
-			expectCondition(t, treebindv1alpha1.ConditionSynced, got.synced, tc.synced)
-			expectCondition(t, treebindv1alpha1.ConditionConflict, got.conflict, tc.conflict)
+			expectCondition(t, treebindv1beta1.ConditionSynced, got.synced, tc.synced)
+			expectCondition(t, treebindv1beta1.ConditionConflict, got.conflict, tc.conflict)
 			if got.lastSyncedCommit != tc.commit {
 				t.Errorf("lastSyncedCommit = %q, want %q", got.lastSyncedCommit, tc.commit)
 			}
@@ -720,7 +720,7 @@ func TestLastSyncTimeIsWrittenInWholeSeconds(t *testing.T) {
 	agreedWithin := agreedAt.Add(123456789 * time.Nanosecond)
 	report := syncReport(bidirectional, commitOne)
 	report.LastSynced.Time = agreedWithin
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 
 	if !syncStatusOf(treebind, report, no, 0, hashOfSpec).apply(&treebind.Status) {
 		t.Fatalf("the first agreement changed nothing")
@@ -744,13 +744,13 @@ func TestLastSyncTimeIsWrittenInWholeSeconds(t *testing.T) {
 func TestAReportWithNoHashIsNotOfASpecWithNone(t *testing.T) {
 	report := syncReport(bidirectional, commitOne)
 	report.TemplateHash = ""
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 
 	got := syncStatusOf(treebind, report, no, 0, "")
 
 	outdatedSynced, outdatedConflict := bothUnknown(reasonOutdated, msgOutdated)
-	expectCondition(t, treebindv1alpha1.ConditionSynced, got.synced, outdatedSynced)
-	expectCondition(t, treebindv1alpha1.ConditionConflict, got.conflict, outdatedConflict)
+	expectCondition(t, treebindv1beta1.ConditionSynced, got.synced, outdatedSynced)
+	expectCondition(t, treebindv1beta1.ConditionConflict, got.conflict, outdatedConflict)
 	if got.lastSyncedCommit != "" {
 		t.Errorf("lastSyncedCommit = %q from a report of no known template, want none written", got.lastSyncedCommit)
 	}
@@ -772,7 +772,7 @@ func TestTheMessagesStayWhileTheCauseStays(t *testing.T) {
 		failedCheck(app.CheckPush, reasonPushRejected), failedCheck(app.CheckConflict, reasonTooManyCommits))
 	restarted.StartedAt = agreedAt.Add(3 * time.Hour)
 
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	made := syncStatusOf(treebind, first, no, 0, hashOfSpec)
 	made.apply(&treebind.Status)
 	for _, report := range []*status.Report{later, restarted} {
@@ -841,13 +841,13 @@ func TestTheTypeOfTheFileSystemOfAReport(t *testing.T) {
 		{"an agent that has not answered for long", nil, metav1.ConditionTrue, before},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			treebind := syncTreebind(pullOnly, treebindv1alpha1.TreebindStatus{
-				Volume: &treebindv1alpha1.VolumeStatus{Driver: csiDriver, FSType: before},
+			treebind := syncTreebind(pullOnly, treebindv1beta1.TreebindStatus{
+				Volume: &treebindv1beta1.VolumeStatus{Driver: csiDriver, FSType: before},
 			})
 
 			syncStatusOf(treebind, tc.report, tc.unreachable, 0, hashOfSpec).apply(&treebind.Status)
 
-			want := treebindv1alpha1.VolumeStatus{Driver: csiDriver, FSType: tc.want}
+			want := treebindv1beta1.VolumeStatus{Driver: csiDriver, FSType: tc.want}
 			if got := treebind.Status.Volume; got == nil || !reflect.DeepEqual(*got, want) {
 				t.Errorf("status.volume is %+v, want %+v", got, want)
 			}
@@ -859,8 +859,8 @@ func TestTheTypeOfTheFileSystemOfAReport(t *testing.T) {
 // syncs in both directions, and takes nothing that the CRD would not take.
 func TestHowTheLocalChangesAreFoundOfAReport(t *testing.T) {
 	half := &metav1.Duration{Duration: 30 * time.Second}
-	before := treebindv1alpha1.VolumeStatus{Driver: csiDriver, ScanInterval: half, FileEvents: status.EventsAll}
-	found := func(direction treebindv1alpha1.SyncDirection, seconds int64, events string) *status.Report {
+	before := treebindv1beta1.VolumeStatus{Driver: csiDriver, ScanInterval: half, FileEvents: status.EventsAll}
+	found := func(direction treebindv1beta1.SyncDirection, seconds int64, events string) *status.Report {
 		report := syncReport(direction, commitOne)
 		report.LocalChanges = &status.LocalChanges{ScanIntervalSeconds: seconds, FileEvents: events}
 		return report
@@ -869,27 +869,27 @@ func TestHowTheLocalChangesAreFoundOfAReport(t *testing.T) {
 	outdated.TemplateHash = hashOfBefore
 	for _, tc := range []struct {
 		name      string
-		direction treebindv1alpha1.SyncDirection
+		direction treebindv1beta1.SyncDirection
 		report    *status.Report
-		want      treebindv1alpha1.VolumeStatus
+		want      treebindv1beta1.VolumeStatus
 	}{
-		{"a report that says it", bidirectional, found(bidirectional, 120, status.EventsThisNodeOnly), treebindv1alpha1.VolumeStatus{
+		{"a report that says it", bidirectional, found(bidirectional, 120, status.EventsThisNodeOnly), treebindv1beta1.VolumeStatus{
 			Driver: csiDriver, ScanInterval: &metav1.Duration{Duration: 2 * time.Minute}, FileEvents: status.EventsThisNodeOnly,
 		}},
 		{"a report without it, as of an agent of an earlier release", bidirectional, syncReport(bidirectional, commitOne), before},
 		{"an interval below zero", bidirectional, found(bidirectional, -5, status.EventsAll), before},
 		{"an interval of more than a day", bidirectional, found(bidirectional, 86401, status.EventsAll), before},
-		{"events that this release does not know", bidirectional, found(bidirectional, 60, "Sometimes"), treebindv1alpha1.VolumeStatus{
+		{"events that this release does not know", bidirectional, found(bidirectional, 60, "Sometimes"), treebindv1beta1.VolumeStatus{
 			Driver: csiDriver, ScanInterval: &metav1.Duration{Duration: time.Minute}, FileEvents: status.EventsAll,
 		}},
-		{"an interval that is not taken, with events that are", bidirectional, found(bidirectional, 0, status.EventsNone), treebindv1alpha1.VolumeStatus{
+		{"an interval that is not taken, with events that are", bidirectional, found(bidirectional, 0, status.EventsNone), treebindv1beta1.VolumeStatus{
 			Driver: csiDriver, ScanInterval: half, FileEvents: status.EventsNone,
 		}},
 		{"a report of the template before", bidirectional, outdated, before},
 		{"no report", bidirectional, nil, before},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			treebind := syncTreebind(tc.direction, treebindv1alpha1.TreebindStatus{Volume: before.DeepCopy()})
+			treebind := syncTreebind(tc.direction, treebindv1beta1.TreebindStatus{Volume: before.DeepCopy()})
 
 			syncStatusOf(treebind, tc.report, no, 0, hashOfSpec).apply(&treebind.Status)
 
@@ -905,7 +905,7 @@ func TestHowTheLocalChangesAreFoundOfAReport(t *testing.T) {
 
 // A Treebind that was changed to only pull has neither field once the reconcile has seen the spec, whatever its sync pod does.
 func TestAPullOnlyTreebindHasNoLocalChangesInItsStatusVolume(t *testing.T) {
-	treebind := syncTreebind(pullOnly, treebindv1alpha1.TreebindStatus{Volume: &treebindv1alpha1.VolumeStatus{
+	treebind := syncTreebind(pullOnly, treebindv1beta1.TreebindStatus{Volume: &treebindv1beta1.VolumeStatus{
 		ScanInterval: &metav1.Duration{Duration: time.Minute}, FileEvents: status.EventsNone,
 	}})
 
@@ -918,7 +918,7 @@ func TestAPullOnlyTreebindHasNoLocalChangesInItsStatusVolume(t *testing.T) {
 	if dropLocalChangesOfPull(treebind) {
 		t.Error("the status was changed again")
 	}
-	both := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{Volume: &treebindv1alpha1.VolumeStatus{FileEvents: status.EventsAll}})
+	both := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{Volume: &treebindv1beta1.VolumeStatus{FileEvents: status.EventsAll}})
 	if dropLocalChangesOfPull(both) || both.Status.Volume.FileEvents != status.EventsAll {
 		t.Errorf("a Treebind that syncs in both directions lost them: %+v", both.Status.Volume)
 	}
@@ -929,7 +929,7 @@ func TestTheReconcileKeepsHowTheLocalChangesAreFound(t *testing.T) {
 	for phase, kept := range map[corev1.PersistentVolumeClaimPhase]bool{corev1.ClaimBound: true, corev1.ClaimPending: false} {
 		claim := claimWith(corev1.ReadWriteOnce)
 		claim.phase = phase
-		current := &treebindv1alpha1.TreebindStatus{Volume: &treebindv1alpha1.VolumeStatus{
+		current := &treebindv1beta1.TreebindStatus{Volume: &treebindv1beta1.VolumeStatus{
 			ScanInterval: &metav1.Duration{Duration: time.Minute}, FileEvents: status.EventsNone,
 		}}
 
@@ -944,12 +944,12 @@ func TestTheReconcileKeepsHowTheLocalChangesAreFound(t *testing.T) {
 // The poll writes the status only when the type is another, and never makes a status.volume: it is there while the claim
 // is, by the reconcile of the spec.
 func TestApplyWritesTheTypeOfTheFileSystemIntoAStatusVolumeThatIsThere(t *testing.T) {
-	treebind := syncTreebind(pullOnly, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(pullOnly, treebindv1beta1.TreebindStatus{})
 	if (syncStatus{fsType: fsNFS4}).apply(&treebind.Status) || treebind.Status.Volume != nil {
 		t.Errorf("the poll made status.volume %+v", treebind.Status.Volume)
 	}
 
-	treebind.Status.Volume = &treebindv1alpha1.VolumeStatus{}
+	treebind.Status.Volume = &treebindv1beta1.VolumeStatus{}
 	if !(syncStatus{fsType: fsNFS4}).apply(&treebind.Status) || treebind.Status.Volume.FSType != fsNFS4 {
 		t.Errorf("the type was not written: %+v", treebind.Status.Volume)
 	}
@@ -962,7 +962,7 @@ func TestApplyWritesTheTypeOfTheFileSystemIntoAStatusVolumeThatIsThere(t *testin
 }
 
 func TestWhichReasonsWaitForTheRepository(t *testing.T) {
-	healing := map[treebindv1alpha1.SyncDirection][]string{
+	healing := map[treebindv1beta1.SyncDirection][]string{
 		pullOnly:      {reasonFetchFailed, reasonPushFailed},
 		bidirectional: {reasonFetchFailed, reasonPushFailed, reasonNonFastForward, reasonBlocked},
 	}

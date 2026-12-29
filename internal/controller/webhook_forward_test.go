@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/statusclient"
 	"github.com/treebind/treebind/internal/webhookreceiver"
@@ -111,7 +111,7 @@ func forwarderOf(agents AgentDeliverer, objects ...client.Object) *WebhookForwar
 	return &WebhookForwarder{Agents: agents, APIReader: fake.NewClientBuilder().WithScheme(testScheme).WithObjects(objects...).Build()}
 }
 
-func syncPodTreebind() *treebindv1alpha1.Treebind { return newTreebind(testTreebindName) }
+func syncPodTreebind() *treebindv1beta1.Treebind { return newTreebind(testTreebindName) }
 
 func TestADeliveryIsGivenToTheAgentOfTheSyncPodWithTheAudienceOfTheTreebind(t *testing.T) {
 	agents := &deliveringAgents{answers: map[string]func(context.Context) (*statusclient.DeliveryAnswer, error){"": answerWith(http.StatusAccepted, "")}}

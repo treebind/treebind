@@ -43,7 +43,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -60,7 +60,7 @@ func appSelector() *metav1.LabelSelector {
 	return &metav1.LabelSelector{MatchLabels: map[string]string{appLabelKey: appLabelValue}}
 }
 
-func treebindBesideItsApplication() *treebindv1alpha1.Treebind {
+func treebindBesideItsApplication() *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Placement.AppSelector = appSelector()
 	return treebind
@@ -103,7 +103,7 @@ func besideTheApplication() *corev1.Affinity {
 }
 
 func statefulSetFor(
-	t *testing.T, treebind *treebindv1alpha1.Treebind, claimModes ...corev1.PersistentVolumeAccessMode,
+	t *testing.T, treebind *treebindv1beta1.Treebind, claimModes ...corev1.PersistentVolumeAccessMode,
 ) *appsv1.StatefulSet {
 	t.Helper()
 	statefulSet, err := desiredStatefulSet(treebind,
@@ -177,7 +177,7 @@ func TestTheAffinityNeverMatchesASyncPod(t *testing.T) {
 			treebind := newTreebind(testTreebindName)
 			treebind.Spec.Placement.AppSelector = &tt.selector
 			if tt.agentLabels != nil {
-				treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Labels: tt.agentLabels}
+				treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Labels: tt.agentLabels}
 			}
 
 			template := statefulSetFor(t, treebind, corev1.ReadWriteOnce).Spec.Template
@@ -245,13 +245,13 @@ func TestReadySaysThatAPendingSyncPodWaitsForTheApplication(t *testing.T) {
 			pod.Spec.Affinity = tt.podOf.Spec.Template.Spec.Affinity
 			reconciler := &TreebindReconciler{APIReader: &podReader{pod: pod}}
 			notReady := metav1.Condition{
-				Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse,
-				Reason: treebindv1alpha1.ReasonSyncPodNotReady, Message: messageNoPodReady,
+				Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse,
+				Reason: treebindv1beta1.ReasonSyncPodNotReady, Message: messageNoPodReady,
 			}
 
 			got := reconciler.whySyncPodNotReady(context.Background(), tt.template, notReady)
 
-			assertReady(t, got, metav1.ConditionFalse, treebindv1alpha1.ReasonSyncPodUnschedulable, tt.want)
+			assertReady(t, got, metav1.ConditionFalse, treebindv1beta1.ReasonSyncPodUnschedulable, tt.want)
 		})
 	}
 }
@@ -389,17 +389,17 @@ var _ = Describe("The placement of the sync pod", func() {
 	}
 	condition := func(conditionType string) *metav1.Condition {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		return meta.FindStatusCondition(got.Status.Conditions, conditionType)
 	}
 	ready := func() *metav1.Condition {
 		GinkgoHelper()
-		return condition(treebindv1alpha1.ConditionReady)
+		return condition(treebindv1beta1.ConditionReady)
 	}
 	volumeReady := func() *metav1.Condition {
 		GinkgoHelper()
-		return condition(treebindv1alpha1.ConditionVolumeReady)
+		return condition(treebindv1beta1.ConditionVolumeReady)
 	}
 	// makeReady gives the StatefulSet a ready pod, so that Ready is True.
 	makeReady := func() {
@@ -427,9 +427,9 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, syncKey, &corev1.Service{}))).To(BeTrue(), "a Service was made")
 	}
 	// volumeStatus is status.volume of the Treebind.
-	volumeStatus := func() *treebindv1alpha1.VolumeStatus {
+	volumeStatus := func() *treebindv1beta1.VolumeStatus {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		return got.Status.Volume
 	}
@@ -446,10 +446,10 @@ var _ = Describe("The placement of the sync pod", func() {
 	// reportSynced writes Synced as the status poller does, for the generation of the Treebind.
 	reportSynced := func(status metav1.ConditionStatus, reason string) {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		meta.SetStatusCondition(&got.Status.Conditions, metav1.Condition{
-			Type: treebindv1alpha1.ConditionSynced, Status: status, Reason: reason, Message: "as the poller writes it",
+			Type: treebindv1beta1.ConditionSynced, Status: status, Reason: reason, Message: "as the poller writes it",
 			ObservedGeneration: got.Generation,
 		})
 		Expect(k8sClient.Status().Update(ctx, got)).To(Succeed())
@@ -472,7 +472,7 @@ var _ = Describe("The placement of the sync pod", func() {
 	AfterEach(func() {
 		sync := metav1.ObjectMeta{Name: syncKey.Name, Namespace: syncKey.Namespace}
 		for _, object := range []client.Object{
-			&treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
+			&treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
 			&appsv1.StatefulSet{ObjectMeta: sync},
 			&corev1.Service{ObjectMeta: sync},
 			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name + "-sync-keys", Namespace: namespace}},
@@ -512,7 +512,7 @@ var _ = Describe("The placement of the sync pod", func() {
 			Expect(volumeReady().Reason).To(Equal(reason))
 			Expect(volumeReady().Message).To(And(ContainSubstring(claimName), ContainSubstring(says)))
 			Expect(ready().Status).To(Equal(metav1.ConditionFalse))
-			Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonVolumeNotReady))
+			Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonVolumeNotReady))
 			Expect(ready().Message).To(Equal("No sync pod is made while VolumeReady is False: " + reason))
 			Expect(result.RequeueAfter).To(BeNumerically("<=", syncPodRecheck*6/5),
 				"nothing watches the claim, so the pass has to be asked for again soon")
@@ -522,14 +522,14 @@ var _ = Describe("The placement of the sync pod", func() {
 			noSyncObjects()
 			Expect(recorded()).To(BeEmpty(), "a pass that finds what the last one found records no event")
 		},
-		Entry("ReadOnlyMany alone", corev1.ReadOnlyMany, nil, treebindv1alpha1.ReasonReadOnlyClaim,
+		Entry("ReadOnlyMany alone", corev1.ReadOnlyMany, nil, treebindv1beta1.ReasonReadOnlyClaim,
 			string(corev1.ReadOnlyMany)),
 		Entry("ReadOnlyMany alone, with appSelector", corev1.ReadOnlyMany, appSelector(),
-			treebindv1alpha1.ReasonReadOnlyClaim, string(corev1.ReadOnlyMany)),
-		Entry("ReadWriteOncePod alone", corev1.ReadWriteOncePod, nil, treebindv1alpha1.ReasonReadWriteOncePodClaim,
+			treebindv1beta1.ReasonReadOnlyClaim, string(corev1.ReadOnlyMany)),
+		Entry("ReadWriteOncePod alone", corev1.ReadWriteOncePod, nil, treebindv1beta1.ReasonReadWriteOncePodClaim,
 			"spec.placement.mode sidecar"),
 		Entry("ReadWriteOncePod, with appSelector", corev1.ReadWriteOncePod, appSelector(),
-			treebindv1alpha1.ReasonReadWriteOncePodClaim, "spec.placement.mode sidecar"),
+			treebindv1beta1.ReasonReadWriteOncePodClaim, "spec.placement.mode sidecar"),
 	)
 
 	// The kubelet does not start a pod that mounts a claim of volumeMode Block through volumeMounts, as the sync pod would.
@@ -542,7 +542,7 @@ var _ = Describe("The placement of the sync pod", func() {
 
 			noSyncObjects()
 			Expect(volumeReady().Status).To(Equal(metav1.ConditionFalse))
-			Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonBlockVolume))
+			Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonBlockVolume))
 			Expect(volumeReady().Message).To(And(ContainSubstring(claimName), ContainSubstring(asksForBlock),
 				ContainSubstring("volumeMode Filesystem")))
 			Expect(ready().Status).To(Equal(metav1.ConditionFalse))
@@ -550,7 +550,7 @@ var _ = Describe("The placement of the sync pod", func() {
 			Expect(result.RequeueAfter).To(BeNumerically("<=", syncPodRecheck*6/5),
 				"nothing watches the claim, so the pass has to be asked for again soon")
 			Expect(recorded()).To(ConsistOf(HavePrefix("Warning BlockVolume VolumeReady is False: The claim")))
-			Expect(volumeStatus()).To(Equal(&treebindv1alpha1.VolumeStatus{
+			Expect(volumeStatus()).To(Equal(&treebindv1beta1.VolumeStatus{
 				AccessModes: []corev1.PersistentVolumeAccessMode{accessMode},
 			}), "a claim that is refused is described too")
 
@@ -575,7 +575,7 @@ var _ = Describe("The placement of the sync pod", func() {
 
 		statefulSet()
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionFalse))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonBlockVolume))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonBlockVolume))
 		Expect(volumeReady().Message).NotTo(ContainSubstring("does not stop a sync that runs"),
 			"no sync ran on such a claim")
 		Expect(volumeReady().Message).To(ContainSubstring("their sync pod cannot start on such a claim"))
@@ -588,8 +588,8 @@ var _ = Describe("The placement of the sync pod", func() {
 		result := reconcileOnce()
 
 		noSyncObjects()
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonClaimNotFound))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonVolumeNotReady))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonClaimNotFound))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonVolumeNotReady))
 		Expect(result.RequeueAfter).To(BeNumerically("<=", syncPodRecheck*6/5),
 			"nothing watches the claim, so the pass has to be asked for again soon")
 
@@ -598,8 +598,8 @@ var _ = Describe("The placement of the sync pod", func() {
 
 		Expect(affinity()).To(BeNil())
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionUnknown))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonAwaitingAgentReport))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonSyncPodNotReady))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonAwaitingAgentReport))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonSyncPodNotReady))
 
 		deleteClaim()
 		createClaim(corev1.ReadWriteOnce)
@@ -614,7 +614,7 @@ var _ = Describe("The placement of the sync pod", func() {
 
 		reconcileOnce()
 
-		Expect(volumeStatus()).To(Equal(&treebindv1alpha1.VolumeStatus{
+		Expect(volumeStatus()).To(Equal(&treebindv1beta1.VolumeStatus{
 			AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce, corev1.ReadOnlyMany},
 			StorageClassName: new("fast"),
 		}), "a claim that is not bound has no capacity")
@@ -630,7 +630,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(described.Capacity.String()).To(Equal("2Gi"))
 
 		// The status poller writes fsType from the report of the agent, as here, and the passes keep it.
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		treebind.Status.Volume.FSType = "ext4"
 		Expect(k8sClient.Status().Update(ctx, treebind)).To(Succeed())
@@ -644,7 +644,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
 
 		Expect(err).To(HaveOccurred())
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonClaimUnreadable), "the pass wrote the status")
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonClaimUnreadable), "the pass wrote the status")
 		Expect(volumeStatus()).To(Equal(described), "a read that failed took away what was found")
 
 		reader.err = nil
@@ -658,7 +658,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		deleteClaim()
 		reconcileOnce()
 
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonClaimNotFound))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonClaimNotFound))
 		Expect(volumeStatus()).To(BeNil(), "a claim that is gone is still described")
 	})
 
@@ -708,7 +708,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(described.Driver).To(Equal(csiDriver), "a bound claim names the CSI driver of its volume")
 		Expect(described.Capacity).NotTo(BeNil())
 		Expect(described.Capacity.String()).To(Equal("1Gi"))
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		written := treebind.ResourceVersion
 		reconcileOnce()
@@ -727,7 +727,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(recorded()).To(BeEmpty())
 		deleteClaim()
 		createClaim(corev1.ReadWriteOncePod)
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 45 * time.Second}
 		Expect(k8sClient.Update(ctx, treebind)).To(Succeed())
@@ -737,7 +737,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(agentEnvironmentOf(statefulSet().Spec.Template.Spec.Containers[0])).To(
 			HaveKeyWithValue(agentconfig.EnvSyncInterval, "45s"), "the template is not updated")
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionFalse))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonReadWriteOncePodClaim))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonReadWriteOncePodClaim))
 		Expect(volumeReady().Message).To(ContainSubstring("kept and updated, so that an upgrade does not stop"))
 		Expect(recorded()).To(ConsistOf(HavePrefix("Warning ReadWriteOncePodClaim VolumeReady is False: The claim")))
 
@@ -750,23 +750,23 @@ var _ = Describe("The placement of the sync pod", func() {
 		createClaim(corev1.ReadWriteOnce)
 		createTreebind(nil)
 		reconcileOnce()
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonAwaitingAgentReport))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonAwaitingAgentReport))
 
-		reportSynced(metav1.ConditionFalse, treebindv1alpha1.ReasonNoAtomicRename)
+		reportSynced(metav1.ConditionFalse, treebindv1beta1.ReasonNoAtomicRename)
 		reconcileOnce()
 
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionFalse))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonNoAtomicRename))
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonVolumeNotReady))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonNoAtomicRename))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonVolumeNotReady))
 		Expect(ready().Message).To(Equal("0 of 1 sync pods ready, and VolumeReady is False: NoAtomicRename"))
 		Expect(recorded()).To(ConsistOf(HavePrefix("Warning NoAtomicRename VolumeReady is False: ")))
 
-		reportSynced(metav1.ConditionTrue, treebindv1alpha1.ReasonInSync)
+		reportSynced(metav1.ConditionTrue, treebindv1beta1.ReasonInSync)
 		makeReady()
 		reconcileOnce()
 
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionTrue))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonVolumeChecked))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonVolumeChecked))
 		Expect(ready().Status).To(Equal(metav1.ConditionTrue))
 		Expect(recorded()).To(ConsistOf(HavePrefix("Normal VolumeChecked VolumeReady is True: ")))
 	})
@@ -780,7 +780,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		Expect(reader.claims).To(Equal(1))
 		Expect(affinity()).To(BeNil())
 
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		treebind.Spec.Placement.AppSelector = appSelector()
 		Expect(k8sClient.Update(ctx, treebind)).To(Succeed())
@@ -801,7 +801,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		none := int32(0)
 		scaled.Spec.Replicas = &none
 		Expect(k8sClient.Update(ctx, scaled)).To(Succeed())
-		treebind := &treebindv1alpha1.Treebind{}
+		treebind := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 45 * time.Second}
 		Expect(k8sClient.Update(ctx, treebind)).To(Succeed())
@@ -835,7 +835,7 @@ var _ = Describe("The placement of the sync pod", func() {
 			Expect(statefulSet().ResourceVersion).To(Equal(written), "a pass with nothing to change writes nothing")
 
 			Expect(changeWhileTheClaimCannotBeRead(readError)).To(MatchError(readError))
-			Expect(ready().Reason).NotTo(Equal(treebindv1alpha1.ReasonReconcileFailed))
+			Expect(ready().Reason).NotTo(Equal(treebindv1beta1.ReasonReconcileFailed))
 		},
 		Entry("too many requests", apierrors.NewTooManyRequests("slow down", 1)),
 		Entry("an internal error", apierrors.NewInternalError(errors.New("etcd leader changed"))),
@@ -853,7 +853,7 @@ var _ = Describe("The placement of the sync pod", func() {
 		err := changeWhileTheClaimCannotBeRead(forbidden)
 
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "got %v", err)
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 		Expect(ready().Message).To(And(
 			ContainSubstring("PersistentVolumeClaim "+namespace+"/"+claimName), ContainSubstring("forbidden")))
 	})
@@ -867,9 +867,9 @@ var _ = Describe("The placement of the sync pod", func() {
 
 		Expect(apierrors.IsTooManyRequests(err)).To(BeTrue(), "got %v", err)
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, syncKey, &appsv1.StatefulSet{}))).To(BeTrue())
-		Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+		Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 		Expect(volumeReady().Status).To(Equal(metav1.ConditionUnknown))
-		Expect(volumeReady().Reason).To(Equal(treebindv1alpha1.ReasonClaimUnreadable))
+		Expect(volumeReady().Reason).To(Equal(treebindv1beta1.ReasonClaimUnreadable))
 	})
 
 	DescribeTable("says in Ready that a selector is one that Kubernetes does not take, whatever the claim",
@@ -880,7 +880,7 @@ var _ = Describe("The placement of the sync pod", func() {
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
 
 			Expect(err).To(HaveOccurred())
-			Expect(ready().Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+			Expect(ready().Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 			Expect(ready().Message).To(And(ContainSubstring("spec.placement.appSelector"), ContainSubstring("Matches")))
 			Expect(apierrors.IsNotFound(k8sClient.Get(ctx, syncKey, &appsv1.StatefulSet{}))).To(BeTrue())
 		},

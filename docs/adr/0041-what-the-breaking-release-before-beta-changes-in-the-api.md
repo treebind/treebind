@@ -15,6 +15,7 @@
 - Extended by: [0069](0069-a-repository-is-never-reached-over-plain-http.md), which decides that plain `http://` is never
   allowed and refuses it in the API now
 - Extended by: [0118](0118-the-api-group-is-treebind-github-io.md), which names the group
+- Superseded in part by: [0120](0120-v1beta1-is-served-beside-v1alpha1-which-stays-stored-for-one-more-minor-release.md), which serves `v1beta1` and keeps `v1alpha1` as the stored version for one more minor release
 
 ## Context
 

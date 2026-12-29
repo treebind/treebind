@@ -24,7 +24,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // podChange is what the sidecar adds to a pod. It is kept apart from the pod so that the webhook can say it as a patch that
@@ -62,7 +62,7 @@ func (c podChange) apply(pod *corev1.Pod) {
 // injectSidecar adds the agent of the Treebind to the pod of the application. It returns the reason in words when it
 // leaves the pod as it was, for a warning that says why the pod has no sidecar. The error is one of the operator and not of
 // the pod: the parts of the sidecar could not be made.
-func injectSidecar(pod *corev1.Pod, treebind *treebindv1alpha1.Treebind, agent agentSettings) (declined string, err error) {
+func injectSidecar(pod *corev1.Pod, treebind *treebindv1beta1.Treebind, agent agentSettings) (declined string, err error) {
 	change, declined, err := planSidecar(pod, treebind, agent)
 	if declined != "" || err != nil {
 		return declined, err
@@ -81,7 +81,7 @@ func injectSidecar(pod *corev1.Pod, treebind *treebindv1alpha1.Treebind, agent a
 // A pod that the kubelet or the API server would not take with the sidecar in it is declined, since the sidecar must never keep
 // the application from starting (R-45): one on Windows, one that runs as root where the agent does not, one that takes the claim
 // as a block device or read-only, and one whose containers use the status port of the sidecar.
-func planSidecar(pod *corev1.Pod, treebind *treebindv1alpha1.Treebind, agent agentSettings) (change podChange, declined string, err error) {
+func planSidecar(pod *corev1.Pod, treebind *treebindv1beta1.Treebind, agent agentSettings) (change podChange, declined string, err error) {
 	if hasSidecar(pod) {
 		return podChange{}, "", nil
 	}
@@ -121,7 +121,7 @@ func planSidecar(pod *corev1.Pod, treebind *treebindv1alpha1.Treebind, agent age
 }
 
 // podNotServed returns why a pod cannot have the sidecar whatever the parts are, or "" when it can.
-func podNotServed(pod *corev1.Pod, treebind *treebindv1alpha1.Treebind, claimVolume string) string {
+func podNotServed(pod *corev1.Pod, treebind *treebindv1beta1.Treebind, claimVolume string) string {
 	switch {
 	case pod.Spec.HostNetwork:
 		return "the pod uses the network of its node (hostNetwork), which the operator cannot ask the agent through"

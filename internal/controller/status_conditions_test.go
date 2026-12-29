@@ -39,7 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The reasons the status poller will give Synced and Conflict. The reconciler
@@ -60,7 +60,7 @@ const (
 // syncedCondition is a Synced condition as the status poller writes it, of the given generation of the Treebind.
 func syncedCondition(status metav1.ConditionStatus, reason string, generation int64) *metav1.Condition {
 	return &metav1.Condition{
-		Type: treebindv1alpha1.ConditionSynced, Status: status, Reason: reason, ObservedGeneration: generation,
+		Type: treebindv1beta1.ConditionSynced, Status: status, Reason: reason, ObservedGeneration: generation,
 	}
 }
 
@@ -77,66 +77,66 @@ func TestReadyCondition(t *testing.T) {
 	}{
 		{
 			name:       "no ready pod and no Synced condition",
-			wantStatus: metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			wantStatus: metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 		{
 			name:       "no ready pod and Synced Unknown",
-			synced:     syncedCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, treebindGeneration),
-			wantStatus: metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			synced:     syncedCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, treebindGeneration),
+			wantStatus: metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 		{
 			name:       "no ready pod and Synced True",
 			synced:     syncedCondition(metav1.ConditionTrue, reasonInSync, treebindGeneration),
-			wantStatus: metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			wantStatus: metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 		{
 			name:       "no ready pod and Synced False keeps the pod as the reason",
 			synced:     syncedCondition(metav1.ConditionFalse, reasonSyncFailed, treebindGeneration),
-			wantStatus: metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			wantStatus: metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 		{
 			name:          "a ready pod and no Synced condition",
 			readyReplicas: 1,
-			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1alpha1.ReasonSyncPodReady,
+			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1beta1.ReasonSyncPodReady,
 			wantMessage: messagePodReady,
 		},
 		{
 			name:          "a ready pod and Synced Unknown",
 			readyReplicas: 1,
-			synced:        syncedCondition(metav1.ConditionUnknown, treebindv1alpha1.ReasonAwaitingAgentReport, treebindGeneration),
-			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1alpha1.ReasonSyncPodReady,
+			synced:        syncedCondition(metav1.ConditionUnknown, treebindv1beta1.ReasonAwaitingAgentReport, treebindGeneration),
+			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1beta1.ReasonSyncPodReady,
 			wantMessage: messagePodReady,
 		},
 		{
 			name:          "a ready pod and Synced True",
 			readyReplicas: 1,
 			synced:        syncedCondition(metav1.ConditionTrue, reasonInSync, treebindGeneration),
-			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1alpha1.ReasonSyncPodReady,
+			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1beta1.ReasonSyncPodReady,
 			wantMessage: messagePodReady,
 		},
 		{
 			name:          "a ready pod and Synced False names the reason of Synced",
 			readyReplicas: 1,
 			synced:        syncedCondition(metav1.ConditionFalse, reasonSyncFailed, treebindGeneration),
-			wantStatus:    metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonNotSynced,
+			wantStatus:    metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonNotSynced,
 			wantMessage: "1 of 1 sync pods ready, but Synced is False: SyncFailed",
 		},
 		{
 			name:          "a ready pod and Synced False for another reason that waits for a person",
 			readyReplicas: 1,
-			synced:        syncedCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonNotWritable, treebindGeneration),
-			wantStatus:    metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonNotSynced,
+			synced:        syncedCondition(metav1.ConditionFalse, treebindv1beta1.ReasonNotWritable, treebindGeneration),
+			wantStatus:    metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonNotSynced,
 			wantMessage: "1 of 1 sync pods ready, but Synced is False: NotWritable",
 		},
 		{
 			name:          "a ready pod and Synced False for a reason that waits for the repository, which is named all the same",
 			readyReplicas: 1,
-			synced:        syncedCondition(metav1.ConditionFalse, treebindv1alpha1.ReasonFetchFailed, treebindGeneration),
-			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1alpha1.ReasonSyncPodReady,
+			synced:        syncedCondition(metav1.ConditionFalse, treebindv1beta1.ReasonFetchFailed, treebindGeneration),
+			wantStatus:    metav1.ConditionTrue, wantReason: treebindv1beta1.ReasonSyncPodReady,
 			wantMessage: "1 of 1 sync pods ready, but Synced is False: FetchFailed",
 		},
 		{
@@ -144,7 +144,7 @@ func TestReadyCondition(t *testing.T) {
 			readyReplicas:          1,
 			statefulSetObservedGen: statefulSetGeneration - 1,
 			synced:                 syncedCondition(metav1.ConditionTrue, reasonInSync, treebindGeneration),
-			wantStatus:             metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			wantStatus:             metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 		{
@@ -152,7 +152,7 @@ func TestReadyCondition(t *testing.T) {
 			readyReplicas:          1,
 			statefulSetObservedGen: statefulSetGeneration - 1,
 			synced:                 syncedCondition(metav1.ConditionFalse, reasonSyncFailed, treebindGeneration),
-			wantStatus:             metav1.ConditionFalse, wantReason: treebindv1alpha1.ReasonSyncPodNotReady,
+			wantStatus:             metav1.ConditionFalse, wantReason: treebindv1beta1.ReasonSyncPodNotReady,
 			wantMessage: messageNoPodReady,
 		},
 	}
@@ -169,8 +169,8 @@ func TestReadyCondition(t *testing.T) {
 
 			got := readyCondition(statefulSet, tt.synced, bidirectional, treebindGeneration)
 
-			if got.Type != treebindv1alpha1.ConditionReady {
-				t.Errorf("type = %q, want %q", got.Type, treebindv1alpha1.ConditionReady)
+			if got.Type != treebindv1beta1.ConditionReady {
+				t.Errorf("type = %q, want %q", got.Type, treebindv1beta1.ConditionReady)
 			}
 			if got.Status != tt.wantStatus || got.Reason != tt.wantReason {
 				t.Errorf("status/reason = %s/%s, want %s/%s", got.Status, got.Reason, tt.wantStatus, tt.wantReason)
@@ -194,7 +194,7 @@ func TestReadyConditionFollowsSyncedOfTheCurrentSpec(t *testing.T) {
 	// Each failure of a step that this release defines waits for a person, except these, which wait for the
 	// repository and which Ready does not act on: always, or for a Treebind that syncs in both directions.
 	// The reason SyncFailed, which an agent of another release gets, waits for a person too.
-	reasonsThatWaitForTheRepository := map[treebindv1alpha1.SyncDirection][]string{
+	reasonsThatWaitForTheRepository := map[treebindv1beta1.SyncDirection][]string{
 		pullOnly:      {reasonFetchFailed, reasonPushFailed},
 		bidirectional: {reasonFetchFailed, reasonPushFailed, reasonNonFastForward, reasonBlocked},
 	}
@@ -205,12 +205,12 @@ func TestReadyConditionFollowsSyncedOfTheCurrentSpec(t *testing.T) {
 		reason string
 		// makesNotReady says whether Synced of the current generation makes a ready pod not ready, for each
 		// direction.
-		makesNotReady func(direction treebindv1alpha1.SyncDirection) bool
+		makesNotReady func(direction treebindv1beta1.SyncDirection) bool
 	}
-	never := func(treebindv1alpha1.SyncDirection) bool { return false }
+	never := func(treebindv1beta1.SyncDirection) bool { return false }
 	unknownReasons := []string{
-		treebindv1alpha1.ReasonAwaitingAgentReport, treebindv1alpha1.ReasonAgentUnreachable,
-		treebindv1alpha1.ReasonSyncPending, treebindv1alpha1.ReasonAgentOutdated,
+		treebindv1beta1.ReasonAwaitingAgentReport, treebindv1beta1.ReasonAgentUnreachable,
+		treebindv1beta1.ReasonSyncPending, treebindv1beta1.ReasonAgentOutdated,
 	}
 	cases := make([]synced, 0, len(unknownReasons)+1+len(failedReasons))
 	for _, reason := range unknownReasons {
@@ -220,7 +220,7 @@ func TestReadyConditionFollowsSyncedOfTheCurrentSpec(t *testing.T) {
 	for _, reason := range failedReasons {
 		cases = append(cases, synced{
 			status: metav1.ConditionFalse, reason: reason,
-			makesNotReady: func(direction treebindv1alpha1.SyncDirection) bool {
+			makesNotReady: func(direction treebindv1beta1.SyncDirection) bool {
 				return !slices.Contains(reasonsThatWaitForTheRepository[direction], reason)
 			},
 		})
@@ -239,7 +239,7 @@ func TestReadyConditionFollowsSyncedOfTheCurrentSpec(t *testing.T) {
 		readyReplicas int32
 	}{{"ready", 1}, {"not ready", 0}}
 
-	for _, direction := range []treebindv1alpha1.SyncDirection{pullOnly, bidirectional} {
+	for _, direction := range []treebindv1beta1.SyncDirection{pullOnly, bidirectional} {
 		for _, c := range cases {
 			for _, generation := range generations {
 				for _, pod := range podStates {
@@ -260,11 +260,11 @@ func TestReadyConditionFollowsSyncedOfTheCurrentSpec(t *testing.T) {
 						}
 						switch {
 						case pod.readyReplicas == 0:
-							assertReady(t, got, metav1.ConditionFalse, treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady)
+							assertReady(t, got, metav1.ConditionFalse, treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady)
 						case ofThisSpec && c.makesNotReady(direction):
-							assertReady(t, got, metav1.ConditionFalse, treebindv1alpha1.ReasonNotSynced, message)
+							assertReady(t, got, metav1.ConditionFalse, treebindv1beta1.ReasonNotSynced, message)
 						default:
-							assertReady(t, got, metav1.ConditionTrue, treebindv1alpha1.ReasonSyncPodReady, message)
+							assertReady(t, got, metav1.ConditionTrue, treebindv1beta1.ReasonSyncPodReady, message)
 						}
 						if got.ObservedGeneration != treebindGeneration {
 							t.Errorf("observedGeneration = %d, want %d", got.ObservedGeneration, treebindGeneration)
@@ -369,26 +369,26 @@ func TestReadyNamesTheMemoryLimitOfASyncContainerThatWasKilledForMemory(t *testi
 		wantMessage string
 	}{
 		{"killed, and waiting to start again", syncPodWith(false, waitingToStartAgain(), oomKilledAt(now.Add(-time.Minute))),
-			treebindv1alpha1.ReasonSyncPodOOMKilled, messageOOMKilled},
+			treebindv1beta1.ReasonSyncPodOOMKilled, messageOOMKilled},
 		{"killed, and not started again yet", syncPodWith(false, oomKilledAt(now), corev1.ContainerState{}),
-			treebindv1alpha1.ReasonSyncPodOOMKilled, messageOOMKilled},
+			treebindv1beta1.ReasonSyncPodOOMKilled, messageOOMKilled},
 		{"started again after a kill of the last 10 minutes, and not ready yet",
 			syncPodWith(false, running, oomKilledAt(now.Add(-recentKill))),
-			treebindv1alpha1.ReasonSyncPodOOMKilled, messageOOMKilled},
+			treebindv1beta1.ReasonSyncPodOOMKilled, messageOOMKilled},
 		{"started again after a kill longer ago, and not ready for another reason",
 			syncPodWith(false, running, oomKilledAt(now.Add(-recentKill-time.Second))),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"killed, with no memory limit", withoutLimit(syncPodWith(false, waitingToStartAgain(), oomKilledAt(now))),
-			treebindv1alpha1.ReasonSyncPodOOMKilled, messageNoPodReady + ": the sync container was killed for memory (OOMKilled)"},
+			treebindv1beta1.ReasonSyncPodOOMKilled, messageNoPodReady + ": the sync container was killed for memory (OOMKilled)"},
 		{"ready again after a kill", syncPodWith(true, running, oomKilledAt(now.Add(-time.Minute))),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"ended for another reason", syncPodWith(false, waitingToStartAgain(), otherEnd),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"never ended", syncPodWith(false, running, corev1.ContainerState{}),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"another container killed", inAnotherContainer(syncPodWith(false, waitingToStartAgain(), oomKilledAt(now))),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
-		{"no pod yet", nil, treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
+		{"no pod yet", nil, treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -396,8 +396,8 @@ func TestReadyNamesTheMemoryLimitOfASyncContainerThatWasKilledForMemory(t *testi
 			reconciler := &TreebindReconciler{APIReader: reader, now: func() time.Time { return now }}
 			statefulSet := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "app-sync", Namespace: nsApps}}
 			notReady := metav1.Condition{
-				Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse,
-				Reason: treebindv1alpha1.ReasonSyncPodNotReady, Message: messageNoPodReady, ObservedGeneration: 7,
+				Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse,
+				Reason: treebindv1beta1.ReasonSyncPodNotReady, Message: messageNoPodReady, ObservedGeneration: 7,
 			}
 
 			got := reconciler.whySyncPodNotReady(context.Background(), statefulSet, notReady)
@@ -406,7 +406,7 @@ func TestReadyNamesTheMemoryLimitOfASyncContainerThatWasKilledForMemory(t *testi
 				t.Errorf("the reconcile read the pod %s, want %s", reader.asked, want)
 			}
 			assertReady(t, got, metav1.ConditionFalse, tt.wantReason, tt.wantMessage)
-			if got.Type != treebindv1alpha1.ConditionReady || got.ObservedGeneration != notReady.ObservedGeneration {
+			if got.Type != treebindv1beta1.ConditionReady || got.ObservedGeneration != notReady.ObservedGeneration {
 				t.Errorf("type/observedGeneration = %s/%d, want those of the condition it was given", got.Type, got.ObservedGeneration)
 			}
 		})
@@ -432,13 +432,13 @@ func TestReadyNamesTheMemoryLimitOfAPasswdContainerThatWasKilledForMemory(t *tes
 	reconciler := &TreebindReconciler{APIReader: &podReader{pod: pod}, now: func() time.Time { return now }}
 	statefulSet := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: testPasswdSyncName, Namespace: nsApps}}
 	notReady := metav1.Condition{
-		Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse,
-		Reason: treebindv1alpha1.ReasonSyncPodNotReady, Message: messageNoPodReady,
+		Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse,
+		Reason: treebindv1beta1.ReasonSyncPodNotReady, Message: messageNoPodReady,
 	}
 
 	got := reconciler.whySyncPodNotReady(context.Background(), statefulSet, notReady)
 
-	assertReady(t, got, metav1.ConditionFalse, treebindv1alpha1.ReasonSyncPodOOMKilled, messageNoPodReady+
+	assertReady(t, got, metav1.ConditionFalse, treebindv1beta1.ReasonSyncPodOOMKilled, messageNoPodReady+
 		": the passwd init container was killed for using more than its memory limit of 4Mi (OOMKilled)")
 
 	// Once it has written the file, a kill before is over: the sync container is what is not ready.
@@ -446,7 +446,7 @@ func TestReadyNamesTheMemoryLimitOfAPasswdContainerThatWasKilledForMemory(t *tes
 		ExitCode: 0, Reason: "Completed",
 	}}
 	got = reconciler.whySyncPodNotReady(context.Background(), statefulSet, notReady)
-	assertReady(t, got, metav1.ConditionFalse, treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady)
+	assertReady(t, got, metav1.ConditionFalse, treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady)
 }
 
 // The names of the sync pod and of its node in the tests of why the pod does not run, and the words of the scheduler
@@ -520,38 +520,38 @@ func TestReadyNamesWhyTheSyncPodDoesNotRun(t *testing.T) {
 	}{
 		{"Pending, because the volume can only be mounted on a node that is cordoned",
 			pendingSyncPod(corev1.ConditionFalse, corev1.PodReasonUnschedulable, schedulerMessage),
-			treebindv1alpha1.ReasonSyncPodUnschedulable, messageUnschedulable + schedulerMessage},
+			treebindv1beta1.ReasonSyncPodUnschedulable, messageUnschedulable + schedulerMessage},
 		{"Pending, and the scheduler gave no words",
 			pendingSyncPod(corev1.ConditionFalse, corev1.PodReasonUnschedulable, ""),
-			treebindv1alpha1.ReasonSyncPodUnschedulable,
+			treebindv1beta1.ReasonSyncPodUnschedulable,
 			messageUnschedulable + "kubectl describe pod " + podOfSync + " says why"},
 		{"Pending, and the words of the scheduler are cut",
 			pendingSyncPod(corev1.ConditionFalse, corev1.PodReasonUnschedulable, long),
-			treebindv1alpha1.ReasonSyncPodUnschedulable, messageUnschedulable + long[:maxFailureText] + "..."},
+			treebindv1beta1.ReasonSyncPodUnschedulable, messageUnschedulable + long[:maxFailureText] + "..."},
 		{"Pending, and held by a scheduling gate",
 			pendingSyncPod(corev1.ConditionFalse, corev1.PodReasonSchedulingGated, "Scheduling is blocked"),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"Pending on a node, while its container is made",
 			pendingSyncPod(corev1.ConditionTrue, "", ""),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"Running on a node that is not ready",
 			runningSyncPod("", corev1.ConditionTrue),
-			treebindv1alpha1.ReasonSyncPodNodeNotReady, messageNodeNotReady},
+			treebindv1beta1.ReasonSyncPodNodeNotReady, messageNodeNotReady},
 		{"Terminating on a node that is not ready, after the taint manager deleted it",
 			evicted(runningSyncPod("", corev1.ConditionTrue)),
-			treebindv1alpha1.ReasonSyncPodNodeNotReady, messageNodeNotReady},
+			treebindv1beta1.ReasonSyncPodNodeNotReady, messageNodeNotReady},
 		{"Running on a ready node, before its first pull",
 			runningSyncPod("ContainersNotReady", corev1.ConditionFalse),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"Running on a ready node, with a readiness gate that is not met",
 			runningSyncPod(reasonReadinessGatesNotReady, corev1.ConditionTrue),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"Running with a readiness gate, whose owner holds Ready False without a reason",
 			withReadinessGate(runningSyncPod("", corev1.ConditionTrue)),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 		{"the node is back, and its kubelet says that the container is not ready",
 			evicted(runningSyncPod("ContainersNotReady", corev1.ConditionFalse)),
-			treebindv1alpha1.ReasonSyncPodNotReady, messageNoPodReady},
+			treebindv1beta1.ReasonSyncPodNotReady, messageNoPodReady},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -559,14 +559,14 @@ func TestReadyNamesWhyTheSyncPodDoesNotRun(t *testing.T) {
 			reconciler := &TreebindReconciler{APIReader: reader, now: func() time.Time { return now }}
 			statefulSet := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "app-sync", Namespace: nsApps}}
 			notReady := metav1.Condition{
-				Type: treebindv1alpha1.ConditionReady, Status: metav1.ConditionFalse,
-				Reason: treebindv1alpha1.ReasonSyncPodNotReady, Message: messageNoPodReady, ObservedGeneration: 7,
+				Type: treebindv1beta1.ConditionReady, Status: metav1.ConditionFalse,
+				Reason: treebindv1beta1.ReasonSyncPodNotReady, Message: messageNoPodReady, ObservedGeneration: 7,
 			}
 
 			got := reconciler.whySyncPodNotReady(context.Background(), statefulSet, notReady)
 
 			assertReady(t, got, metav1.ConditionFalse, tt.wantReason, tt.wantMessage)
-			if got.Type != treebindv1alpha1.ConditionReady || got.ObservedGeneration != notReady.ObservedGeneration {
+			if got.Type != treebindv1beta1.ConditionReady || got.ObservedGeneration != notReady.ObservedGeneration {
 				t.Errorf("type/observedGeneration = %s/%d, want those of the condition it was given", got.Type, got.ObservedGeneration)
 			}
 			if !slices.Contains(syncPodNotReadyReasons, got.Reason) {
@@ -584,23 +584,23 @@ func TestAddAwaitingReportConditions(t *testing.T) {
 		return metav1.Condition{
 			Type:               conditionType,
 			Status:             metav1.ConditionUnknown,
-			Reason:             treebindv1alpha1.ReasonAwaitingAgentReport,
+			Reason:             treebindv1beta1.ReasonAwaitingAgentReport,
 			Message:            wantAwaitingMessage,
 			ObservedGeneration: 5,
 		}
 	}
-	synced, conflict := treebindv1alpha1.ConditionSynced, treebindv1alpha1.ConditionConflict
-	unreachable, leftOut := treebindv1alpha1.ConditionAgentUnreachable, treebindv1alpha1.ConditionFilesLeftOut
-	host, room := treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow
-	delayed := treebindv1alpha1.ConditionPullsDelayed
-	delayedTrue := existing(delayed, metav1.ConditionTrue, treebindv1alpha1.ReasonGitHostBudget)
-	roomLow := existing(room, metav1.ConditionTrue, treebindv1alpha1.ReasonRoomLow)
-	leftOutTrue := existing(leftOut, metav1.ConditionTrue, treebindv1alpha1.ReasonDatabaseInUse)
-	hostFalse := existing(host, metav1.ConditionFalse, treebindv1alpha1.ReasonConnectionTimedOut)
+	synced, conflict := treebindv1beta1.ConditionSynced, treebindv1beta1.ConditionConflict
+	unreachable, leftOut := treebindv1beta1.ConditionAgentUnreachable, treebindv1beta1.ConditionFilesLeftOut
+	host, room := treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow
+	delayed := treebindv1beta1.ConditionPullsDelayed
+	delayedTrue := existing(delayed, metav1.ConditionTrue, treebindv1beta1.ReasonGitHostBudget)
+	roomLow := existing(room, metav1.ConditionTrue, treebindv1beta1.ReasonRoomLow)
+	leftOutTrue := existing(leftOut, metav1.ConditionTrue, treebindv1beta1.ReasonDatabaseInUse)
+	hostFalse := existing(host, metav1.ConditionFalse, treebindv1beta1.ReasonConnectionTimedOut)
 	syncedTrue := existing(synced, metav1.ConditionTrue, reasonInSync)
 	conflictTrue := existing(conflict, metav1.ConditionTrue, reasonConflictParked)
 	syncedFalse := existing(synced, metav1.ConditionFalse, reasonSyncFailed)
-	unreachableTrue := existing(unreachable, metav1.ConditionTrue, treebindv1alpha1.ReasonConnectionFailed)
+	unreachableTrue := existing(unreachable, metav1.ConditionTrue, treebindv1beta1.ReasonConnectionFailed)
 
 	tests := []struct {
 		name       string
@@ -673,13 +673,13 @@ func TestAddAwaitingReportConditions(t *testing.T) {
 			name: "an Unknown that is already there is left as it is",
 			conditions: []metav1.Condition{
 				existing(synced, metav1.ConditionUnknown, "Other"), conflictTrue, leftOutTrue,
-				existing(unreachable, metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing), hostFalse, roomLow, delayedTrue,
+				existing(unreachable, metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing), hostFalse, roomLow, delayedTrue,
 			},
 			wantByType: map[string]metav1.Condition{
 				synced:      existing(synced, metav1.ConditionUnknown, "Other"),
 				conflict:    conflictTrue,
 				leftOut:     leftOutTrue,
-				unreachable: existing(unreachable, metav1.ConditionUnknown, treebindv1alpha1.ReasonPollFailing),
+				unreachable: existing(unreachable, metav1.ConditionUnknown, treebindv1beta1.ReasonPollFailing),
 				host:        hostFalse,
 				room:        roomLow,
 				delayed:     delayedTrue,
@@ -740,8 +740,8 @@ func TestGeneratedCRDPrinterColumns(t *testing.T) {
 	if err := yaml.Unmarshal(data, &crd); err != nil {
 		t.Fatalf("parse the generated CRD: %v", err)
 	}
-	if len(crd.Spec.Versions) != 1 {
-		t.Fatalf("versions = %d, want 1", len(crd.Spec.Versions))
+	if len(crd.Spec.Versions) != 2 {
+		t.Fatalf("versions = %d, want 2", len(crd.Spec.Versions))
 	}
 
 	// Explicit printer columns replace the default Age column, so it is listed.
@@ -753,8 +753,10 @@ func TestGeneratedCRDPrinterColumns(t *testing.T) {
 		// The last one, because it is a sentence.
 		{Name: "Status", Type: columnTypeString, JSONPath: `.status.conditions[?(@.type=="Ready")].message`},
 	}
-	if got := crd.Spec.Versions[0].AdditionalPrinterColumns; !reflect.DeepEqual(got, want) {
-		t.Errorf("printer columns = %+v, want %+v", got, want)
+	for _, version := range crd.Spec.Versions {
+		if got := version.AdditionalPrinterColumns; !reflect.DeepEqual(got, want) {
+			t.Errorf("printer columns of %s = %+v, want %+v", version.Name, got, want)
+		}
 	}
 }
 
@@ -765,8 +767,8 @@ func TestReconcileFailedCondition(t *testing.T) {
 	t.Run("carries the error and the generation", func(t *testing.T) {
 		condition := reconcileFailedCondition(errors.New("ensure StatefulSet a/b: invalid"), generation)
 
-		if condition.Type != treebindv1alpha1.ConditionReady || condition.Status != metav1.ConditionFalse ||
-			condition.Reason != treebindv1alpha1.ReasonReconcileFailed || condition.ObservedGeneration != generation {
+		if condition.Type != treebindv1beta1.ConditionReady || condition.Status != metav1.ConditionFalse ||
+			condition.Reason != treebindv1beta1.ReasonReconcileFailed || condition.ObservedGeneration != generation {
 			t.Errorf("unexpected condition: %+v", condition)
 		}
 		if want := prefix + "ensure StatefulSet a/b: invalid"; condition.Message != want {

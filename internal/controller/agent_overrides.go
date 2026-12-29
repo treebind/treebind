@@ -25,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // imageUserID is the user that the agent image runs as, the one user that the image's /etc/passwd has an entry for, and
@@ -92,13 +92,13 @@ func agentResources(set *corev1.ResourceRequirements) corev1.ResourceRequirement
 
 // runsAsRoot says whether spec.agent asks for the sync pod to run as root. The sync pod keeps runAsNonRoot, so the
 // kubelet would refuse to start it, and the operator makes no pod of it (docs/adr/0044).
-func runsAsRoot(agent *treebindv1alpha1.AgentSpec) bool {
+func runsAsRoot(agent *treebindv1beta1.AgentSpec) bool {
 	return agent != nil && agent.RunAsUser != nil && *agent.RunAsUser == 0
 }
 
 // needsPasswdFile says whether spec.agent runs the sync pod as a user that the image's passwd file has no entry for,
 // which ssh refuses to run for, so that the pod is given one whatever the operator's setting (docs/adr/0042, 0044).
-func needsPasswdFile(agent *treebindv1alpha1.AgentSpec) bool {
+func needsPasswdFile(agent *treebindv1beta1.AgentSpec) bool {
 	return agent != nil && agent.RunAsUser != nil && *agent.RunAsUser != imageUserID
 }
 
@@ -107,7 +107,7 @@ func needsPasswdFile(agent *treebindv1alpha1.AgentSpec) bool {
 // the files of the claim are shared with, so a user that is set alone gets the image's group (docs/adr/0044). A pod with a
 // group and no user does not start: the runtime refuses it. So a group that is set alone gets the image's user, unless the
 // platform gives the pods their users, where it gives this one too.
-func agentIDs(agent *treebindv1alpha1.AgentSpec, platformGivesTheUser bool) (user, group *int64) {
+func agentIDs(agent *treebindv1beta1.AgentSpec, platformGivesTheUser bool) (user, group *int64) {
 	if agent == nil {
 		return nil, nil
 	}
@@ -132,7 +132,7 @@ func agentIDs(agent *treebindv1alpha1.AgentSpec, platformGivesTheUser bool) (use
 // profile, the change policy of fsGroup and the security context of the container stay. A field that is not set, or a
 // collection, SELinux options or a policy that are empty, change nothing, so that the template of a Treebind without
 // spec.agent is the one it was.
-func withAgentPodSpec(template *corev1.PodTemplateSpec, agent *treebindv1alpha1.AgentSpec, platformGivesTheUser bool) {
+func withAgentPodSpec(template *corev1.PodTemplateSpec, agent *treebindv1beta1.AgentSpec, platformGivesTheUser bool) {
 	if agent == nil {
 		return
 	}
@@ -191,7 +191,7 @@ func securityAnnotation(key string) bool {
 // own there: a key that the operator sets keeps the operator's value, so that the selector of the StatefulSet still
 // selects the pod, and a key that it does not set has the value of spec.agent. The annotations of the deprecated security
 // fields are left out (insecureAnnotationPrefixes).
-func withAgentMetadata(meta *metav1.ObjectMeta, agent *treebindv1alpha1.AgentSpec) {
+func withAgentMetadata(meta *metav1.ObjectMeta, agent *treebindv1beta1.AgentSpec) {
 	if agent == nil {
 		return
 	}
@@ -221,9 +221,9 @@ func withoutOverriding(dst, src map[string]string) map[string]string {
 // (docs/adr/0044).
 func unsupportedAgentUserCondition(generation int64) metav1.Condition {
 	return metav1.Condition{
-		Type:   treebindv1alpha1.ConditionReady,
+		Type:   treebindv1beta1.ConditionReady,
 		Status: metav1.ConditionFalse,
-		Reason: treebindv1alpha1.ReasonUnsupportedAgentUser,
+		Reason: treebindv1beta1.ReasonUnsupportedAgentUser,
 		Message: "spec.agent.runAsUser is 0, and the sync pod does not run as root: it keeps runAsNonRoot. Set another " +
 			"user, or leave runAsUser out (see docs/pod-security.md). No sync pod is created or changed until then",
 		ObservedGeneration: generation,

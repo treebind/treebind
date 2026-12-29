@@ -35,7 +35,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The values of newAgentSpec that the tests look for, and the claim that has no counterpart in the pod.
@@ -191,7 +191,7 @@ func TestADefaultGivesWayToSpecAgentInEveryContainer(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			treebind := newTreebind(testTreebindName)
-			treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{RunAsUser: &user, Resources: tt.set.DeepCopy()}
+			treebind.Spec.Agent = &treebindv1beta1.AgentSpec{RunAsUser: &user, Resources: tt.set.DeepCopy()}
 			spec := mustDesiredStatefulSet(t, treebind, testImage).Spec.Template.Spec
 			if len(spec.InitContainers) != 1 {
 				t.Fatalf("init containers = %v, want the passwd one of a user other than %d", spec.InitContainers, imageUserID)
@@ -221,7 +221,7 @@ func TestADefaultGivesWayToSpecAgentInEveryContainer(t *testing.T) {
 // byte, so that its pod is not replaced.
 func TestAnAgentThatSetsNothingAppliedIsTheTemplateWithout(t *testing.T) {
 	without := mustDesiredStatefulSet(t, newTreebind(testTreebindName), testImage).Annotations[templateHashAnnotation]
-	for name, agent := range map[string]*treebindv1alpha1.AgentSpec{
+	for name, agent := range map[string]*treebindv1beta1.AgentSpec{
 		"an empty block": {},
 		"empty collections": {
 			Resources: &corev1.ResourceRequirements{}, NodeSelector: map[string]string{}, Tolerations: []corev1.Toleration{},
@@ -307,16 +307,16 @@ func TestTheAgentOverridesReachTheSyncPod(t *testing.T) {
 }
 
 func TestThePasswdFileComesWithAUserOtherThanTheImagesOne(t *testing.T) {
-	user := func(id int64) *treebindv1alpha1.AgentSpec { return &treebindv1alpha1.AgentSpec{RunAsUser: &id} }
+	user := func(id int64) *treebindv1beta1.AgentSpec { return &treebindv1beta1.AgentSpec{RunAsUser: &id} }
 	group := int64(1000)
 	for name, tt := range map[string]struct {
-		agent     *treebindv1alpha1.AgentSpec
+		agent     *treebindv1beta1.AgentSpec
 		arbitrary bool
 		want      bool
 	}{
 		"no spec.agent":                         {want: false},
 		"the image's user":                      {agent: user(imageUserID), want: false},
-		"only a group":                          {agent: &treebindv1alpha1.AgentSpec{RunAsGroup: &group}, want: false},
+		"only a group":                          {agent: &treebindv1beta1.AgentSpec{RunAsGroup: &group}, want: false},
 		"another user":                          {agent: user(1000), want: true},
 		"another user with the setting on":      {agent: user(1000), arbitrary: true, want: true},
 		"the image's user with the setting on":  {agent: user(imageUserID), arbitrary: true, want: true},
@@ -341,7 +341,7 @@ func TestThePasswdFileComesWithAUserOtherThanTheImagesOne(t *testing.T) {
 func TestSpecAgentDoesNotOverrideWhatTheOperatorSets(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	other := int64(1000)
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{
 		RunAsUser: &other,
 		Labels: map[string]string{
 			"app.kubernetes.io/instance": "someone-else", "app.kubernetes.io/managed-by": "me", testLabelKey: testLabelValue,
@@ -372,13 +372,13 @@ func TestSpecAgentDoesNotOverrideWhatTheOperatorSets(t *testing.T) {
 func TestAUserWithoutAGroupRunsInTheImagesGroup(t *testing.T) {
 	user, group := int64(1000), int64(3000)
 	for name, tt := range map[string]struct {
-		agent     *treebindv1alpha1.AgentSpec
+		agent     *treebindv1beta1.AgentSpec
 		wantGroup *int64
 	}{
-		"no user and no group": {agent: &treebindv1alpha1.AgentSpec{}},
-		"a user only":          {agent: &treebindv1alpha1.AgentSpec{RunAsUser: &user}, wantGroup: new(imageGroupID)},
-		"a user and a group":   {agent: &treebindv1alpha1.AgentSpec{RunAsUser: &user, RunAsGroup: &group}, wantGroup: &group},
-		"a group only":         {agent: &treebindv1alpha1.AgentSpec{RunAsGroup: &group}, wantGroup: &group},
+		"no user and no group": {agent: &treebindv1beta1.AgentSpec{}},
+		"a user only":          {agent: &treebindv1beta1.AgentSpec{RunAsUser: &user}, wantGroup: new(imageGroupID)},
+		"a user and a group":   {agent: &treebindv1beta1.AgentSpec{RunAsUser: &user, RunAsGroup: &group}, wantGroup: &group},
+		"a group only":         {agent: &treebindv1beta1.AgentSpec{RunAsGroup: &group}, wantGroup: &group},
 	} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Agent = tt.agent
@@ -396,16 +396,16 @@ func TestAGroupWithoutAUserRunsAsTheImagesUser(t *testing.T) {
 	user, group := int64(1000), int64(3000)
 	imageSettings := agentSettings{Image: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject}
 	for name, tt := range map[string]struct {
-		agent    *treebindv1alpha1.AgentSpec
+		agent    *treebindv1beta1.AgentSpec
 		settings agentSettings
 		wantUser *int64
 	}{
-		"no user and no group": {agent: &treebindv1alpha1.AgentSpec{}, settings: imageSettings},
-		"a group only":         {agent: &treebindv1alpha1.AgentSpec{RunAsGroup: &group}, settings: imageSettings, wantUser: new(imageUserID)},
+		"no user and no group": {agent: &treebindv1beta1.AgentSpec{}, settings: imageSettings},
+		"a group only":         {agent: &treebindv1beta1.AgentSpec{RunAsGroup: &group}, settings: imageSettings, wantUser: new(imageUserID)},
 		"a user and a group": {
-			agent: &treebindv1alpha1.AgentSpec{RunAsUser: &user, RunAsGroup: &group}, settings: imageSettings, wantUser: &user,
+			agent: &treebindv1beta1.AgentSpec{RunAsUser: &user, RunAsGroup: &group}, settings: imageSettings, wantUser: &user,
 		},
-		"a group only, any user ID": {agent: &treebindv1alpha1.AgentSpec{RunAsGroup: &group}, settings: arbitraryUserIDSettings()},
+		"a group only, any user ID": {agent: &treebindv1beta1.AgentSpec{RunAsGroup: &group}, settings: arbitraryUserIDSettings()},
 	} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Agent = tt.agent
@@ -431,15 +431,15 @@ func TestTheFSGroupOfSpecAgentIsAppliedWithOnRootMismatch(t *testing.T) {
 	zero, group := int64(0), int64(2000)
 	imageSettings := agentSettings{Image: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject}
 	for name, tt := range map[string]struct {
-		agent    *treebindv1alpha1.AgentSpec
+		agent    *treebindv1beta1.AgentSpec
 		settings agentSettings
 		want     *int64
 	}{
 		"without spec.agent":              {settings: imageSettings},
 		"without spec.agent, any user ID": {settings: arbitraryUserIDSettings()},
-		"an fsGroup":                      {agent: &treebindv1alpha1.AgentSpec{FSGroup: &group}, settings: imageSettings, want: &group},
-		"fsGroup 0 is a choice":           {agent: &treebindv1alpha1.AgentSpec{FSGroup: &zero}, settings: imageSettings, want: &zero},
-		"an fsGroup with any user ID":     {agent: &treebindv1alpha1.AgentSpec{FSGroup: &group}, settings: arbitraryUserIDSettings(), want: &group},
+		"an fsGroup":                      {agent: &treebindv1beta1.AgentSpec{FSGroup: &group}, settings: imageSettings, want: &group},
+		"fsGroup 0 is a choice":           {agent: &treebindv1beta1.AgentSpec{FSGroup: &zero}, settings: imageSettings, want: &zero},
+		"an fsGroup with any user ID":     {agent: &treebindv1beta1.AgentSpec{FSGroup: &group}, settings: arbitraryUserIDSettings(), want: &group},
 	} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Agent = tt.agent
@@ -486,19 +486,19 @@ func TestTheSELinuxOptionsOfSpecAgentAreThoseOfThePod(t *testing.T) {
 	imageSettings := agentSettings{Image: testImage, StatusIssuer: testIssuer, StatusSubject: testSubject}
 	level := func() *corev1.SELinuxOptions { return &corev1.SELinuxOptions{Level: testSELinuxLevel} }
 	for name, tt := range map[string]struct {
-		agent      *treebindv1alpha1.AgentSpec
+		agent      *treebindv1beta1.AgentSpec
 		settings   agentSettings
 		wantPasswd bool
 	}{
-		"a level": {agent: &treebindv1alpha1.AgentSpec{SELinuxOptions: level()}, settings: imageSettings},
-		"every option": {agent: &treebindv1alpha1.AgentSpec{SELinuxOptions: &corev1.SELinuxOptions{
+		"a level": {agent: &treebindv1beta1.AgentSpec{SELinuxOptions: level()}, settings: imageSettings},
+		"every option": {agent: &treebindv1beta1.AgentSpec{SELinuxOptions: &corev1.SELinuxOptions{
 			User: "system_u", Role: "system_r", Type: "container_t", Level: testSELinuxLevel,
 		}}, settings: imageSettings},
 		"a level and another user, with the passwd init container": {
-			agent: &treebindv1alpha1.AgentSpec{SELinuxOptions: level(), RunAsUser: &user}, settings: imageSettings, wantPasswd: true,
+			agent: &treebindv1beta1.AgentSpec{SELinuxOptions: level(), RunAsUser: &user}, settings: imageSettings, wantPasswd: true,
 		},
 		"a level with any user ID": {
-			agent: &treebindv1alpha1.AgentSpec{SELinuxOptions: level()}, settings: arbitraryUserIDSettings(), wantPasswd: true,
+			agent: &treebindv1beta1.AgentSpec{SELinuxOptions: level()}, settings: arbitraryUserIDSettings(), wantPasswd: true,
 		},
 	} {
 		treebind := newTreebind(testTreebindName)
@@ -553,16 +553,16 @@ func TestTheSELinuxOptionsOfSpecAgentAreThoseOfThePod(t *testing.T) {
 func TestTheSELinuxChangePolicyOfSpecAgentIsThatOfThePod(t *testing.T) {
 	user := int64(1000)
 	for name, tt := range map[string]struct {
-		agent *treebindv1alpha1.AgentSpec
+		agent *treebindv1beta1.AgentSpec
 		want  *corev1.PodSELinuxChangePolicy
 	}{
-		"no policy": {agent: &treebindv1alpha1.AgentSpec{SELinuxOptions: &corev1.SELinuxOptions{Level: testSELinuxLevel}}},
+		"no policy": {agent: &treebindv1beta1.AgentSpec{SELinuxOptions: &corev1.SELinuxOptions{Level: testSELinuxLevel}}},
 		"Recursive": {
-			agent: &treebindv1alpha1.AgentSpec{SELinuxChangePolicy: new(corev1.SELinuxChangePolicyRecursive)},
+			agent: &treebindv1beta1.AgentSpec{SELinuxChangePolicy: new(corev1.SELinuxChangePolicyRecursive)},
 			want:  new(corev1.SELinuxChangePolicyRecursive),
 		},
 		"MountOption with a level and another user": {
-			agent: &treebindv1alpha1.AgentSpec{
+			agent: &treebindv1beta1.AgentSpec{
 				SELinuxOptions: &corev1.SELinuxOptions{Level: testSELinuxLevel}, RunAsUser: &user,
 				SELinuxChangePolicy: new(corev1.SELinuxChangePolicyMountOption),
 			},
@@ -594,7 +594,7 @@ func TestTheSELinuxChangePolicyOfSpecAgentIsThatOfThePod(t *testing.T) {
 func TestSpecAgentAnnotationsCannotLoosenTheSecurityOfThePod(t *testing.T) {
 	const unconfined = "unconfined"
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Agent = &treebindv1alpha1.AgentSpec{Annotations: map[string]string{
+	treebind.Spec.Agent = &treebindv1beta1.AgentSpec{Annotations: map[string]string{
 		"container.apparmor.security.beta.kubernetes.io/agent": unconfined,
 		"seccomp.security.alpha.kubernetes.io/pod":             unconfined,
 		"container.seccomp.security.alpha.kubernetes.io/agent": unconfined,
@@ -609,13 +609,13 @@ func TestSpecAgentAnnotationsCannotLoosenTheSecurityOfThePod(t *testing.T) {
 func TestRunsAsRoot(t *testing.T) {
 	zero, other := int64(0), int64(1000)
 	for name, tt := range map[string]struct {
-		agent *treebindv1alpha1.AgentSpec
+		agent *treebindv1beta1.AgentSpec
 		want  bool
 	}{
 		"no spec.agent":  {},
-		"no user":        {agent: &treebindv1alpha1.AgentSpec{RunAsGroup: &zero}},
-		"another user":   {agent: &treebindv1alpha1.AgentSpec{RunAsUser: &other}},
-		"user 0 is root": {agent: &treebindv1alpha1.AgentSpec{RunAsUser: &zero}, want: true},
+		"no user":        {agent: &treebindv1beta1.AgentSpec{RunAsGroup: &zero}},
+		"another user":   {agent: &treebindv1beta1.AgentSpec{RunAsUser: &other}},
+		"user 0 is root": {agent: &treebindv1beta1.AgentSpec{RunAsUser: &zero}, want: true},
 	} {
 		if got := runsAsRoot(tt.agent); got != tt.want {
 			t.Errorf("%s: runsAsRoot() = %v, want %v", name, got, tt.want)
@@ -635,9 +635,9 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 	keysKey := types.NamespacedName{Name: name + "-sync-keys", Namespace: namespace}
 	var reconciler *TreebindReconciler
 
-	get := func() *treebindv1alpha1.Treebind {
+	get := func() *treebindv1beta1.Treebind {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
 		return got
 	}
@@ -647,7 +647,7 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 		Expect(found).NotTo(BeNil(), conditionType)
 		return found
 	}
-	setAgent := func(agent *treebindv1alpha1.AgentSpec) {
+	setAgent := func(agent *treebindv1beta1.AgentSpec) {
 		GinkgoHelper()
 		resource := get()
 		resource.Spec.Agent = agent
@@ -692,9 +692,9 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 		Expect(spec.SecurityContext.FSGroupChangePolicy).To(HaveValue(Equal(corev1.FSGroupChangeOnRootMismatch)))
 		Expect(spec.SecurityContext.SELinuxOptions).To(HaveValue(Equal(*newAgentSpec().SELinuxOptions)))
 		Expect(spec.SecurityContext.SELinuxChangePolicy).To(HaveValue(Equal(*newAgentSpec().SELinuxChangePolicy)))
-		supported := condition(treebindv1alpha1.ConditionSpecSupported)
+		supported := condition(treebindv1beta1.ConditionSpecSupported)
 		Expect(supported.Status).To(Equal(metav1.ConditionTrue))
-		Expect(supported.Reason).To(Equal(treebindv1alpha1.ReasonSupported))
+		Expect(supported.Reason).To(Equal(treebindv1beta1.ReasonSupported))
 	})
 
 	// The default request of ephemeral storage has no limit beside it, and a limit of spec.agent below it lowers it, in the
@@ -709,7 +709,7 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 		Expect(resources.Limits).NotTo(HaveKey(corev1.ResourceEphemeralStorage))
 
 		user, limit := int64(1000), resource.MustParse("16Mi")
-		setAgent(&treebindv1alpha1.AgentSpec{RunAsUser: &user, Resources: &corev1.ResourceRequirements{
+		setAgent(&treebindv1beta1.AgentSpec{RunAsUser: &user, Resources: &corev1.ResourceRequirements{
 			Limits: corev1.ResourceList{corev1.ResourceEphemeralStorage: limit},
 		}})
 		_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
@@ -723,7 +723,7 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 			Expect(limited.Cmp(limit)).To(BeZero(), "limit of %s: %s", container.Name, limited.String())
 		}
 
-		setAgent(&treebindv1alpha1.AgentSpec{RunAsUser: &user, Resources: &corev1.ResourceRequirements{
+		setAgent(&treebindv1beta1.AgentSpec{RunAsUser: &user, Resources: &corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{corev1.ResourceEphemeralStorage: resource.MustParse("0")},
 		}})
 		_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
@@ -738,13 +738,13 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 	})
 
 	It("says in Ready what the API server refuses of the sync pod", func() {
-		setAgent(&treebindv1alpha1.AgentSpec{Labels: map[string]string{testLabelKey: "not a label value"}})
+		setAgent(&treebindv1beta1.AgentSpec{Labels: map[string]string{testLabelKey: "not a label value"}})
 		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
 		Expect(err).To(HaveOccurred())
 
-		ready := condition(treebindv1alpha1.ConditionReady)
+		ready := condition(treebindv1beta1.ConditionReady)
 		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonReconcileFailed))
+		Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonReconcileFailed))
 		Expect(ready.Message).To(ContainSubstring("spec.template.labels"))
 	})
 
@@ -754,15 +754,15 @@ var _ = Describe("The spec.agent overrides of a Treebind", func() {
 		before := statefulSet()
 
 		root := int64(0)
-		setAgent(&treebindv1alpha1.AgentSpec{RunAsUser: &root})
+		setAgent(&treebindv1beta1.AgentSpec{RunAsUser: &root})
 		result, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: key})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeNumerically(">", 0))
 
 		Expect(statefulSet().ResourceVersion).To(Equal(before.ResourceVersion))
-		ready := condition(treebindv1alpha1.ConditionReady)
+		ready := condition(treebindv1beta1.ConditionReady)
 		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
-		Expect(ready.Reason).To(Equal(treebindv1alpha1.ReasonUnsupportedAgentUser))
+		Expect(ready.Reason).To(Equal(treebindv1beta1.ReasonUnsupportedAgentUser))
 		Expect(ready.Message).To(And(ContainSubstring("spec.agent.runAsUser"), ContainSubstring("root")))
 		Expect(ready.ObservedGeneration).To(Equal(get().Generation))
 	})

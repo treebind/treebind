@@ -34,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/notify"
 )
@@ -46,21 +46,21 @@ const (
 )
 
 // postPull is a hook with nothing but what the CRD requires.
-func postPull() *treebindv1alpha1.PostPullHookSpec {
-	return &treebindv1alpha1.PostPullHookSpec{
-		Service: treebindv1alpha1.HookServiceSpec{Name: testHookService, Port: 1880}, Path: "/flows",
+func postPull() *treebindv1beta1.PostPullHookSpec {
+	return &treebindv1beta1.PostPullHookSpec{
+		Service: treebindv1beta1.HookServiceSpec{Name: testHookService, Port: 1880}, Path: "/flows",
 	}
 }
 
-func treebindWithHook(hook *treebindv1alpha1.PostPullHookSpec) *treebindv1alpha1.Treebind {
+func treebindWithHook(hook *treebindv1beta1.PostPullHookSpec) *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Namespace = testNamespace
-	treebind.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: hook}
+	treebind.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: hook}
 	return treebind
 }
 
 // hookOfTheAgent is the call that the agent of the pod of the Treebind makes, read from the environment that the kubelet gives it.
-func hookOfTheAgent(treebind *treebindv1alpha1.Treebind) (*notify.Options, error) {
+func hookOfTheAgent(treebind *treebindv1beta1.Treebind) (*notify.Options, error) {
 	statefulSet, err := desiredStatefulSet(treebind, testAgent)
 	if err != nil {
 		return nil, err
@@ -73,8 +73,8 @@ func hookOfTheAgent(treebind *treebindv1alpha1.Treebind) (*notify.Options, error
 // The agent calls what the Treebind says, with the '$' that the kubelet would expand left as they are.
 func TestTheAgentIsToldWhatToCallAfterAPull(t *testing.T) {
 	hook := postPull()
-	hook.Path, hook.Method, hook.Payload = "/api/$(TREEBIND_NAME)/$$?a=%24", treebindv1alpha1.HookMethodPut, treebindv1alpha1.HookPayloadChangedPaths
-	hook.Headers = []treebindv1alpha1.HookHeader{
+	hook.Path, hook.Method, hook.Payload = "/api/$(TREEBIND_NAME)/$$?a=%24", treebindv1beta1.HookMethodPut, treebindv1beta1.HookPayloadChangedPaths
+	hook.Headers = []treebindv1beta1.HookHeader{
 		{Name: "Node-RED-Deployment-Type", Value: "reload"}, {Name: "X-$$", Value: ` "$(TREEBIND_NAME)" <$$> `}, {Name: "X-Empty"},
 	}
 	hook.Paths = []string{"flows.json", "a$(TREEBIND_NAME)/**"}
@@ -86,7 +86,7 @@ func TestTheAgentIsToldWhatToCallAfterAPull(t *testing.T) {
 		t.Fatalf("the agent refuses the environment of its own pod: %v", err)
 	}
 	want := &notify.Options{
-		Namespace: testNamespace, Name: testTreebindName, Service: testHookService, Port: 1880, Path: hook.Path, Method: string(treebindv1alpha1.HookMethodPut),
+		Namespace: testNamespace, Name: testTreebindName, Service: testHookService, Port: 1880, Path: hook.Path, Method: string(treebindv1beta1.HookMethodPut),
 		Headers: []notify.Header{
 			{Name: "Node-RED-Deployment-Type", Value: "reload"}, {Name: "X-$$", Value: ` "$(TREEBIND_NAME)" <$$> `}, {Name: "X-Empty"},
 		},
@@ -135,18 +135,18 @@ func TestATreebindWithNoHookHasNothingOfOneInItsPod(t *testing.T) {
 // not the sync. The operator never reads it (docs/adr/0094).
 func TestTheSecretOfTheHookIsMountedForTheAgentOnly(t *testing.T) {
 	for name, test := range map[string]struct {
-		auth   treebindv1alpha1.HookAuthSpec
+		auth   treebindv1beta1.HookAuthSpec
 		secret string
 		items  []corev1.KeyToPath
 		files  [3]string
 	}{
 		"a token": {
-			treebindv1alpha1.HookAuthSpec{BearerTokenSecretRef: &treebindv1alpha1.KeySelector{Name: testHookSecretName, Key: testHookSecretKey}},
+			treebindv1beta1.HookAuthSpec{BearerTokenSecretRef: &treebindv1beta1.KeySelector{Name: testHookSecretName, Key: testHookSecretKey}},
 			testHookSecretName, []corev1.KeyToPath{{Key: testHookSecretKey, Path: testHookSecretKey}},
 			[3]string{"/etc/treebind/hook/" + testHookSecretKey, "", ""},
 		},
 		"a user": {
-			treebindv1alpha1.HookAuthSpec{BasicSecretRef: &treebindv1alpha1.HookSecretRef{Name: "grafana-admin"}},
+			treebindv1beta1.HookAuthSpec{BasicSecretRef: &treebindv1beta1.HookSecretRef{Name: "grafana-admin"}},
 			"grafana-admin", []corev1.KeyToPath{{Key: "username", Path: "username"}, {Key: "password", Path: "password"}},
 			[3]string{"", "/etc/treebind/hook/username", "/etc/treebind/hook/password"},
 		},
@@ -190,7 +190,7 @@ func TestTheSecretOfTheHookIsMountedForTheAgentOnly(t *testing.T) {
 			t.Errorf("%s: the container %s mounts the Secret of the call: %+v", name, others[0].Name, others[0].VolumeMounts)
 		}
 
-		treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		sidecar := mustDesiredSidecar(t, treebind, testAgent)
 		mount.Name = sidecarVolumePrefix + mount.Name
 		if !slices.ContainsFunc(sidecar.Container.VolumeMounts, isMount) {
@@ -215,19 +215,19 @@ var _ = Describe("spec.hooks.postPull", func() {
 		return object
 	}
 	// taken says whether the API server takes a Treebind whose hook has the value at the place, and what it makes of it.
-	taken := func(value any, place string) (*treebindv1alpha1.Treebind, error) {
+	taken := func(value any, place string) (*treebindv1beta1.Treebind, error) {
 		GinkgoHelper()
 		object := encoded()
 		Expect(unstructured.SetNestedField(object, value, inPlace(place)...)).To(Succeed())
 		sent := &unstructured.Unstructured{Object: object}
-		sent.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+		sent.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 		if err := k8sClient.Create(context.Background(), sent, client.DryRunAll); err != nil {
 			if !apierrors.IsInvalid(err) {
 				Fail(fmt.Sprintf("the API server failed to judge %q of %v: %v", value, place, err))
 			}
 			return nil, err
 		}
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(runtime.DefaultUnstructuredConverter.FromUnstructured(sent.Object, got)).To(Succeed())
 		return got, nil
 	}
@@ -330,7 +330,7 @@ var _ = Describe("spec.hooks.postPull", func() {
 			object := encoded()
 			unstructured.RemoveNestedField(object, inPlace(missing)...)
 			sent := &unstructured.Unstructured{Object: object}
-			sent.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			sent.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 			Expect(k8sClient.Create(context.Background(), sent, client.DryRunAll)).To(MatchError(ContainSubstring("Required value")), "%v", missing)
 		}
 	})

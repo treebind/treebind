@@ -27,7 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/webhookreceiver"
@@ -190,7 +190,7 @@ func (m *Metrics) RecordWebhookDelivery(result string) {
 // recordConditions makes the series of each of the condition types say what the status of the Treebind says. A
 // condition that changed its status or its reason gets the series of the new ones before the old series is deleted,
 // so that a scrape in between sees the condition, and a condition that is not in the status has no series.
-func (m *Metrics) recordConditions(treebind *treebindv1alpha1.Treebind, conditionTypes ...string) {
+func (m *Metrics) recordConditions(treebind *treebindv1beta1.Treebind, conditionTypes ...string) {
 	if m == nil {
 		return
 	}
@@ -221,7 +221,7 @@ func (m *Metrics) recordConditions(treebind *treebindv1alpha1.Treebind, conditio
 }
 
 // recordOutcomeChange counts a change of Synced, Conflict, FilesLeftOut, GitHostReachable, VolumeRoomLow, PullsDelayed or HookFailed, which is also an event.
-func (m *Metrics) recordOutcomeChange(treebind *treebindv1alpha1.Treebind, change syncEvent) {
+func (m *Metrics) recordOutcomeChange(treebind *treebindv1beta1.Treebind, change syncEvent) {
 	if m == nil {
 		return
 	}
@@ -241,7 +241,7 @@ func (m *Metrics) recordOutcomeChange(treebind *treebindv1alpha1.Treebind, chang
 //
 // A suspended Treebind has no such time, so that an alert on how old it is stays quiet, and it begins again at the end of
 // the pause, when the poller makes Synced Unknown anew (endPause).
-func (m *Metrics) recordSync(treebind *treebindv1alpha1.Treebind, polled *metav1.Condition, now time.Time) {
+func (m *Metrics) recordSync(treebind *treebindv1beta1.Treebind, polled *metav1.Condition, now time.Time) {
 	if m == nil {
 		return
 	}
@@ -270,7 +270,7 @@ func (m *Metrics) recordSync(treebind *treebindv1alpha1.Treebind, polled *metav1
 	case known:
 		return
 	default:
-		synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionSynced)
+		synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionSynced)
 		switch {
 		case synced == nil:
 			return
@@ -286,7 +286,7 @@ func (m *Metrics) recordSync(treebind *treebindv1alpha1.Treebind, polled *metav1
 
 // recordEffectiveInterval sets the interval that the agent of the Treebind pulls at, or deletes its series when the poll says
 // none: an agent that says no floor, or a sync that is not known. A poll that says nothing (said is false) leaves it.
-func (m *Metrics) recordEffectiveInterval(treebind *treebindv1alpha1.Treebind, effective time.Duration, said bool) {
+func (m *Metrics) recordEffectiveInterval(treebind *treebindv1beta1.Treebind, effective time.Duration, said bool) {
 	if m == nil || !said {
 		return
 	}
@@ -300,7 +300,7 @@ func (m *Metrics) recordEffectiveInterval(treebind *treebindv1alpha1.Treebind, e
 // recordVolume sets the gauges of the claim of the Treebind from what the report of the current spec says, and deletes them when
 // the poll says that the sync is not known (volume is nil and said is true), because they would say what the claim was. A poll
 // that says nothing (said is false) leaves them as they are. A Git directory that the agent has not read has no series.
-func (m *Metrics) recordVolume(treebind *treebindv1alpha1.Treebind, volume *status.Volume, said bool) {
+func (m *Metrics) recordVolume(treebind *treebindv1beta1.Treebind, volume *status.Volume, said bool) {
 	if m == nil || !said {
 		return
 	}

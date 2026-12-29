@@ -1,4 +1,4 @@
 ## Append samples of your project ##
 resources:
-- treebind_v1alpha1_treebind.yaml
+- treebind_v1beta1_treebind.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

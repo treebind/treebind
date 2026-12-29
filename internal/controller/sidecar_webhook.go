@@ -36,7 +36,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // SidecarInjector is the mutating webhook that adds the agent to the pods of an application.
@@ -54,7 +54,7 @@ type SidecarInjector struct {
 }
 
 // sidecarDeclinedAnnotation is the annotation that says on a pod why it has no sidecar.
-var sidecarDeclinedAnnotation = treebindv1alpha1.GroupVersion.Group + "/sidecar-declined"
+var sidecarDeclinedAnnotation = treebindv1beta1.GroupVersion.Group + "/sidecar-declined"
 
 // SidecarWebhookPath is where the webhook server serves the webhook, which the configuration of the webhook names.
 const SidecarWebhookPath = "/mutate-pods"
@@ -121,7 +121,7 @@ func (i *SidecarInjector) Handle(ctx context.Context, request admission.Request)
 // does not. The Treebind is the one of the namespace that the request names, which the API server sets, and not the one that
 // the metadata of the pod says.
 func (i *SidecarInjector) plan(ctx context.Context, pod *corev1.Pod, namespace, name string) (podChange, string, error) {
-	treebind := &treebindv1alpha1.Treebind{}
+	treebind := &treebindv1beta1.Treebind{}
 	switch err := i.Reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, treebind); {
 	// A namespace the operator was not told to watch reads the same as a Treebind that is not there: a caller is told neither
 	// which namespaces the operator watches nor the cache's own wording for the difference.

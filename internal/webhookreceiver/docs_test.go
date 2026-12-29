@@ -30,7 +30,7 @@ import (
 	"sync"
 	"testing"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/syncloop"
 	"github.com/treebind/treebind/internal/agent/webhook"
 )
@@ -187,7 +187,7 @@ func TestTheTableOfAnswersOfTheGuideIsWhatTheReceiverAnswers(t *testing.T) {
 	given := map[string]bool{}
 	note := func(code int, result string) { given[fmt.Sprintf("%d %s", code, result)] = true }
 	ofTheAgent := func(answer Answer) {
-		s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+		s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 		s.forward.answer = answer
 		w := s.serve(githubDelivery(testPath, eventPush))
 		note(w.Code, s.recorded()[0])
@@ -200,7 +200,7 @@ func TestTheTableOfAnswersOfTheGuideIsWhatTheReceiverAnswers(t *testing.T) {
 		ofTheAgent(answer)
 	}
 
-	s := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	s := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	record := func(w interface{ Result() *http.Response }) {
 		note(w.Result().StatusCode, s.recorded()[len(s.recorded())-1])
 	}
@@ -220,14 +220,14 @@ func TestTheTableOfAnswersOfTheGuideIsWhatTheReceiverAnswers(t *testing.T) {
 	unreadable.Body = io.NopCloser(failingReader{})
 	record(s.serve(unreadable))
 
-	limited := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	limited := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	for range defaultTreebindBurst {
 		limited.serve(githubDelivery(testPath, eventPush))
 	}
 	w := limited.serve(githubDelivery(testPath, eventPush))
 	note(w.Code, limited.recorded()[len(limited.recorded())-1])
 
-	full := newTest(t, aTreebind(testName, treebindv1alpha1.WebhookProviderGitHub))
+	full := newTest(t, aTreebind(testName, treebindv1beta1.WebhookProviderGitHub))
 	full.receiver.MaxInFlight = 1
 	full.forward.entered, full.forward.release = make(chan struct{}, 1), make(chan struct{})
 	var held sync.WaitGroup

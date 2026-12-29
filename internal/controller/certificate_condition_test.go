@@ -22,13 +22,13 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 )
 
 func TestARefusedCertificateIsAReasonThatWaitsForAPersonAndSaysWhatToDo(t *testing.T) {
-	const reason = treebindv1alpha1.ReasonCertificateNotTrusted
-	for _, direction := range []treebindv1alpha1.SyncDirection{pullOnly, bidirectional} {
+	const reason = treebindv1beta1.ReasonCertificateNotTrusted
+	for _, direction := range []treebindv1beta1.SyncDirection{pullOnly, bidirectional} {
 		if WaitsForRepository(reason, direction) {
 			t.Errorf("%s: Ready would stay True while a person has to name the authority", direction)
 		}

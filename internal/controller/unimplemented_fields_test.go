@@ -26,7 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The paths that more than one test names.
@@ -39,7 +39,7 @@ func TestUnimplementedFields(t *testing.T) {
 
 	tests := []struct {
 		name string
-		spec treebindv1alpha1.TreebindSpec
+		spec treebindv1beta1.TreebindSpec
 		want []string
 	}{
 		{
@@ -47,24 +47,24 @@ func TestUnimplementedFields(t *testing.T) {
 		},
 		{
 			name: "standalone placement is implemented",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{Mode: treebindv1alpha1.PlacementModeStandalone},
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{Mode: treebindv1beta1.PlacementModeStandalone},
 			},
 		},
 		{
 			name: "sidecar placement is implemented",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{Mode: treebindv1alpha1.PlacementModeSidecar},
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{Mode: treebindv1beta1.PlacementModeSidecar},
 			},
 		},
 		{
 			name: "a sidecar has no use for what says where a pod runs, and the user and the resources are its own",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{
-					Mode:        treebindv1alpha1.PlacementModeSidecar,
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{
+					Mode:        treebindv1beta1.PlacementModeSidecar,
 					AppSelector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabelKey: testTreebindName}},
 				},
-				Agent: &treebindv1alpha1.AgentSpec{
+				Agent: &treebindv1beta1.AgentSpec{
 					NodeSelector: others.NodeSelector, PriorityClassName: others.PriorityClassName,
 					RunAsUser: &zero, Resources: &corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}},
 				},
@@ -73,18 +73,18 @@ func TestUnimplementedFields(t *testing.T) {
 		},
 		{
 			name: "the same fields of a sync pod are applied",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{AppSelector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabelKey: testTreebindName}}},
-				Agent:     &treebindv1alpha1.AgentSpec{NodeSelector: others.NodeSelector},
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{AppSelector: &metav1.LabelSelector{MatchLabels: map[string]string{appLabelKey: testTreebindName}}},
+				Agent:     &treebindv1beta1.AgentSpec{NodeSelector: others.NodeSelector},
 			},
 		},
 		{
 			name: "an agent block that sets nothing",
-			spec: treebindv1alpha1.TreebindSpec{Agent: &treebindv1alpha1.AgentSpec{}},
+			spec: treebindv1beta1.TreebindSpec{Agent: &treebindv1beta1.AgentSpec{}},
 		},
 		{
 			name: "empty collections and empty resources count as unset",
-			spec: treebindv1alpha1.TreebindSpec{Agent: &treebindv1alpha1.AgentSpec{
+			spec: treebindv1beta1.TreebindSpec{Agent: &treebindv1beta1.AgentSpec{
 				Resources:        &corev1.ResourceRequirements{},
 				NodeSelector:     map[string]string{},
 				Tolerations:      []corev1.Toleration{},
@@ -95,26 +95,26 @@ func TestUnimplementedFields(t *testing.T) {
 		},
 		{
 			name: "fsGroup is applied, 0 too",
-			spec: treebindv1alpha1.TreebindSpec{Agent: &treebindv1alpha1.AgentSpec{FSGroup: &zero}},
+			spec: treebindv1beta1.TreebindSpec{Agent: &treebindv1beta1.AgentSpec{FSGroup: &zero}},
 		},
 		{
 			name: "a field from each block is listed in sorted order",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{Mode: treebindv1alpha1.PlacementModeSidecar},
-				Agent:     &treebindv1alpha1.AgentSpec{PriorityClassName: others.PriorityClassName, Resources: claims},
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{Mode: treebindv1beta1.PlacementModeSidecar},
+				Agent:     &treebindv1beta1.AgentSpec{PriorityClassName: others.PriorityClassName, Resources: claims},
 			},
 			want: []string{"spec.agent.priorityClassName", fieldClaims},
 		},
 		{
 			name: "a sidecar is given the group of the pod, which the webhook compares with fsGroup, so it is not ignored",
-			spec: treebindv1alpha1.TreebindSpec{
-				Placement: treebindv1alpha1.PlacementSpec{Mode: treebindv1alpha1.PlacementModeSidecar},
-				Agent:     &treebindv1alpha1.AgentSpec{FSGroup: &zero},
+			spec: treebindv1beta1.TreebindSpec{
+				Placement: treebindv1beta1.PlacementSpec{Mode: treebindv1beta1.PlacementModeSidecar},
+				Agent:     &treebindv1beta1.AgentSpec{FSGroup: &zero},
 			},
 		},
 		{
 			name: "every field that the operator applies is not listed",
-			spec: treebindv1alpha1.TreebindSpec{Agent: newAgentSpec()},
+			spec: treebindv1beta1.TreebindSpec{Agent: newAgentSpec()},
 		},
 	}
 
@@ -142,7 +142,7 @@ func TestEveryAgentFieldIsAppliedToTheSidecarOrReported(t *testing.T) {
 	value := reflect.ValueOf(full).Elem()
 	for i := range value.NumField() {
 		field := value.Type().Field(i)
-		agent := &treebindv1alpha1.AgentSpec{}
+		agent := &treebindv1beta1.AgentSpec{}
 		reflect.ValueOf(agent).Elem().Field(i).Set(value.Field(i))
 		treebind := sidecarTreebind()
 		treebind.Spec.Agent = agent
@@ -179,7 +179,7 @@ func TestEveryAgentFieldIsAppliedOrReported(t *testing.T) {
 			t.Errorf("newAgentSpec leaves AgentSpec.%s unset; set it so this test covers the field", field.Name)
 			continue
 		}
-		agent := &treebindv1alpha1.AgentSpec{}
+		agent := &treebindv1beta1.AgentSpec{}
 		reflect.ValueOf(agent).Elem().Field(i).Set(value.Field(i))
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Agent = agent
@@ -192,15 +192,15 @@ func TestEveryAgentFieldIsAppliedOrReported(t *testing.T) {
 			t.Errorf("%s: applied to the pod = %v and reported = %v, want exactly one", path, applied, reported)
 		}
 	}
-	claims := &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{Claims: []corev1.ResourceClaim{{Name: testResourceClaim}}}}
-	if got := unimplementedFields(&treebindv1alpha1.TreebindSpec{Agent: claims}); !slices.Equal(got, []string{fieldClaims}) {
+	claims := &treebindv1beta1.AgentSpec{Resources: &corev1.ResourceRequirements{Claims: []corev1.ResourceClaim{{Name: testResourceClaim}}}}
+	if got := unimplementedFields(&treebindv1beta1.TreebindSpec{Agent: claims}); !slices.Equal(got, []string{fieldClaims}) {
 		t.Errorf("unimplementedFields() of resources.claims = %v, want %v", got, []string{fieldClaims})
 	}
 }
 
 func TestSpecSupportedCondition(t *testing.T) {
 	supported := specSupportedCondition(nil, 3)
-	if supported.Status != metav1.ConditionTrue || supported.Reason != treebindv1alpha1.ReasonSupported {
+	if supported.Status != metav1.ConditionTrue || supported.Reason != treebindv1beta1.ReasonSupported {
 		t.Errorf("no fields: got %s/%s, want True/Supported", supported.Status, supported.Reason)
 	}
 	if supported.ObservedGeneration != 3 {
@@ -208,7 +208,7 @@ func TestSpecSupportedCondition(t *testing.T) {
 	}
 
 	ignored := specSupportedCondition([]string{fieldClaims, "spec.agent.fsGroup"}, 4)
-	if ignored.Status != metav1.ConditionFalse || ignored.Reason != treebindv1alpha1.ReasonNotImplemented {
+	if ignored.Status != metav1.ConditionFalse || ignored.Reason != treebindv1beta1.ReasonNotImplemented {
 		t.Errorf("two fields: got %s/%s, want False/NotImplemented", ignored.Status, ignored.Reason)
 	}
 	wantMessage := "Accepted but ignored until implemented: spec.agent.resources.claims, spec.agent.fsGroup"

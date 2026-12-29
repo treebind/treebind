@@ -39,7 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/agent/webhook"
 )
@@ -94,7 +94,7 @@ type Answer struct {
 // Forwarder gives a delivery to the agent of the Treebind, or to the agents of the pods of the application when it runs in them, and
 // says what the Git host is to be told. It never fails: what went wrong is a status of the answer.
 type Forwarder interface {
-	Forward(ctx context.Context, treebind *treebindv1alpha1.Treebind, delivery status.Delivery) Answer
+	Forward(ctx context.Context, treebind *treebindv1beta1.Treebind, delivery status.Delivery) Answer
 }
 
 // Receiver is the handler of the deliveries.
@@ -196,7 +196,7 @@ func (r *Receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		r.answer(w, http.StatusMethodNotAllowed, "", ResultRefused)
 		return
 	}
-	var treebind treebindv1alpha1.Treebind
+	var treebind treebindv1beta1.Treebind
 	if err := r.Reader.Get(req.Context(), key, &treebind); err != nil || !takesAWebhook(&treebind) {
 		// The same answer for a Treebind that does not exist, one that is in a namespace that the operator does not serve, and one
 		// that takes no webhook.
@@ -263,7 +263,7 @@ func treebindOf(path string) (types.NamespacedName, bool) {
 	return types.NamespacedName{Namespace: namespace, Name: name}, true
 }
 
-func takesAWebhook(treebind *treebindv1alpha1.Treebind) bool {
+func takesAWebhook(treebind *treebindv1beta1.Treebind) bool {
 	spec := treebind.Spec.Repository.Webhook
 	return spec != nil && slices.Contains(webhook.Providers(), webhook.Provider(spec.Provider))
 }

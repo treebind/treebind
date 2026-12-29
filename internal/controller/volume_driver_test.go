@@ -33,7 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The names of the objects of the tests of the driver.
@@ -388,14 +388,14 @@ func TestReadDriverFromPassesAtOnce(t *testing.T) {
 }
 
 func TestVolumeStatusOfTheDriver(t *testing.T) {
-	written := &treebindv1alpha1.VolumeStatus{
+	written := &treebindv1beta1.VolumeStatus{
 		AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, Driver: csiDriver,
 	}
 	tests := []struct {
 		name    string
 		claim   claimVerdict
 		driver  driverVerdict
-		before  *treebindv1alpha1.VolumeStatus
+		before  *treebindv1beta1.VolumeStatus
 		want    string
 		changed bool
 	}{
@@ -411,11 +411,11 @@ func TestVolumeStatusOfTheDriver(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			var before *treebindv1alpha1.VolumeStatus
+			var before *treebindv1beta1.VolumeStatus
 			if test.before != nil {
 				before = test.before.DeepCopy()
 			}
-			status := &treebindv1alpha1.TreebindStatus{Volume: before}
+			status := &treebindv1beta1.TreebindStatus{Volume: before}
 
 			changed := setVolumeStatus(status, test.claim, test.driver)
 
@@ -427,7 +427,7 @@ func TestVolumeStatusOfTheDriver(t *testing.T) {
 			}
 		})
 	}
-	status := &treebindv1alpha1.TreebindStatus{Volume: written.DeepCopy()}
+	status := &treebindv1beta1.TreebindStatus{Volume: written.DeepCopy()}
 	if !setVolumeStatus(status, claimVerdict{name: volumeClaim, read: true}, driverVerdict{csiDriver, true}) ||
 		status.Volume != nil {
 		t.Errorf("a claim that is gone left status.volume %+v", status.Volume)

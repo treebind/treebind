@@ -5,6 +5,7 @@
 - Issue: #15, #295, #299, #305
 - Supersedes: [0001](0001-api-group-and-name-checks.md), the placeholder
 - Extends: [0041](0041-what-the-breaking-release-before-beta-changes-in-the-api.md), which says what else goes into this release
+- Extended by: [0120](0120-v1beta1-is-served-beside-v1alpha1-which-stays-stored-for-one-more-minor-release.md), which adds `v1beta1`
 
 ## Context
 

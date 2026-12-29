@@ -27,7 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // docs/network-policies.md has manifests that a person applies in a namespace with a default-deny policy. A selector that no pod
@@ -70,7 +70,7 @@ func policiesOnPage(t *testing.T) map[string]networkingv1.NetworkPolicy {
 // selector tells a sync pod from the operator's pod, by the component.
 func selectsSyncPods(t *testing.T, name string, selector metav1.LabelSelector) bool {
 	t.Helper()
-	set := podLabels(&treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: "any"}})
+	set := podLabels(&treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: "any"}})
 	if len(selector.MatchExpressions) != 0 {
 		t.Errorf("%s: matchExpressions are not read by this test", name)
 	}

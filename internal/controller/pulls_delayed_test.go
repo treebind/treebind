@@ -24,7 +24,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -38,19 +38,19 @@ func TestPullsDelayedSaysWhetherTheBudgetRaisesTheInterval(t *testing.T) {
 		reason  string
 		message string
 	}{
-		"no floor said":   {nil, metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending, floorUnsaidMessage},
-		"a floor of zero": {new(int64(0)), metav1.ConditionFalse, treebindv1alpha1.ReasonWithinBudget, withinBudgetMessage},
-		"a floor below the interval": {new(int64(10)), metav1.ConditionFalse, treebindv1alpha1.ReasonWithinBudget,
+		"no floor said":   {nil, metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending, floorUnsaidMessage},
+		"a floor of zero": {new(int64(0)), metav1.ConditionFalse, treebindv1beta1.ReasonWithinBudget, withinBudgetMessage},
+		"a floor below the interval": {new(int64(10)), metav1.ConditionFalse, treebindv1beta1.ReasonWithinBudget,
 			withinBudgetMessage},
-		"a floor at the interval": {new(int64(30)), metav1.ConditionFalse, treebindv1alpha1.ReasonWithinBudget,
+		"a floor at the interval": {new(int64(30)), metav1.ConditionFalse, treebindv1beta1.ReasonWithinBudget,
 			withinBudgetMessage},
-		"a floor above it": {new(int64(100)), metav1.ConditionTrue, treebindv1alpha1.ReasonGitHostBudget,
+		"a floor above it": {new(int64(100)), metav1.ConditionTrue, treebindv1beta1.ReasonGitHostBudget,
 			"The sync agent pulls every 1m40s and not every 30s, to stay within the budget of polls for the Git host"},
-		"a floor longer than a day": {new(int64(math.MaxInt64)), metav1.ConditionTrue, treebindv1alpha1.ReasonGitHostBudget,
+		"a floor longer than a day": {new(int64(math.MaxInt64)), metav1.ConditionTrue, treebindv1beta1.ReasonGitHostBudget,
 			"The sync agent pulls every 24h0m0s and not every 30s, to stay within the budget of polls for the Git host"},
 	} {
 		got := pullsDelayedConditionOf(&status.Report{PullFloorSeconds: test.floor}, interval, 7)
-		want := metav1.Condition{Type: treebindv1alpha1.ConditionPullsDelayed, Status: test.status, Reason: test.reason,
+		want := metav1.Condition{Type: treebindv1beta1.ConditionPullsDelayed, Status: test.status, Reason: test.reason,
 			Message: test.message, ObservedGeneration: 7}
 		if got != want {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
@@ -61,7 +61,7 @@ func TestPullsDelayedSaysWhetherTheBudgetRaisesTheInterval(t *testing.T) {
 // What a poll says of the interval that the agent pulls at: the longer of spec.sync.interval and the floor that the report
 // says, and none for a report that says no floor, or while the sync is not known.
 func TestThePollSaysTheIntervalThatTheAgentPullsAt(t *testing.T) {
-	treebind := syncTreebind(bidirectional, treebindv1alpha1.TreebindStatus{})
+	treebind := syncTreebind(bidirectional, treebindv1beta1.TreebindStatus{})
 	treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 30 * time.Second}
 	report := func(floor *int64) *status.Report {
 		report := syncReport(bidirectional, commitOne)
@@ -90,10 +90,10 @@ func TestThePollSaysTheIntervalThatTheAgentPullsAt(t *testing.T) {
 
 // While the operator cannot tell, it says Unknown of PullsDelayed for the same reason as of Synced.
 func TestPullsDelayedIsUnknownWithSynced(t *testing.T) {
-	polled := unknownSyncStatus(testTreebindWithGeneration(3), treebindv1alpha1.ReasonAgentOutdated, agentOutdatedMessage)
+	polled := unknownSyncStatus(testTreebindWithGeneration(3), treebindv1beta1.ReasonAgentOutdated, agentOutdatedMessage)
 	got := polled.pullsDelayed
-	if got == nil || got.Type != treebindv1alpha1.ConditionPullsDelayed || got.Status != metav1.ConditionUnknown ||
-		got.Reason != treebindv1alpha1.ReasonAgentOutdated || got.ObservedGeneration != 3 {
+	if got == nil || got.Type != treebindv1beta1.ConditionPullsDelayed || got.Status != metav1.ConditionUnknown ||
+		got.Reason != treebindv1beta1.ReasonAgentOutdated || got.ObservedGeneration != 3 {
 		t.Errorf("PullsDelayed is %+v, want Unknown AgentOutdated of generation 3", got)
 	}
 }
@@ -101,11 +101,11 @@ func TestPullsDelayedIsUnknownWithSynced(t *testing.T) {
 // That the pulls are delayed, and that they are not any more, are events. That they never were is none.
 func TestAChangeOfPullsDelayedIsAnEventWhenTheDelayBeginsOrEnds(t *testing.T) {
 	condition := func(state metav1.ConditionStatus, reason string) []metav1.Condition {
-		return []metav1.Condition{{Type: treebindv1alpha1.ConditionPullsDelayed, Status: state, Reason: reason, Message: "m"}}
+		return []metav1.Condition{{Type: treebindv1beta1.ConditionPullsDelayed, Status: state, Reason: reason, Message: "m"}}
 	}
-	delayed := condition(metav1.ConditionTrue, treebindv1alpha1.ReasonGitHostBudget)
-	within := condition(metav1.ConditionFalse, treebindv1alpha1.ReasonWithinBudget)
-	unknown := condition(metav1.ConditionUnknown, treebindv1alpha1.ReasonSyncPending)
+	delayed := condition(metav1.ConditionTrue, treebindv1beta1.ReasonGitHostBudget)
+	within := condition(metav1.ConditionFalse, treebindv1beta1.ReasonWithinBudget)
+	unknown := condition(metav1.ConditionUnknown, treebindv1beta1.ReasonSyncPending)
 	for name, test := range map[string]struct {
 		before, after []metav1.Condition
 		event         bool
@@ -122,7 +122,7 @@ func TestAChangeOfPullsDelayedIsAnEventWhenTheDelayBeginsOrEnds(t *testing.T) {
 			t.Errorf("%s: %d events, want one: %v", name, len(events), test.event)
 			continue
 		}
-		if test.event && (events[0].eventType != corev1.EventTypeNormal || events[0].condition != treebindv1alpha1.ConditionPullsDelayed) {
+		if test.event && (events[0].eventType != corev1.EventTypeNormal || events[0].condition != treebindv1beta1.ConditionPullsDelayed) {
 			t.Errorf("%s: the event is %+v, want a Normal one of PullsDelayed", name, events[0])
 		}
 	}

@@ -38,7 +38,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 	"github.com/treebind/treebind/internal/agent/pace"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -122,13 +122,13 @@ const (
 
 // syncName is the name of the headless Service and of the StatefulSet of a
 // Treebind.
-func syncName(treebind *treebindv1alpha1.Treebind) string {
+func syncName(treebind *treebindv1beta1.Treebind) string {
 	return treebind.Name + "-sync"
 }
 
 // podLabels are the labels that select the sync pod. They are immutable on a
 // StatefulSet, so they must never depend on the spec.
-func podLabels(treebind *treebindv1alpha1.Treebind) map[string]string {
+func podLabels(treebind *treebindv1beta1.Treebind) map[string]string {
 	return map[string]string{
 		"app.kubernetes.io/name":      "treebind",
 		"app.kubernetes.io/instance":  treebind.Name,
@@ -136,7 +136,7 @@ func podLabels(treebind *treebindv1alpha1.Treebind) map[string]string {
 	}
 }
 
-func objectLabels(treebind *treebindv1alpha1.Treebind) map[string]string {
+func objectLabels(treebind *treebindv1beta1.Treebind) map[string]string {
 	labels := podLabels(treebind)
 	labels[managedByLabel] = managedByOperator
 	return labels
@@ -146,15 +146,15 @@ func objectLabels(treebind *treebindv1alpha1.Treebind) map[string]string {
 // keys for the agent of a Treebind, under the key statusKeysFile. The sync pod
 // mounts it whether it exists or not, so that the agent starts before the
 // operator has put the keys there and refuses every caller until they arrive.
-func statusKeysConfigMapName(treebind *treebindv1alpha1.Treebind) string {
+func statusKeysConfigMapName(treebind *treebindv1beta1.Treebind) string {
 	return syncName(treebind) + "-keys"
 }
 
 // statusAudience is the audience of the token the operator uses to call the agent
 // of a Treebind. It names the Treebind, so that a token for one agent is refused
 // by every other.
-func statusAudience(treebind *treebindv1alpha1.Treebind) string {
-	return treebindv1alpha1.GroupVersion.Group + "/" + treebind.Namespace + "/" + treebind.Name
+func statusAudience(treebind *treebindv1beta1.Treebind) string {
+	return treebindv1beta1.GroupVersion.Group + "/" + treebind.Namespace + "/" + treebind.Name
 }
 
 // agentSettings is what the operator gives the sync pod of every Treebind in the
@@ -187,7 +187,7 @@ func (a agentSettings) validate() error {
 // once the pod is ready, and the agent is not ready until it has synced, so
 // without publishNotReadyAddresses the operator could not reach an agent that is
 // up and has nothing to sync yet. The Service has no port and nothing else uses it.
-func desiredService(treebind *treebindv1alpha1.Treebind) *corev1.Service {
+func desiredService(treebind *treebindv1beta1.Treebind) *corev1.Service {
 	return &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      syncName(treebind),
@@ -203,7 +203,7 @@ func desiredService(treebind *treebindv1alpha1.Treebind) *corev1.Service {
 }
 
 // httpsProxyOf is the proxy of the Git host that the Treebind names, or "".
-func httpsProxyOf(treebind *treebindv1alpha1.Treebind) string {
+func httpsProxyOf(treebind *treebindv1beta1.Treebind) string {
 	if agent := treebind.Spec.Agent; agent != nil && agent.Network != nil {
 		return agent.Network.HTTPSProxy
 	}
@@ -213,13 +213,13 @@ func httpsProxyOf(treebind *treebindv1alpha1.Treebind) string {
 // verificationFiles are what the sync pod needs for the files of public keys that the commits of an update are verified
 // against: the volume and the mount of each, and the variable that names it for the agent. They are not looked at for the
 // direction: a Treebind that only pulls verifies what it pulls, which is what it has to verify.
-func verificationFiles(treebind *treebindv1alpha1.Treebind) (volumes []corev1.Volume, mounts []corev1.VolumeMount, env []corev1.EnvVar) {
+func verificationFiles(treebind *treebindv1beta1.Treebind) (volumes []corev1.Volume, mounts []corev1.VolumeMount, env []corev1.EnvVar) {
 	verification := treebind.Spec.Repository.Verification
 	if verification == nil {
 		return nil, nil, nil
 	}
 	for _, file := range []struct {
-		ref                         *treebindv1alpha1.KeySelector
+		ref                         *treebindv1beta1.KeySelector
 		volume, mountPath, variable string
 	}{
 		{verification.AllowedSignersConfigMapRef, verifyVolumeName, verifyMountPath, agentconfig.EnvVerifyAllowedSignersFile},
@@ -241,9 +241,9 @@ func verificationFiles(treebind *treebindv1alpha1.Treebind) (volumes []corev1.Vo
 
 // signingKeyRef is the Secret key of the SSH key that the commits are signed with, or nil. Only a Treebind that commits has
 // something to sign: the commit block of one that only pulls is not looked at (#299).
-func signingKeyRef(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.KeySelector {
+func signingKeyRef(treebind *treebindv1beta1.Treebind) *treebindv1beta1.KeySelector {
 	commit := treebind.Spec.Commit
-	if treebind.Spec.Sync.Direction != treebindv1alpha1.SyncDirectionBidirectional || commit == nil || commit.Signing == nil {
+	if treebind.Spec.Sync.Direction != treebindv1beta1.SyncDirectionBidirectional || commit == nil || commit.Signing == nil {
 		return nil
 	}
 	return &commit.Signing.SSHKeySecretRef
@@ -252,7 +252,7 @@ func signingKeyRef(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.KeySel
 // gitHubAppFiles is the volume of the private key of a GitHub App and where it is mounted: a directory and no subPath, so that the
 // kubelet updates the key when the Secret changes, which the agent reads again at every token that it makes, and with the mode of
 // the SSH key for the same reason (docs/adr/0080, docs/adr/0007). The operator never reads the Secret.
-func gitHubAppFiles(app *treebindv1alpha1.GitHubAppSpec) (corev1.Volume, corev1.VolumeMount) {
+func gitHubAppFiles(app *treebindv1beta1.GitHubAppSpec) (corev1.Volume, corev1.VolumeMount) {
 	mode := sshKeyFileMode
 	key := app.PrivateKeySecretRef
 	return corev1.Volume{
@@ -269,7 +269,7 @@ func gitHubAppFiles(app *treebindv1alpha1.GitHubAppSpec) (corev1.Volume, corev1.
 // that asks for pull requests, and empty for one that does not. It is the branch that the spec names, or treebind/<namespace>/<name>,
 // which two Treebinds of a cluster never share, and which is a name that Git takes because a namespace and a name are labels of DNS
 // (docs/adr/0082). The operator makes it so that the default is in one place.
-func pullRequestBranchOf(treebind *treebindv1alpha1.Treebind) string {
+func pullRequestBranchOf(treebind *treebindv1beta1.Treebind) string {
 	pullRequest := treebind.Spec.Sync.PullRequest
 	switch {
 	case pullRequest == nil:
@@ -281,7 +281,7 @@ func pullRequestBranchOf(treebind *treebindv1alpha1.Treebind) string {
 }
 
 // pullRequestEnv is what the agent is told of pull requests: the branch of its own, and nothing for a Treebind that does not ask.
-func pullRequestEnv(treebind *treebindv1alpha1.Treebind) []corev1.EnvVar {
+func pullRequestEnv(treebind *treebindv1beta1.Treebind) []corev1.EnvVar {
 	if branch := pullRequestBranchOf(treebind); branch != "" {
 		return []corev1.EnvVar{{Name: agentconfig.EnvPullRequestBranch, Value: branch}}
 	}
@@ -290,7 +290,7 @@ func pullRequestEnv(treebind *treebindv1alpha1.Treebind) []corev1.EnvVar {
 
 // gitHubAppEnv is what the agent is told of a GitHub App: the numbers, which are public, and the path of the key and never its
 // content (docs/adr/0018).
-func gitHubAppEnv(app *treebindv1alpha1.GitHubAppSpec) []corev1.EnvVar {
+func gitHubAppEnv(app *treebindv1beta1.GitHubAppSpec) []corev1.EnvVar {
 	return []corev1.EnvVar{
 		{Name: agentconfig.EnvGitHubAppID, Value: strconv.FormatInt(app.AppID, 10)},
 		{Name: agentconfig.EnvGitHubAppInstallationID, Value: strconv.FormatInt(app.InstallationID, 10)},
@@ -299,7 +299,7 @@ func gitHubAppEnv(app *treebindv1alpha1.GitHubAppSpec) []corev1.EnvVar {
 }
 
 // caBundleRef is the ConfigMap key of the certificate authorities that the Treebind names, or nil.
-func caBundleRef(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.KeySelector {
+func caBundleRef(treebind *treebindv1beta1.Treebind) *treebindv1beta1.KeySelector {
 	if agent := treebind.Spec.Agent; agent != nil && agent.Network != nil {
 		return agent.Network.CABundleConfigMapRef
 	}
@@ -312,7 +312,7 @@ func caBundleRef(treebind *treebindv1alpha1.Treebind) *treebindv1alpha1.KeySelec
 // claim, none when they are not known; they matter only to a Treebind with an
 // appSelector (appAffinity).
 func desiredStatefulSet(
-	treebind *treebindv1alpha1.Treebind, agent agentSettings, claimModes ...corev1.PersistentVolumeAccessMode,
+	treebind *treebindv1beta1.Treebind, agent agentSettings, claimModes ...corev1.PersistentVolumeAccessMode,
 ) (*appsv1.StatefulSet, error) {
 	if err := agent.validate(); err != nil {
 		return nil, err
@@ -364,7 +364,7 @@ func desiredStatefulSet(
 // expect the same hash. A change of it still replaces the pod: the annotation of the StatefulSet covers the whole
 // template.
 func desiredPodTemplate(
-	treebind *treebindv1alpha1.Treebind, agent agentSettings, claimModes []corev1.PersistentVolumeAccessMode,
+	treebind *treebindv1beta1.Treebind, agent agentSettings, claimModes []corev1.PersistentVolumeAccessMode,
 ) (corev1.PodTemplateSpec, error) {
 	hash, err := agentTemplateHash(treebind, agent)
 	if err != nil {
@@ -385,7 +385,7 @@ func desiredPodTemplate(
 // status poller compares the hash in a report with it to tell a report of the current spec from one of the spec before,
 // so this is the one place it is computed: a poller that computed it another way would take every report for one of
 // another template.
-func agentTemplateHash(treebind *treebindv1alpha1.Treebind, agent agentSettings) (string, error) {
+func agentTemplateHash(treebind *treebindv1beta1.Treebind, agent agentSettings) (string, error) {
 	if sidecarMode(treebind) {
 		return sidecarHash(treebind, agent)
 	}
@@ -407,7 +407,7 @@ type agentPieces struct {
 }
 
 // authEnv tells the agent how it signs in to the Git host: the files that are mounted for it, and what is no secret.
-func authEnv(auth *treebindv1alpha1.AuthSpec) []corev1.EnvVar {
+func authEnv(auth *treebindv1beta1.AuthSpec) []corev1.EnvVar {
 	if auth == nil {
 		return nil
 	}
@@ -432,7 +432,7 @@ func authEnv(auth *treebindv1alpha1.AuthSpec) []corev1.EnvVar {
 
 // agentPiecesOf returns the pieces that the spec and the settings of the operator say, for an agent that serves its status
 // on the port.
-func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, port int32) (agentPieces, error) {
+func agentPiecesOf(treebind *treebindv1beta1.Treebind, agent agentSettings, port int32) (agentPieces, error) {
 	var volumes []corev1.Volume
 	var mounts []corev1.VolumeMount
 
@@ -595,12 +595,12 @@ func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, por
 	// Which side wins when the checkout and the repository each have commits that the other lacks, for followLocal
 	// only (docs/adr/0034). followRemote is the default of the CRD and of the agent, so it is left out, and a pod
 	// template that never had the variable does not change.
-	if treebind.Spec.Sync.ConflictPolicy == treebindv1alpha1.ConflictPolicyFollowLocal {
-		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncConflictPolicy, Value: string(treebindv1alpha1.ConflictPolicyFollowLocal)})
+	if treebind.Spec.Sync.ConflictPolicy == treebindv1beta1.ConflictPolicyFollowLocal {
+		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncConflictPolicy, Value: string(treebindv1beta1.ConflictPolicyFollowLocal)})
 	}
 	// What the first checkout does with a directory that has other files, for commit only (docs/adr/0112), as for the policy above.
-	if treebind.Spec.Sync.ExistingFiles == treebindv1alpha1.ExistingFilesCommit {
-		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncExistingFiles, Value: string(treebindv1alpha1.ExistingFilesCommit)})
+	if treebind.Spec.Sync.ExistingFiles == treebindv1beta1.ExistingFilesCommit {
+		env = append(env, corev1.EnvVar{Name: agentconfig.EnvSyncExistingFiles, Value: string(treebindv1beta1.ExistingFilesCommit)})
 	}
 	env = append(env,
 		corev1.EnvVar{Name: agentconfig.EnvSyncDirection, Value: string(treebind.Spec.Sync.Direction)},
@@ -650,7 +650,7 @@ func agentPiecesOf(treebind *treebindv1alpha1.Treebind, agent agentSettings, por
 
 // podTemplateWithoutHash returns the pod template that the spec and the settings of the operator say, without the variable
 // that holds its hash and without the affinity.
-func podTemplateWithoutHash(treebind *treebindv1alpha1.Treebind, agent agentSettings) (corev1.PodTemplateSpec, error) {
+func podTemplateWithoutHash(treebind *treebindv1beta1.Treebind, agent agentSettings) (corev1.PodTemplateSpec, error) {
 	pieces, err := agentPiecesOf(treebind, agent, statusPort)
 	if err != nil {
 		return corev1.PodTemplateSpec{}, err
@@ -744,7 +744,7 @@ func statusProbeOn(probePath string, port intstr.IntOrString) *corev1.Probe {
 // string from the API server is UTF-8, so JSON replaces nothing in it. The CRD keeps the patterns of
 // a list to agentconfig.MaxPathPatternsLength characters in all, so that the JSON, six bytes a
 // character at most, fits in one environment variable.
-func pathsEnv(paths *treebindv1alpha1.PathsSpec) ([]corev1.EnvVar, error) {
+func pathsEnv(paths *treebindv1beta1.PathsSpec) ([]corev1.EnvVar, error) {
 	if paths == nil {
 		return nil, nil
 	}
@@ -790,7 +790,7 @@ func escapeForTheKubelet(value string) string {
 // is empty is left out, so that a pod template that has none does not change, and its pod is not replaced, when
 // the operator learns to pass them on, and the agent has a default for each. A name or a message template may
 // hold a '$', which is written for the kubelet.
-func commitEnv(commit *treebindv1alpha1.CommitSpec) ([]corev1.EnvVar, error) {
+func commitEnv(commit *treebindv1beta1.CommitSpec) ([]corev1.EnvVar, error) {
 	if commit == nil {
 		return nil, nil
 	}
@@ -813,7 +813,7 @@ func commitEnv(commit *treebindv1alpha1.CommitSpec) ([]corev1.EnvVar, error) {
 	}
 	// The scan for secrets is on by default, and its variables are left out for the default (docs/adr/0055).
 	if scan := commit.SecretScan; scan != nil {
-		if scan.Mode == treebindv1alpha1.SecretScanDisabled {
+		if scan.Mode == treebindv1beta1.SecretScanDisabled {
 			env = append(env, corev1.EnvVar{Name: agentconfig.EnvCommitSecretScan, Value: agentconfig.SecretScanDisabled})
 		}
 		if len(scan.Exclude) > 0 {
@@ -827,7 +827,7 @@ func commitEnv(commit *treebindv1alpha1.CommitSpec) ([]corev1.EnvVar, error) {
 	// The limit on the size of a file is on by default, at 100 MiB, and its variables are left out for the defaults
 	// (docs/adr/0073).
 	if large := commit.LargeFiles; large != nil {
-		if large.Mode == treebindv1alpha1.LargeFilesDisabled {
+		if large.Mode == treebindv1beta1.LargeFilesDisabled {
 			env = append(env, corev1.EnvVar{Name: agentconfig.EnvCommitLargeFiles, Value: agentconfig.LargeFilesDisabled})
 		}
 		if large.MaxMiB != nil && int(*large.MaxMiB) != agentconfig.DefaultLargeFileMiB {
@@ -853,7 +853,7 @@ func templateHash(template corev1.PodTemplateSpec) (string, error) {
 
 // ensureService creates the headless Service or brings it back to the desired
 // state. It writes only when something differs.
-func (r *TreebindReconciler) ensureService(ctx context.Context, treebind *treebindv1alpha1.Treebind) error {
+func (r *TreebindReconciler) ensureService(ctx context.Context, treebind *treebindv1beta1.Treebind) error {
 	desired := desiredService(treebind)
 	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: desired.Name, Namespace: desired.Namespace}}
 
@@ -900,7 +900,7 @@ type replacementOutcome struct {
 // not hold back the replica or a change of the template. The failure is then
 // claimErr when it may pass by itself, and err when only a person cures it.
 func (r *TreebindReconciler) ensureStatefulSet(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, claim claimVerdict,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, claim claimVerdict,
 ) (ensured *appsv1.StatefulSet, outcome replacementOutcome, claimErr, err error) {
 	readErr := claim.err
 	desired, err := desiredStatefulSet(treebind, r.agentSettings(), claim.modes...)
@@ -979,7 +979,7 @@ var errNotTheTreebinds = errors.New("an object of this name exists and is not th
 // notMadeForTheTreebind returns an error when object is there and the Treebind is not its controller. A person who may
 // create a Treebind, and may not change StatefulSets or Services, would otherwise have the operator change and own one
 // that someone else made, by naming the Treebind after it.
-func notMadeForTheTreebind(object metav1.Object, treebind *treebindv1alpha1.Treebind) error {
+func notMadeForTheTreebind(object metav1.Object, treebind *treebindv1beta1.Treebind) error {
 	if created := object.GetCreationTimestamp(); created.IsZero() || metav1.IsControlledBy(object, treebind) {
 		return nil
 	}

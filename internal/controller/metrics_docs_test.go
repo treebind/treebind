@@ -30,7 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/webhookreceiver"
@@ -88,11 +88,11 @@ func exportedFamilies(t *testing.T) map[string]exportedFamily {
 		t.Fatal(err)
 	}
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionSynced, yes, reasonInSync, agreedAt))
+		condition(treebindv1beta1.ConditionSynced, yes, reasonInSync, agreedAt))
 	agreed := metav1.NewTime(agreedAt)
 	treebind.Status.LastSyncTime = &agreed
-	m.recordConditions(treebind, treebindv1alpha1.ConditionSynced)
-	m.recordOutcomeChange(treebind, syncEvent{condition: treebindv1alpha1.ConditionSynced, status: yes, reason: reasonInSync})
+	m.recordConditions(treebind, treebindv1beta1.ConditionSynced)
+	m.recordOutcomeChange(treebind, syncEvent{condition: treebindv1beta1.ConditionSynced, status: yes, reason: reasonInSync})
 	m.recordSync(treebind, nil, agreedAt)
 	m.recordEffectiveInterval(treebind, time.Minute, true)
 	m.recordVolume(treebind, &status.Volume{SizeBytes: 10, FreeBytes: 5, GitDirBytes: 1}, true)
@@ -154,33 +154,33 @@ func TestThePageNamesEveryFamilyThatTheOperatorExportsWithItsTypeAndLabels(t *te
 func knownValues() map[string][]string {
 	reasons := slices.Collect(maps.Keys(failedStepReasons))
 	reasons = append(reasons,
-		treebindv1alpha1.ReasonSyncFailed, treebindv1alpha1.ReasonInSync, treebindv1alpha1.ReasonSyncPending,
-		treebindv1alpha1.ReasonAgentOutdated, treebindv1alpha1.ReasonAgentUnreachable, treebindv1alpha1.ReasonAwaitingAgentReport,
-		treebindv1alpha1.ReasonNoConflict, treebindv1alpha1.ReasonConflictResolved, treebindv1alpha1.ReasonNotSynced,
-		treebindv1alpha1.ReasonSyncPodReady, treebindv1alpha1.ReasonSyncPodNotReady, treebindv1alpha1.ReasonSyncPodOOMKilled,
-		treebindv1alpha1.ReasonSyncPodUnschedulable, treebindv1alpha1.ReasonSyncPodNodeNotReady,
-		treebindv1alpha1.ReasonReconcileFailed,
-		treebindv1alpha1.ReasonSupported, treebindv1alpha1.ReasonNotImplemented, treebindv1alpha1.ReasonReportReceived,
-		treebindv1alpha1.ReasonPollFailing, treebindv1alpha1.ReasonAgentNotRunning, treebindv1alpha1.ReasonTokenUnavailable,
-		treebindv1alpha1.ReasonKeysUnavailable, treebindv1alpha1.ReasonConnectionFailed, treebindv1alpha1.ReasonTokenRefused,
-		treebindv1alpha1.ReasonUnexpectedResponse, treebindv1alpha1.ReasonReportUnreadable,
-		treebindv1alpha1.ReasonVolumeNotReady, treebindv1alpha1.ReasonVolumeChecked, treebindv1alpha1.ReasonClaimNotFound,
-		treebindv1alpha1.ReasonReadOnlyClaim, treebindv1alpha1.ReasonReadWriteOncePodClaim, treebindv1alpha1.ReasonBlockVolume,
-		treebindv1alpha1.ReasonClaimUnreadable, treebindv1alpha1.ReasonOtherReason, treebindv1alpha1.ReasonReachable)
+		treebindv1beta1.ReasonSyncFailed, treebindv1beta1.ReasonInSync, treebindv1beta1.ReasonSyncPending,
+		treebindv1beta1.ReasonAgentOutdated, treebindv1beta1.ReasonAgentUnreachable, treebindv1beta1.ReasonAwaitingAgentReport,
+		treebindv1beta1.ReasonNoConflict, treebindv1beta1.ReasonConflictResolved, treebindv1beta1.ReasonNotSynced,
+		treebindv1beta1.ReasonSyncPodReady, treebindv1beta1.ReasonSyncPodNotReady, treebindv1beta1.ReasonSyncPodOOMKilled,
+		treebindv1beta1.ReasonSyncPodUnschedulable, treebindv1beta1.ReasonSyncPodNodeNotReady,
+		treebindv1beta1.ReasonReconcileFailed,
+		treebindv1beta1.ReasonSupported, treebindv1beta1.ReasonNotImplemented, treebindv1beta1.ReasonReportReceived,
+		treebindv1beta1.ReasonPollFailing, treebindv1beta1.ReasonAgentNotRunning, treebindv1beta1.ReasonTokenUnavailable,
+		treebindv1beta1.ReasonKeysUnavailable, treebindv1beta1.ReasonConnectionFailed, treebindv1beta1.ReasonTokenRefused,
+		treebindv1beta1.ReasonUnexpectedResponse, treebindv1beta1.ReasonReportUnreadable,
+		treebindv1beta1.ReasonVolumeNotReady, treebindv1beta1.ReasonVolumeChecked, treebindv1beta1.ReasonClaimNotFound,
+		treebindv1beta1.ReasonReadOnlyClaim, treebindv1beta1.ReasonReadWriteOncePodClaim, treebindv1beta1.ReasonBlockVolume,
+		treebindv1beta1.ReasonClaimUnreadable, treebindv1beta1.ReasonOtherReason, treebindv1beta1.ReasonReachable)
 	reasons = append(reasons, slices.Collect(maps.Keys(unreachableSentences))...)
-	reasons = append(reasons, treebindv1alpha1.ReasonProxyRefused, treebindv1alpha1.ReasonFileTooLarge,
-		treebindv1alpha1.ReasonRoomLow, treebindv1alpha1.ReasonRoomEnough,
-		treebindv1alpha1.ReasonGitHostBudget, treebindv1alpha1.ReasonWithinBudget, treebindv1alpha1.ReasonPullRequestOpen,
-		treebindv1alpha1.ReasonHookSucceeded, treebindv1alpha1.ReasonSuspending, treebindv1alpha1.ReasonSuspended)
+	reasons = append(reasons, treebindv1beta1.ReasonProxyRefused, treebindv1beta1.ReasonFileTooLarge,
+		treebindv1beta1.ReasonRoomLow, treebindv1beta1.ReasonRoomEnough,
+		treebindv1beta1.ReasonGitHostBudget, treebindv1beta1.ReasonWithinBudget, treebindv1beta1.ReasonPullRequestOpen,
+		treebindv1beta1.ReasonHookSucceeded, treebindv1beta1.ReasonSuspending, treebindv1beta1.ReasonSuspended)
 	reasons = append(reasons, slices.Collect(maps.Keys(hookFailedSentences))...)
 	return map[string][]string{
 		labelResult: webhookResults,
 		labelCondition: {
-			treebindv1alpha1.ConditionReady, treebindv1alpha1.ConditionSpecSupported, treebindv1alpha1.ConditionSynced,
-			treebindv1alpha1.ConditionConflict, treebindv1alpha1.ConditionAgentUnreachable,
-			treebindv1alpha1.ConditionFilesLeftOut, treebindv1alpha1.ConditionVolumeReady,
-			treebindv1alpha1.ConditionGitHostReachable, treebindv1alpha1.ConditionVolumeRoomLow,
-			treebindv1alpha1.ConditionPullsDelayed, treebindv1alpha1.ConditionHookFailed,
+			treebindv1beta1.ConditionReady, treebindv1beta1.ConditionSpecSupported, treebindv1beta1.ConditionSynced,
+			treebindv1beta1.ConditionConflict, treebindv1beta1.ConditionAgentUnreachable,
+			treebindv1beta1.ConditionFilesLeftOut, treebindv1beta1.ConditionVolumeReady,
+			treebindv1beta1.ConditionGitHostReachable, treebindv1beta1.ConditionVolumeRoomLow,
+			treebindv1beta1.ConditionPullsDelayed, treebindv1beta1.ConditionHookFailed,
 		},
 		labelStatus: {string(yes), string(no), string(unknown)},
 		labelReason: reasons,
@@ -407,7 +407,7 @@ func TestTheEventsThatThePageShowsAreTheOnesThatTheOperatorMakes(t *testing.T) {
 			t.Errorf("line %d shows\n%s %s %s\nthe operator makes\n%s %s %s", i+1, cells[1], cells[2], cells[4],
 				event.eventType, event.reason, event.note)
 		}
-		if !strings.HasPrefix(cells[3], treebindv1alpha1.GroupVersion.WithKind("Treebind").Kind+"/") {
+		if !strings.HasPrefix(cells[3], treebindv1beta1.GroupVersion.WithKind("Treebind").Kind+"/") {
 			t.Errorf("line %d is of %s, not of a Treebind", i+1, cells[3])
 		}
 	}

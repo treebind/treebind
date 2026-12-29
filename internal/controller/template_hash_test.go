@@ -24,7 +24,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -66,13 +66,13 @@ func TestThePodTemplateHoldsTheHashOfTheRestOfIt(t *testing.T) {
 	full := newTreebind(testTreebindName)
 	full.Spec.Target.SubPath = subPathNested
 	full.Spec.Repository.Path = repoPathDashboards
-	full.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+	full.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(),
 	}
 	full.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
-	full.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{pathsJSON}}
+	full.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{pathsJSON}}
 
-	for name, treebind := range map[string]*treebindv1alpha1.Treebind{
+	for name, treebind := range map[string]*treebindv1beta1.Treebind{
 		"a Treebind with the defaults":  newTreebind(testTreebindName),
 		"a Treebind with every setting": full,
 	} {
@@ -125,73 +125,73 @@ func TestTheAgentReadsTheHashItIsGiven(t *testing.T) {
 // the template that the variable leaves out (docs/adr/0046), which placement_test.go holds.
 func TestTheHashVariableChangesWithTheTemplateAndOnlyWithIt(t *testing.T) {
 	limit := func(n int32) *int32 { return &n }
-	none := func(*treebindv1alpha1.Treebind) {}
+	none := func(*treebindv1beta1.Treebind) {}
 
 	tests := []struct {
 		name       string
 		image      string
-		mutate     func(*treebindv1alpha1.Treebind)
+		mutate     func(*treebindv1beta1.Treebind)
 		wantChange bool
 	}{
 		{name: "the same spec", mutate: none},
-		{name: "an explicit followRemote is the default policy", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowRemote
+		{name: "an explicit followRemote is the default policy", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowRemote
 		}},
-		{name: "an explicit default limit of commits is the default", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Commit = &treebindv1alpha1.CommitSpec{MaxPerHour: limit(int32(agentconfig.DefaultCommitMaxPerHour))}
+		{name: "an explicit default limit of commits is the default", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Commit = &treebindv1beta1.CommitSpec{MaxPerHour: limit(int32(agentconfig.DefaultCommitMaxPerHour))}
 		}},
-		{name: "an empty spec.commit and empty lists say nothing", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Commit = &treebindv1alpha1.CommitSpec{}
-			tb.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{}, Exclude: []string{}}
+		{name: "an empty spec.commit and empty lists say nothing", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Commit = &treebindv1beta1.CommitSpec{}
+			tb.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{}, Exclude: []string{}}
 		}},
-		{name: "what the operator ignores of spec.agent", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Agent = &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{
+		{name: "what the operator ignores of spec.agent", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Agent = &treebindv1beta1.AgentSpec{Resources: &corev1.ResourceRequirements{
 				Claims: []corev1.ResourceClaim{{Name: testResourceClaim}},
 			}}
 		}},
-		{name: "spec.agent", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "spec.agent", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Agent = newAgentSpec()
 		}, wantChange: true},
-		{name: "another generation of the same spec", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "another generation of the same spec", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Generation += 7
 		}},
 		{name: "another image", image: "example.com/treebind-agent:v2", mutate: none, wantChange: true},
-		{name: "another claim", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "another claim", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Target.ClaimName = "other-data"
 		}, wantChange: true},
-		{name: "a sub path", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "a sub path", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Target.SubPath = subPathNested
 		}, wantChange: true},
-		{name: "a repository path", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "a repository path", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Repository.Path = repoPathDashboards
 		}, wantChange: true},
-		{name: "another branch", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "another branch", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Repository.Branch = branchRelease
 		}, wantChange: true},
-		{name: "an interval", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "an interval", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Sync.Interval = &metav1.Duration{Duration: time.Minute}
 		}, wantChange: true},
-		{name: "followLocal", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowLocal
+		{name: "followLocal", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowLocal
 		}, wantChange: true},
-		{name: "a cap on deletions", mutate: func(tb *treebindv1alpha1.Treebind) {
+		{name: "a cap on deletions", mutate: func(tb *treebindv1beta1.Treebind) {
 			tb.Spec.Sync.MaxDeletions = limit(5)
 		}, wantChange: true},
-		{name: "a list of paths", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{pathsJSON}}
+		{name: "a list of paths", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{pathsJSON}}
 		}, wantChange: true},
-		{name: "an author of the commits", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Commit = &treebindv1alpha1.CommitSpec{AuthorName: "Sync Bot"}
+		{name: "an author of the commits", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Commit = &treebindv1beta1.CommitSpec{AuthorName: "Sync Bot"}
 		}, wantChange: true},
-		{name: "another limit of commits", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Commit = &treebindv1alpha1.CommitSpec{MaxPerHour: limit(int32(agentconfig.DefaultCommitMaxPerHour) + 1)}
+		{name: "another limit of commits", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Commit = &treebindv1beta1.CommitSpec{MaxPerHour: limit(int32(agentconfig.DefaultCommitMaxPerHour) + 1)}
 		}, wantChange: true},
-		{name: "an SSH key Secret", mutate: func(tb *treebindv1alpha1.Treebind) {
-			tb.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
+		{name: "an SSH key Secret", mutate: func(tb *treebindv1beta1.Treebind) {
+			tb.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{SSHKeySecretRef: sshKeyRef()}
 		}, wantChange: true},
 	}
 
-	build := func(image string, mutate func(*treebindv1alpha1.Treebind)) (variable, annotation string) {
+	build := func(image string, mutate func(*treebindv1beta1.Treebind)) (variable, annotation string) {
 		if image == "" {
 			image = testImage
 		}

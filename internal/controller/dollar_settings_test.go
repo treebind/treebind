@@ -27,7 +27,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -43,7 +43,7 @@ const loneDollar = "cost$5"
 type dollarSetting struct {
 	name   string
 	env    string
-	set    func(*treebindv1alpha1.Treebind, string)
+	set    func(*treebindv1beta1.Treebind, string)
 	read   func(agentconfig.Config) string
 	values []string
 }
@@ -55,7 +55,7 @@ func settingsOfTheSpecWithADollar() []dollarSetting {
 	return []dollarSetting{
 		{
 			name: "spec.target.subPath", env: agentconfig.EnvSubPath,
-			set:  func(tb *treebindv1alpha1.Treebind, v string) { tb.Spec.Target.SubPath = v },
+			set:  func(tb *treebindv1beta1.Treebind, v string) { tb.Spec.Target.SubPath = v },
 			read: func(c agentconfig.Config) string { return c.SubPath },
 			values: []string{
 				"data/$(TREEBIND_NAME)", "data/$(TREEBIND_NAMESPACE)/$(TREEBIND_NAME)", "$(TREEBIND_MOUNT_PATH)", "data/$$",
@@ -64,7 +64,7 @@ func settingsOfTheSpecWithADollar() []dollarSetting {
 		},
 		{
 			name: "spec.repository.branch", env: agentconfig.EnvRepoBranch,
-			set:  func(tb *treebindv1alpha1.Treebind, v string) { tb.Spec.Repository.Branch = v },
+			set:  func(tb *treebindv1beta1.Treebind, v string) { tb.Spec.Repository.Branch = v },
 			read: func(c agentconfig.Config) string { return c.RepoBranch },
 			values: []string{
 				"feature/$(TREEBIND_NAME)", "$(TREEBIND_NAMESPACE)", "$(TREEBIND_REPO_URL)", "feature/$$", "feature/$$(TREEBIND_NAME)",
@@ -73,7 +73,7 @@ func settingsOfTheSpecWithADollar() []dollarSetting {
 		},
 		{
 			name: "spec.repository.url", env: agentconfig.EnvRepoURL,
-			set:  func(tb *treebindv1alpha1.Treebind, v string) { tb.Spec.Repository.URL = v },
+			set:  func(tb *treebindv1beta1.Treebind, v string) { tb.Spec.Repository.URL = v },
 			read: func(c agentconfig.Config) string { return c.RepoURL },
 			values: []string{
 				"https://example.com/$(TREEBIND_NAME).git", "https://example.com/$(TREEBIND_NAMESPACE)/$(TREEBIND_NAME).git",
@@ -87,7 +87,7 @@ func settingsOfTheSpecWithADollar() []dollarSetting {
 
 // treebindForTheSettings is a Treebind that sets all three settings to values that have no '$', so that a variable that comes
 // before the one under test is set and can be named in its value.
-func treebindForTheSettings() *treebindv1alpha1.Treebind {
+func treebindForTheSettings() *treebindv1beta1.Treebind {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Target.SubPath = subPathNested
 	return treebind

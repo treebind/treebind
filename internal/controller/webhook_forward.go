@@ -27,7 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/statusclient"
 	"github.com/treebind/treebind/internal/webhookreceiver"
@@ -74,7 +74,7 @@ var _ webhookreceiver.Forwarder = (*WebhookForwarder)(nil)
 // secret (docs/adr/0096).
 //
 // The delivery is over within webhookBudget. A pod that was not asked by then, or did not answer, is one that did not.
-func (f *WebhookForwarder) Forward(ctx context.Context, treebind *treebindv1alpha1.Treebind, delivery status.Delivery) webhookreceiver.Answer {
+func (f *WebhookForwarder) Forward(ctx context.Context, treebind *treebindv1beta1.Treebind, delivery status.Delivery) webhookreceiver.Answer {
 	if suspended(treebind) {
 		return webhookreceiver.Answer{Status: http.StatusNoContent}
 	}

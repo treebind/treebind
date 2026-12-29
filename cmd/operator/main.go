@@ -43,7 +43,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/githubapp"
 	"github.com/treebind/treebind/internal/controller"
 	"github.com/treebind/treebind/internal/statusclient"
@@ -81,7 +81,7 @@ var (
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
-	utilruntime.Must(treebindv1alpha1.AddToScheme(scheme))
+	utilruntime.Must(treebindv1beta1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 

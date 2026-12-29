@@ -25,7 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/status"
 )
 
@@ -38,7 +38,7 @@ func leftOutReport(leftOut ...status.LeftOut) *status.Report {
 
 func leftOutCondition(t *testing.T, conditions []metav1.Condition) metav1.Condition {
 	t.Helper()
-	condition := meta.FindStatusCondition(conditions, treebindv1alpha1.ConditionFilesLeftOut)
+	condition := meta.FindStatusCondition(conditions, treebindv1beta1.ConditionFilesLeftOut)
 	if condition == nil {
 		t.Fatal("there is no FilesLeftOut condition")
 	}
@@ -58,60 +58,60 @@ func TestFilesLeftOutSaysHowManyAndWhyAndNamesNoFile(t *testing.T) {
 	}{
 		"the agent does not say": {
 			report: syncReport(bidirectional, commitOne),
-			status: metav1.ConditionUnknown, reason: treebindv1alpha1.ReasonSyncPending,
+			status: metav1.ConditionUnknown, reason: treebindv1beta1.ReasonSyncPending,
 			message: "The sync agent has not said which changed files it leaves out since it started",
 		},
 		"nothing is left out": {
 			report: leftOutReport(),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonNoFilesLeftOut,
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonNoFilesLeftOut,
 			message: "No changed file is left out of the commits for a reason that the spec does not give",
 		},
 		"a database": {
 			report: leftOutReport(database),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonDatabaseInUse,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonDatabaseInUse,
 			message: "1 changed file is not committed: 1 SQLite database that has been in use for minutes. " + readMoreSentence,
 		},
 		"every reason but a secret, the ones to act on first": {
 			report: leftOutReport(database, blocked, unreadable),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonFileUnreadable,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonFileUnreadable,
 			message: "4 changed files are not committed: 2 that the sync agent may not read, 1 that took the name of a " +
 				"directory in which the repository holds a file that is not synced, 1 SQLite database that has been in " +
 				"use for minutes. " + readMoreSentence,
 		},
 		"a secret first": {
 			report: leftOutReport(database, secret, unreadable),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonSecretFound,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonSecretFound,
 			message: "6 changed files are not committed: 3 that hold what looks like a secret, 2 that the sync agent may not " +
 				"read, 1 SQLite database that has been in use for minutes. " + readMoreSentence,
 		},
 		"one file that is too large": {
 			report: leftOutReport(status.LeftOut{Reason: status.LeftOutLarge, Count: 1}),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonFileTooLarge,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonFileTooLarge,
 			message: "1 changed file is not committed: 1 that is larger than the limit of spec.commit.largeFiles. " + readMoreSentence,
 		},
 		"a secret first, then the files that are too large": {
 			report: leftOutReport(database, status.LeftOut{Reason: status.LeftOutLarge, Count: 2}, secret, unreadable),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonSecretFound,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonSecretFound,
 			message: "8 changed files are not committed: 3 that hold what looks like a secret, 2 that are larger than the limit of " +
 				"spec.commit.largeFiles, 2 that the sync agent may not read, 1 SQLite database that has been in use for minutes. " +
 				readMoreSentence,
 		},
 		"files that are too large before the ones that may not be read": {
 			report: leftOutReport(unreadable, status.LeftOut{Reason: status.LeftOutLarge, Count: 2}),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonFileTooLarge,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonFileTooLarge,
 			message: "4 changed files are not committed: 2 that are larger than the limit of spec.commit.largeFiles, 2 that the sync " +
 				"agent may not read. " + readMoreSentence,
 		},
 		"a reason of another release": {
 			report: leftOutReport(status.LeftOut{Reason: "<script>", Count: 3}),
-			status: metav1.ConditionTrue, reason: treebindv1alpha1.ReasonOtherReason,
+			status: metav1.ConditionTrue, reason: treebindv1beta1.ReasonOtherReason,
 			message: "3 changed files are not committed: 3 for a reason that this release of the operator does not know. " +
 				readMoreSentence,
 		},
 		"counts of nothing": {
 			report: leftOutReport(status.LeftOut{Reason: status.LeftOutBlocked, Count: 0},
 				status.LeftOut{Reason: status.LeftOutUnreadable, Count: -1}),
-			status: metav1.ConditionFalse, reason: treebindv1alpha1.ReasonNoFilesLeftOut,
+			status: metav1.ConditionFalse, reason: treebindv1beta1.ReasonNoFilesLeftOut,
 			message: "No changed file is left out of the commits for a reason that the spec does not give",
 		},
 	} {
@@ -129,20 +129,20 @@ func TestFilesLeftOutSaysHowManyAndWhyAndNamesNoFile(t *testing.T) {
 
 func TestFilesLeftOutOfATreebindThatOnlyPullsAndOfAnAgentThatIsNotRead(t *testing.T) {
 	pulls := leftOutCondition(t, pollFrom(awaiting(), pullOnly, syncReport(pullOnly, commitOne), no))
-	if pulls.Status != metav1.ConditionFalse || pulls.Reason != treebindv1alpha1.ReasonNoFilesLeftOut ||
+	if pulls.Status != metav1.ConditionFalse || pulls.Reason != treebindv1beta1.ReasonNoFilesLeftOut ||
 		!strings.Contains(pulls.Message, "only pulls") {
 		t.Errorf("a pull Treebind: %s %s %q", pulls.Status, pulls.Reason, pulls.Message)
 	}
 
 	gone := leftOutCondition(t, pollFrom(awaiting(), bidirectional, nil, yes))
-	if gone.Status != metav1.ConditionUnknown || gone.Reason != treebindv1alpha1.ReasonAgentUnreachable {
+	if gone.Status != metav1.ConditionUnknown || gone.Reason != treebindv1beta1.ReasonAgentUnreachable {
 		t.Errorf("an agent that is not reached: %s %s", gone.Status, gone.Reason)
 	}
 }
 
 func TestAWaitingTreebindHasTheFilesLeftOutCondition(t *testing.T) {
 	got := leftOutCondition(t, awaiting())
-	if got.Status != metav1.ConditionUnknown || got.Reason != treebindv1alpha1.ReasonAwaitingAgentReport {
+	if got.Status != metav1.ConditionUnknown || got.Reason != treebindv1beta1.ReasonAwaitingAgentReport {
 		t.Errorf("condition = %s %s, want Unknown until the agent reports", got.Status, got.Reason)
 	}
 }
@@ -153,7 +153,7 @@ func TestAnEventTellsThatFilesBeganAndStoppedBeingLeftOut(t *testing.T) {
 	more := answered(left, leftOutReport(status.LeftOut{Reason: status.LeftOutDatabaseInUse, Count: 2}))
 	about := func(before, after []metav1.Condition) []string {
 		return slices.DeleteFunc(summary(syncEventsOf(before, after)), func(event string) bool {
-			return !strings.Contains(event, treebindv1alpha1.ConditionFilesLeftOut)
+			return !strings.Contains(event, treebindv1beta1.ConditionFilesLeftOut)
 		})
 	}
 
@@ -180,11 +180,11 @@ func TestAnEventTellsThatFilesBeganAndStoppedBeingLeftOut(t *testing.T) {
 func TestThePollerPutsFilesLeftOutInTheMetrics(t *testing.T) {
 	m, registry := newTestMetrics(t)
 	treebind := metricsTreebind(testTreebindName, "one",
-		condition(treebindv1alpha1.ConditionFilesLeftOut, yes, treebindv1alpha1.ReasonDatabaseInUse, agreedAt))
+		condition(treebindv1beta1.ConditionFilesLeftOut, yes, treebindv1beta1.ReasonDatabaseInUse, agreedAt))
 
 	(&StatusPollerReconciler{Metrics: m}).report(treebind, nil, nil)
 
-	want := conditionLabels(treebind, treebindv1alpha1.ConditionFilesLeftOut, "True", treebindv1alpha1.ReasonDatabaseInUse)
+	want := conditionLabels(treebind, treebindv1beta1.ConditionFilesLeftOut, "True", treebindv1beta1.ReasonDatabaseInUse)
 	if _, there := gathered(t, registry, metricCondition)[want]; !there {
 		t.Errorf("no series %q in %v", want, gathered(t, registry, metricCondition))
 	}

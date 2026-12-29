@@ -24,7 +24,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/passwd"
 )
 
@@ -34,12 +34,12 @@ func arbitraryUserIDSettings() agentSettings {
 }
 
 // passwdTreebinds are a Treebind as it comes and one with an SSH key, which has more volumes.
-func passwdTreebinds() map[string]*treebindv1alpha1.Treebind {
+func passwdTreebinds() map[string]*treebindv1beta1.Treebind {
 	withAuth := newTreebind(testTreebindName)
-	withAuth.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{
+	withAuth.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{
 		SSHKeySecretRef: sshKeyRef(), KnownHostsConfigMapRef: knownHostsRef(),
 	}
-	return map[string]*treebindv1alpha1.Treebind{
+	return map[string]*treebindv1beta1.Treebind{
 		"a Treebind as it comes":     newTreebind(testTreebindName),
 		"a Treebind with an SSH key": withAuth,
 	}

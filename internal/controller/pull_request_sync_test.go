@@ -22,7 +22,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/app"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
@@ -30,7 +30,7 @@ import (
 
 // openPullRequest is the check of a pull request that waits for a person, which says its number and its address, which Synced does not.
 func openPullRequest() status.Check {
-	check := checkOf(app.CheckPullRequest, preflight.Passed, treebindv1alpha1.ReasonPullRequestOpen)
+	check := checkOf(app.CheckPullRequest, preflight.Passed, treebindv1beta1.ReasonPullRequestOpen)
 	check.Message = "pull request #12: https://github.com/example/dashboards/pull/12"
 	return check
 }
@@ -44,7 +44,7 @@ func TestSyncedSaysThatTheCommitsWaitInAPullRequestWhileItIsOpen(t *testing.T) {
 
 			got := syncedConditionOf(report, bidirectional, testSyncInterval, agreed, syncGeneration)
 
-			if got.Status != metav1.ConditionTrue || got.Reason != treebindv1alpha1.ReasonPullRequestOpen || got.ObservedGeneration != syncGeneration {
+			if got.Status != metav1.ConditionTrue || got.Reason != treebindv1beta1.ReasonPullRequestOpen || got.ObservedGeneration != syncGeneration {
 				t.Fatalf("Synced = %+v, want True with PullRequestOpen", got)
 			}
 			if !strings.Contains(got.Message, "pull request") || !strings.Contains(got.Message, "No step of the sync failed") {
@@ -61,21 +61,21 @@ func TestSyncedSaysThatTheCommitsWaitInAPullRequestWhileItIsOpen(t *testing.T) {
 }
 
 func TestAStepThatFailedIsSaidBeforeAPullRequestThatIsOpen(t *testing.T) {
-	report := syncReport(bidirectional, commitOne, openPullRequest(), failedCheck(app.CheckPull, treebindv1alpha1.ReasonFetchFailed))
+	report := syncReport(bidirectional, commitOne, openPullRequest(), failedCheck(app.CheckPull, treebindv1beta1.ReasonFetchFailed))
 
 	got := syncedConditionOf(report, bidirectional, testSyncInterval, commitOne, syncGeneration)
 
-	if got.Status != metav1.ConditionFalse || got.Reason != treebindv1alpha1.ReasonFetchFailed {
+	if got.Status != metav1.ConditionFalse || got.Reason != treebindv1beta1.ReasonFetchFailed {
 		t.Errorf("Synced = %+v, want False with FetchFailed: a failed pull is not hidden by a pull request that waits", got)
 	}
 }
 
 func TestSyncedSaysThatAPullRequestThatAPersonClosedFailsTheSyncUntilAPersonDecides(t *testing.T) {
-	report := syncReport(bidirectional, commitOne, failedCheck(app.CheckPullRequest, treebindv1alpha1.ReasonPullRequestClosed))
+	report := syncReport(bidirectional, commitOne, failedCheck(app.CheckPullRequest, treebindv1beta1.ReasonPullRequestClosed))
 
 	got := syncedConditionOf(report, bidirectional, testSyncInterval, commitOne, syncGeneration)
 
-	if got.Status != metav1.ConditionFalse || got.Reason != treebindv1alpha1.ReasonPullRequestClosed {
+	if got.Status != metav1.ConditionFalse || got.Reason != treebindv1beta1.ReasonPullRequestClosed {
 		t.Fatalf("Synced = %+v, want False with PullRequestClosed", got)
 	}
 	if !strings.HasPrefix(got.Message, stepPhrase(checkPullRequest)) || !strings.Contains(got.Message, "closed the pull request") {
@@ -84,14 +84,14 @@ func TestSyncedSaysThatAPullRequestThatAPersonClosedFailsTheSyncUntilAPersonDeci
 	if strings.Contains(got.Message, agentText) {
 		t.Errorf("message = %q, which holds what the agent said", got.Message)
 	}
-	if WaitsForRepository(treebindv1alpha1.ReasonPullRequestClosed, bidirectional) {
+	if WaitsForRepository(treebindv1beta1.ReasonPullRequestClosed, bidirectional) {
 		t.Error("a pull request that a person closed waits for the repository: it waits for a person, and Ready is False")
 	}
 }
 
 func TestACallOfThePullRequestThatDidNotWorkIsSaidWithTheReasonOfAPushThatFailed(t *testing.T) {
 	for _, reason := range []string{
-		treebindv1alpha1.ReasonAuthenticationFailed, treebindv1alpha1.ReasonPushRejected, treebindv1alpha1.ReasonPushFailed,
+		treebindv1beta1.ReasonAuthenticationFailed, treebindv1beta1.ReasonPushRejected, treebindv1beta1.ReasonPushFailed,
 	} {
 		got := syncedConditionOf(syncReport(bidirectional, commitOne, failedCheck(app.CheckPullRequest, reason)), bidirectional, testSyncInterval, commitOne, syncGeneration)
 
@@ -106,17 +106,17 @@ func TestACallOfThePullRequestThatDidNotWorkIsSaidWithTheReasonOfAPushThatFailed
 func TestAMergedPullRequestLeavesSyncedAsThePullMakesIt(t *testing.T) {
 	merged := checkOf(app.CheckPullRequest, preflight.Passed, "")
 
-	if got := syncedConditionOf(syncReport(bidirectional, commitOne, merged), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1alpha1.ReasonInSync {
+	if got := syncedConditionOf(syncReport(bidirectional, commitOne, merged), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1beta1.ReasonInSync {
 		t.Errorf("Synced = %+v, want InSync", got)
 	}
-	if got := syncedConditionOf(syncReport(bidirectional, "", merged), bidirectional, testSyncInterval, "", syncGeneration); got.Reason != treebindv1alpha1.ReasonSyncPending {
+	if got := syncedConditionOf(syncReport(bidirectional, "", merged), bidirectional, testSyncInterval, "", syncGeneration); got.Reason != treebindv1beta1.ReasonSyncPending {
 		t.Errorf("Synced = %+v, want SyncPending while nothing agreed", got)
 	}
 }
 
 // An agent that makes no pull requests, or one of a release that does not know them, reports no such check, and Synced is as it was.
 func TestAReportWithNoPullRequestCheckLeavesSyncedAsItWas(t *testing.T) {
-	if got := syncedConditionOf(syncReport(bidirectional, commitOne), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1alpha1.ReasonInSync {
+	if got := syncedConditionOf(syncReport(bidirectional, commitOne), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1beta1.ReasonInSync {
 		t.Errorf("Synced = %+v, want InSync", got)
 	}
 }
@@ -125,7 +125,7 @@ func TestAReportWithNoPullRequestCheckLeavesSyncedAsItWas(t *testing.T) {
 func TestAPullRequestCheckThatWasNotTriedLeavesSyncedAsItWas(t *testing.T) {
 	skipped := checkOf(app.CheckPullRequest, preflight.Skipped, preflight.ReasonNotChecked)
 
-	if got := syncedConditionOf(syncReport(bidirectional, commitOne, skipped), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1alpha1.ReasonInSync {
+	if got := syncedConditionOf(syncReport(bidirectional, commitOne, skipped), bidirectional, testSyncInterval, commitOne, syncGeneration); got.Reason != treebindv1beta1.ReasonInSync {
 		t.Errorf("Synced = %+v, want InSync", got)
 	}
 }

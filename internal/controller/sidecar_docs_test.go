@@ -29,7 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The page of the sidecar (docs/sidecar.md) says what the operator adds to a pod, what it calls, and what it reports. These
@@ -42,24 +42,24 @@ func TestThePageOfTheSidecarNamesWhatTheCodeNames(t *testing.T) {
 	resources := defaultAgentResources()
 
 	for what, want := range map[string]string{
-		"the label that asks for the agent":       sidecarLabel(),
-		"the container of the agent":              sidecarContainerName,
-		"the container that writes the passwd":    sidecarVolumePrefix + passwdContainerName,
-		"the port of its status":                  fmt.Sprint(sidecarStatusPort),
-		"the name of that port":                   sidecarPortName,
-		"the annotation of a declined pod":        sidecarDeclinedAnnotation,
-		"the prefix of its volumes":               sidecarVolumePrefix,
-		"the port that the webhook serves":        "9443",
-		"the default CPU request":                 resources.Requests.Cpu().String(),
-		"the default memory request":              resources.Requests.Memory().String(),
-		"the default ephemeral storage request":   resources.Requests.StorageEphemeral().String(),
-		"the default memory limit":                resources.Limits.Memory().String(),
-		treebindv1alpha1.ReasonNoAgentPod:         treebindv1alpha1.ReasonNoAgentPod,
-		treebindv1alpha1.ReasonPodsWithoutSidecar: treebindv1alpha1.ReasonPodsWithoutSidecar,
-		treebindv1alpha1.ReasonSyncPodNotReady:    treebindv1alpha1.ReasonSyncPodNotReady,
-		treebindv1alpha1.ReasonNotSynced:          treebindv1alpha1.ReasonNotSynced,
-		treebindv1alpha1.ReasonSyncPodReady:       treebindv1alpha1.ReasonSyncPodReady,
-		treebindv1alpha1.ReasonAgentOutdated:      treebindv1alpha1.ReasonAgentOutdated,
+		"the label that asks for the agent":      sidecarLabel(),
+		"the container of the agent":             sidecarContainerName,
+		"the container that writes the passwd":   sidecarVolumePrefix + passwdContainerName,
+		"the port of its status":                 fmt.Sprint(sidecarStatusPort),
+		"the name of that port":                  sidecarPortName,
+		"the annotation of a declined pod":       sidecarDeclinedAnnotation,
+		"the prefix of its volumes":              sidecarVolumePrefix,
+		"the port that the webhook serves":       "9443",
+		"the default CPU request":                resources.Requests.Cpu().String(),
+		"the default memory request":             resources.Requests.Memory().String(),
+		"the default ephemeral storage request":  resources.Requests.StorageEphemeral().String(),
+		"the default memory limit":               resources.Limits.Memory().String(),
+		treebindv1beta1.ReasonNoAgentPod:         treebindv1beta1.ReasonNoAgentPod,
+		treebindv1beta1.ReasonPodsWithoutSidecar: treebindv1beta1.ReasonPodsWithoutSidecar,
+		treebindv1beta1.ReasonSyncPodNotReady:    treebindv1beta1.ReasonSyncPodNotReady,
+		treebindv1beta1.ReasonNotSynced:          treebindv1beta1.ReasonNotSynced,
+		treebindv1beta1.ReasonSyncPodReady:       treebindv1beta1.ReasonSyncPodReady,
+		treebindv1beta1.ReasonAgentOutdated:      treebindv1beta1.ReasonAgentOutdated,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("docs/%s does not say %s, %q", sidecarPage, what, want)
@@ -83,9 +83,9 @@ func TestTheReadyTableOfThePageOfTheSidecarSaysWhatTheCodeSays(t *testing.T) {
 
 	pod := corev1.Pod{}
 	given := map[string]bool{}
-	treebind := &treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: appTeam, Generation: 1}}
+	treebind := &treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: appTeam, Generation: 1}}
 	synced := func(status metav1.ConditionStatus, reason string) *metav1.Condition {
-		return &metav1.Condition{Type: treebindv1alpha1.ConditionSynced, Status: status, Reason: reason, ObservedGeneration: 1}
+		return &metav1.Condition{Type: treebindv1beta1.ConditionSynced, Status: status, Reason: reason, ObservedGeneration: 1}
 	}
 	for name, input := range map[string]struct {
 		pods   sidecarPods
@@ -95,7 +95,7 @@ func TestTheReadyTableOfThePageOfTheSidecarSaysWhatTheCodeSays(t *testing.T) {
 		"a pod without the sidecar":       {sidecarPods{without: []string{"a"}, with: []string{"b"}, running: []corev1.Pod{pod}}, synced(metav1.ConditionTrue, "InSync")},
 		"a sidecar that does not run":     {sidecarPods{with: []string{"a"}}, nil},
 		"an agent that has not synced":    {sidecarPods{with: []string{"a"}, running: []corev1.Pod{pod}}, nil},
-		"a sync that a person puts right": {sidecarPods{with: []string{"a"}, running: []corev1.Pod{pod}}, synced(metav1.ConditionFalse, treebindv1alpha1.ReasonAuthenticationFailed)},
+		"a sync that a person puts right": {sidecarPods{with: []string{"a"}, running: []corev1.Pod{pod}}, synced(metav1.ConditionFalse, treebindv1beta1.ReasonAuthenticationFailed)},
 		"an agent that has synced":        {sidecarPods{with: []string{"a"}, running: []corev1.Pod{pod}}, synced(metav1.ConditionTrue, "InSync")},
 	} {
 		got := sidecarReadyCondition(treebind, input.pods, input.synced)

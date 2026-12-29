@@ -39,7 +39,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // TreebindReconciler reconciles a Treebind object
@@ -184,7 +184,7 @@ const awaitingReportMessage = "No report from the sync agent has been received y
 func (r *TreebindReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 
-	treebind := &treebindv1alpha1.Treebind{}
+	treebind := &treebindv1beta1.Treebind{}
 	if err := r.Get(ctx, req.NamespacedName, treebind); err != nil {
 		if apierrors.IsNotFound(err) {
 			r.Metrics.forget(req.NamespacedName)
@@ -238,7 +238,7 @@ func (r *TreebindReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 
 	changed = addAwaitingReportConditions(treebind) || changed
-	synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1alpha1.ConditionSynced)
+	synced := meta.FindStatusCondition(treebind.Status.Conditions, treebindv1beta1.ConditionSynced)
 	volume := volumeReadyOf(treebind, claim, objects.kept, synced)
 	changed = meta.SetStatusCondition(&treebind.Status.Conditions, volume) || changed
 	// The driver of the volume is read for status.volume alone, with the optional role (volume_driver.go).
@@ -263,8 +263,8 @@ func (r *TreebindReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			"ready", ready.Status, "reason", ready.Reason, "volumeReady", volume.Status, "volumeReason", volume.Reason)
 		r.recordVolumeEvents(treebind, before)
 	}
-	r.Metrics.recordConditions(treebind, treebindv1alpha1.ConditionReady, treebindv1alpha1.ConditionSpecSupported,
-		treebindv1alpha1.ConditionVolumeReady)
+	r.Metrics.recordConditions(treebind, treebindv1beta1.ConditionReady, treebindv1beta1.ConditionSpecSupported,
+		treebindv1beta1.ConditionVolumeReady)
 
 	if ensureErr != nil {
 		return ctrl.Result{}, ensureErr
@@ -320,11 +320,11 @@ const syncPodRecheck = 30 * time.Second
 // syncPodNotReadyReasons are the reasons of Ready while no sync pod is ready: the one of readyCondition, and the ones
 // that whySyncPodNotReady gives once it has read the pod.
 var syncPodNotReadyReasons = []string{
-	treebindv1alpha1.ReasonSyncPodNotReady, treebindv1alpha1.ReasonSyncPodUnschedulable,
-	treebindv1alpha1.ReasonSyncPodNodeNotReady, treebindv1alpha1.ReasonSyncPodOOMKilled,
-	treebindv1alpha1.ReasonVolumeNotReady,
+	treebindv1beta1.ReasonSyncPodNotReady, treebindv1beta1.ReasonSyncPodUnschedulable,
+	treebindv1beta1.ReasonSyncPodNodeNotReady, treebindv1beta1.ReasonSyncPodOOMKilled,
+	treebindv1beta1.ReasonVolumeNotReady,
 	// Nothing that the operator watches says when the last pod with the agent is gone (suspend.go).
-	treebindv1alpha1.ReasonSuspending,
+	treebindv1beta1.ReasonSuspending,
 }
 
 // syncObjects is what a pass did with the sync objects of a Treebind: the StatefulSet as the API server last reported it,
@@ -346,7 +346,7 @@ type syncObjects struct {
 // applySyncObjects creates or updates the sync objects of the Treebind, unless skip says that it has none, or the claim is
 // one that the operator refuses and no StatefulSet is there to keep (volume_ready.go).
 func (r *TreebindReconciler) applySyncObjects(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, claim claimVerdict, skip bool,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, claim claimVerdict, skip bool,
 ) syncObjects {
 	var objects syncObjects
 	if suspended(treebind) {
@@ -383,7 +383,7 @@ func (r *TreebindReconciler) applySyncObjects(
 // is nil for none, Synced and VolumeReady. That it is suspended comes before what is wrong with its spec or its claim: it
 // says whether the claim is free, which is what the pause is for.
 func (r *TreebindReconciler) readyOf(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, objects syncObjects, refused, synced *metav1.Condition,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, objects syncObjects, refused, synced *metav1.Condition,
 	volume metav1.Condition,
 ) metav1.Condition {
 	switch {
@@ -401,7 +401,7 @@ func (r *TreebindReconciler) readyOf(
 // and VolumeReady. A sync pod that is not ready while VolumeReady is False is VolumeNotReady, which says why better than
 // the pod does: the agent refused the volume, or the claim is one that the sync pod cannot use.
 func (r *TreebindReconciler) readyOfSyncObjects(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, objects syncObjects, synced *metav1.Condition,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, objects syncObjects, synced *metav1.Condition,
 	volume metav1.Condition,
 ) metav1.Condition {
 	switch {
@@ -428,7 +428,7 @@ func (r *TreebindReconciler) readyOfSyncObjects(
 		ready.Message += waitingMessage(r.AgentMaxUnavailable)
 	}
 	switch {
-	case ready.Reason != treebindv1alpha1.ReasonSyncPodNotReady:
+	case ready.Reason != treebindv1beta1.ReasonSyncPodNotReady:
 		return ready
 	case volume.Status == metav1.ConditionFalse:
 		return volumeNotReadyCondition(ready, volume)
@@ -454,7 +454,7 @@ func notSynced(synced *metav1.Condition, generation int64, word string) string {
 // returns the StatefulSet as the API server last reported it, or the error of the
 // step that failed. outcome and claimErr are the ones of ensureStatefulSet.
 func (r *TreebindReconciler) ensureSyncObjects(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind, claim claimVerdict,
+	ctx context.Context, treebind *treebindv1beta1.Treebind, claim claimVerdict,
 ) (statefulSet *appsv1.StatefulSet, outcome replacementOutcome, claimErr, err error) {
 	if err := r.ensureService(ctx, treebind); err != nil {
 		return nil, outcome, nil, err
@@ -466,9 +466,9 @@ func (r *TreebindReconciler) ensureSyncObjects(
 // set but have no effect, sorted: the claims of spec.agent.resources, and for a
 // Treebind in sidecar mode the fields that say something of a pod of the operator's
 // own (sidecarIgnoredFields). A collection counts as set once it has an entry.
-func unimplementedFields(spec *treebindv1alpha1.TreebindSpec) []string {
+func unimplementedFields(spec *treebindv1beta1.TreebindSpec) []string {
 	var fields []string
-	if spec.Placement.Mode == treebindv1alpha1.PlacementModeSidecar {
+	if spec.Placement.Mode == treebindv1beta1.PlacementModeSidecar {
 		fields = sidecarIgnoredFields(spec)
 	}
 
@@ -488,17 +488,17 @@ func unimplementedFields(spec *treebindv1alpha1.TreebindSpec) []string {
 func specSupportedCondition(fields []string, generation int64) metav1.Condition {
 	if len(fields) == 0 {
 		return metav1.Condition{
-			Type:               treebindv1alpha1.ConditionSpecSupported,
+			Type:               treebindv1beta1.ConditionSpecSupported,
 			Status:             metav1.ConditionTrue,
-			Reason:             treebindv1alpha1.ReasonSupported,
+			Reason:             treebindv1beta1.ReasonSupported,
 			Message:            "Every field set in the spec is implemented",
 			ObservedGeneration: generation,
 		}
 	}
 	return metav1.Condition{
-		Type:               treebindv1alpha1.ConditionSpecSupported,
+		Type:               treebindv1beta1.ConditionSpecSupported,
 		Status:             metav1.ConditionFalse,
-		Reason:             treebindv1alpha1.ReasonNotImplemented,
+		Reason:             treebindv1beta1.ReasonNotImplemented,
 		Message:            "Accepted but ignored until implemented: " + strings.Join(fields, ", "),
 		ObservedGeneration: generation,
 	}
@@ -508,10 +508,10 @@ func specSupportedCondition(fields []string, generation int64) metav1.Condition 
 // Unknown, when they are absent, and reports whether it added one. A condition
 // that is there is never touched, whatever its status, because the status poller
 // wrote it. HookFailed is one of a Treebind that asks for a call after a pull only.
-func addAwaitingReportConditions(treebind *treebindv1alpha1.Treebind) bool {
+func addAwaitingReportConditions(treebind *treebindv1beta1.Treebind) bool {
 	added := false
 	for _, conditionType := range polledConditions {
-		if conditionType == treebindv1alpha1.ConditionHookFailed && postPullOf(treebind) == nil {
+		if conditionType == treebindv1beta1.ConditionHookFailed && postPullOf(treebind) == nil {
 			continue
 		}
 		if meta.FindStatusCondition(treebind.Status.Conditions, conditionType) != nil {
@@ -520,7 +520,7 @@ func addAwaitingReportConditions(treebind *treebindv1alpha1.Treebind) bool {
 		meta.SetStatusCondition(&treebind.Status.Conditions, metav1.Condition{
 			Type:               conditionType,
 			Status:             metav1.ConditionUnknown,
-			Reason:             treebindv1alpha1.ReasonAwaitingAgentReport,
+			Reason:             treebindv1beta1.ReasonAwaitingAgentReport,
 			Message:            awaitingReportMessage,
 			ObservedGeneration: treebind.Generation,
 		})
@@ -553,9 +553,9 @@ func reconcileFailedCondition(err error, generation int64) metav1.Condition {
 		text = strings.ToValidUTF8(text[:maxFailureText], "") + "..."
 	}
 	return metav1.Condition{
-		Type:               treebindv1alpha1.ConditionReady,
+		Type:               treebindv1beta1.ConditionReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             treebindv1alpha1.ReasonReconcileFailed,
+		Reason:             treebindv1beta1.ReasonReconcileFailed,
 		Message:            "The last reconcile failed: " + text,
 		ObservedGeneration: generation,
 	}
@@ -577,7 +577,7 @@ func reconcileFailedCondition(err error, generation int64) metav1.Condition {
 //
 // Conflict is not an input: with followRemote the sync keeps running while a conflict waits for attention.
 func readyCondition(
-	statefulSet *appsv1.StatefulSet, synced *metav1.Condition, direction treebindv1alpha1.SyncDirection, generation int64,
+	statefulSet *appsv1.StatefulSet, synced *metav1.Condition, direction treebindv1beta1.SyncDirection, generation int64,
 ) metav1.Condition {
 	var ready int32
 	if statefulSet.Status.ObservedGeneration >= statefulSet.Generation {
@@ -585,9 +585,9 @@ func readyCondition(
 	}
 
 	condition := metav1.Condition{
-		Type:               treebindv1alpha1.ConditionReady,
+		Type:               treebindv1beta1.ConditionReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             treebindv1alpha1.ReasonSyncPodNotReady,
+		Reason:             treebindv1beta1.ReasonSyncPodNotReady,
 		Message:            fmt.Sprintf("%d of 1 sync pods ready", ready),
 		ObservedGeneration: generation,
 	}
@@ -596,18 +596,18 @@ func readyCondition(
 	}
 	condition.Message += notSynced(synced, generation, "but")
 	if syncFailureWaitsForPerson(synced, direction, generation) {
-		condition.Reason = treebindv1alpha1.ReasonNotSynced
+		condition.Reason = treebindv1beta1.ReasonNotSynced
 		return condition
 	}
 	condition.Status = metav1.ConditionTrue
-	condition.Reason = treebindv1alpha1.ReasonSyncPodReady
+	condition.Reason = treebindv1beta1.ReasonSyncPodReady
 	return condition
 }
 
 // syncFailureWaitsForPerson says whether Synced reports, of the Treebind's current generation, a failed step whose
 // reason waits for a person, which is what makes a ready pod not ready.
 func syncFailureWaitsForPerson(
-	synced *metav1.Condition, direction treebindv1alpha1.SyncDirection, generation int64,
+	synced *metav1.Condition, direction treebindv1beta1.SyncDirection, generation int64,
 ) bool {
 	return synced != nil &&
 		synced.Status == metav1.ConditionFalse &&
@@ -679,7 +679,7 @@ func unschedulableCondition(ready metav1.Condition, pod, scheduler string, besid
 	if why == "" {
 		why = "kubectl describe pod " + pod + " says why"
 	}
-	ready.Reason = treebindv1alpha1.ReasonSyncPodUnschedulable
+	ready.Reason = treebindv1beta1.ReasonSyncPodUnschedulable
 	only := ""
 	if beside {
 		only = ", and it may only run on the node of a pod that spec.placement.appSelector selects"
@@ -713,7 +713,7 @@ func onNodeThatIsNotReady(pod *corev1.Pod) bool {
 // after a while, and the cause is no network policy. The taint node.kubernetes.io/out-of-service on a node that is shut
 // down lets Kubernetes delete the pod, so that a new one is made.
 func nodeNotReadyCondition(ready metav1.Condition, pod, node string) metav1.Condition {
-	ready.Reason = treebindv1alpha1.ReasonSyncPodNodeNotReady
+	ready.Reason = treebindv1beta1.ReasonSyncPodNodeNotReady
 	ready.Message = fmt.Sprintf("%s: the node %s of the sync pod %s is not ready, and the pod is stuck there. "+
 		"If the node is shut down, give it the taint %s with the effect NoExecute, so that Kubernetes deletes the pod "+
 		"and makes a new one", ready.Message, node, pod, corev1.TaintNodeOutOfService)
@@ -750,7 +750,7 @@ func oomKilledCondition(ready metav1.Condition, pod *corev1.Pod, now time.Time) 
 				cause = "the passwd init container was killed for using more than its memory limit of " + limit.String()
 			}
 		}
-		ready.Reason = treebindv1alpha1.ReasonSyncPodOOMKilled
+		ready.Reason = treebindv1beta1.ReasonSyncPodOOMKilled
 		ready.Message = fmt.Sprintf("%s: %s (%s)", ready.Message, cause, reasonOOMKilled)
 		return ready
 	}
@@ -767,7 +767,7 @@ func oomKilledCondition(ready metav1.Condition, pod *corev1.Pod, now time.Time) 
 				cause = "the sync container was killed for using more than its memory limit of " + limit.String()
 			}
 		}
-		ready.Reason = treebindv1alpha1.ReasonSyncPodOOMKilled
+		ready.Reason = treebindv1beta1.ReasonSyncPodOOMKilled
 		ready.Message = fmt.Sprintf("%s: %s (%s)", ready.Message, cause, reasonOOMKilled)
 		return ready
 	}
@@ -814,7 +814,7 @@ func (r *TreebindReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	r.wakeups = make(chan event.GenericEvent, wakeupBuffer)
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&treebindv1alpha1.Treebind{}).
+		For(&treebindv1beta1.Treebind{}).
 		Owns(&appsv1.StatefulSet{}).
 		// The end of a replacement for a change of the operator's own wakes the Treebinds whose change waits for it, and so
 		// does a pass of a Treebind that leaves a place to the others (wakeNext).

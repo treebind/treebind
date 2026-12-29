@@ -34,7 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/commitmsg"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
@@ -146,8 +146,8 @@ func TestTheKubeletExpansionOfThisTestIsTheOneOfTheKubelet(t *testing.T) {
 
 // commitSettingsOfTheCorpus are the settings that the operator puts in a pod, with the characters that the
 // kubelet would rewrite and the ones that an environment variable holds as they are.
-func commitSettingsOfTheCorpus() []treebindv1alpha1.CommitSpec {
-	return []treebindv1alpha1.CommitSpec{
+func commitSettingsOfTheCorpus() []treebindv1beta1.CommitSpec {
+	return []treebindv1beta1.CommitSpec{
 		{AuthorName: commitBot, AuthorEmail: commitBotEmail, MessageTemplate: commitTemplate},
 		{AuthorName: "Zoë Müller 田中", AuthorEmail: "bot+tag@example.org", MessageTemplate: "line one\n\n  line three\t{{.Count}}\n"},
 		{AuthorName: "cost $5", AuthorEmail: "a$b@example.org", MessageTemplate: "$(TREEBIND_NAME) $$ $(NOPE) $ $( $x {{.Count}}$"},
@@ -182,7 +182,7 @@ func TestTheAgentReadsTheSettingsOfTheCommitAsTheSpecWritesThemAfterTheKubelet(t
 
 func TestTheVariablesOfTheCommitAreSetOnlyForTheSettingsThatTheSpecHas(t *testing.T) {
 	commitVariables := []string{agentconfig.EnvCommitAuthorName, agentconfig.EnvCommitAuthorEmail, agentconfig.EnvCommitMessageTemplate}
-	for name, c := range map[string]*treebindv1alpha1.CommitSpec{
+	for name, c := range map[string]*treebindv1beta1.CommitSpec{
 		"no commit section":    nil,
 		"an empty one":         {},
 		"only a template":      {MessageTemplate: commitTemplate},
@@ -213,7 +213,7 @@ func TestTheVariablesOfTheCommitAreSetOnlyForTheSettingsThatTheSpecHas(t *testin
 var _ = Describe("spec.commit", func() {
 	// valid says whether the API server takes a Treebind with the commit section, and why not. The dry run
 	// validates it without keeping it.
-	valid := func(ctx context.Context, spec treebindv1alpha1.CommitSpec) error {
+	valid := func(ctx context.Context, spec treebindv1beta1.CommitSpec) error {
 		GinkgoHelper()
 		treebind := newTreebind("commit")
 		treebind.Spec.Commit = &spec
@@ -241,7 +241,7 @@ var _ = Describe("spec.commit", func() {
 					continue
 				}
 				accepted++
-				Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorName: name, AuthorEmail: email})).To(Succeed(), "%q <%s>: the agent takes it", name, email)
+				Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorName: name, AuthorEmail: email})).To(Succeed(), "%q <%s>: the agent takes it", name, email)
 			}
 		}
 		for _, email := range emails {
@@ -249,7 +249,7 @@ var _ = Describe("spec.commit", func() {
 				continue
 			}
 			accepted++
-			Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorName: commitBot, AuthorEmail: email})).To(Succeed(), "<%s>: the agent takes it", email)
+			Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorName: commitBot, AuthorEmail: email})).To(Succeed(), "<%s>: the agent takes it", email)
 		}
 		// The corpus has to hold many that the agent takes, or the check above says little.
 		Expect(accepted).To(BeNumerically(">", 40))
@@ -279,7 +279,7 @@ var _ = Describe("spec.commit", func() {
 			"'bot'":                  messageNameEnds,
 			strings.Repeat("n", 257): "256",
 		} {
-			Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorName: name, AuthorEmail: commitBotEmail})).
+			Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorName: name, AuthorEmail: commitBotEmail})).
 				To(MatchError(ContainSubstring(message)), "%q", name)
 		}
 		for email, message := range map[string]string{
@@ -308,17 +308,17 @@ var _ = Describe("spec.commit", func() {
 			"a@b.c.":                            messageEmailEnds,
 			strings.Repeat("a", 250) + "@b.cde": "254",
 		} {
-			Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorName: commitBot, AuthorEmail: email})).
+			Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorName: commitBot, AuthorEmail: email})).
 				To(MatchError(ContainSubstring(message)), "%q", email)
 		}
 	})
 
 	It("takes both parts of the author or neither", func() {
 		ctx := context.Background()
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{})).To(Succeed())
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{MessageTemplate: commitTemplate})).To(Succeed())
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorName: commitBot})).To(MatchError(ContainSubstring(messageTogether)))
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{AuthorEmail: commitBotEmail})).To(MatchError(ContainSubstring(messageTogether)))
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{})).To(Succeed())
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{MessageTemplate: commitTemplate})).To(Succeed())
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorName: commitBot})).To(MatchError(ContainSubstring(messageTogether)))
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{AuthorEmail: commitBotEmail})).To(MatchError(ContainSubstring(messageTogether)))
 	})
 
 	It("takes every template that the agent takes up to the limit, and refuses a NUL and a longer one", func() {
@@ -327,10 +327,10 @@ var _ = Describe("spec.commit", func() {
 			commitmsg.DefaultTemplate, commitTemplate, "{{.Count}}", "one\n\ntwo\n", "# {{.Count}}", "$(TREEBIND_NAME) $$ $",
 			"é日本 {{if gt .Count 1}}files{{else}}file{{end}}", strings.Repeat("x", 4096),
 		} {
-			Expect(valid(ctx, treebindv1alpha1.CommitSpec{MessageTemplate: template})).To(Succeed(), "%q", template)
+			Expect(valid(ctx, treebindv1beta1.CommitSpec{MessageTemplate: template})).To(Succeed(), "%q", template)
 		}
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{MessageTemplate: pathsNUL})).To(MatchError(ContainSubstring("messageTemplate must not contain a NUL")))
-		Expect(valid(ctx, treebindv1alpha1.CommitSpec{MessageTemplate: strings.Repeat("x", 4097)})).To(MatchError(ContainSubstring("4096")))
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{MessageTemplate: pathsNUL})).To(MatchError(ContainSubstring("messageTemplate must not contain a NUL")))
+		Expect(valid(ctx, treebindv1beta1.CommitSpec{MessageTemplate: strings.Repeat("x", 4097)})).To(MatchError(ContainSubstring("4096")))
 	})
 })
 
@@ -338,7 +338,7 @@ func TestTheAgentIsToldTheLimitOfCommitsOnlyWhenItIsNotTheDefault(t *testing.T) 
 	// 60 is the default of the CRD and of the agent, so it is not passed: a pod template that never had the variable is not
 	// changed, and its pod is not replaced (docs/adr/0035).
 	defaulted := int32(agentconfig.DefaultCommitMaxPerHour)
-	for name, c := range map[string]*treebindv1alpha1.CommitSpec{
+	for name, c := range map[string]*treebindv1beta1.CommitSpec{
 		"no commit section":      nil,
 		"an empty one":           {},
 		"the default, filled in": {MaxPerHour: &defaulted},
@@ -360,7 +360,7 @@ func TestTheAgentIsToldTheLimitOfCommitsOnlyWhenItIsNotTheDefault(t *testing.T) 
 
 	limit := int32(12)
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{MaxPerHour: &limit}
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{MaxPerHour: &limit}
 
 	config, env, err := agentConfigOf(t, treebind)
 
@@ -377,7 +377,7 @@ func TestTheAgentAcceptsEveryLimitOfCommitsTheOperatorCanPutInThePod(t *testing.
 	for _, limit := range []int32{agentconfig.MinCommitMaxPerHour, 2, 59, 60, 61, 1000, agentconfig.MaxCommitMaxPerHour} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			treebind := newTreebind(testTreebindName)
-			treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{MaxPerHour: &limit}
+			treebind.Spec.Commit = &treebindv1beta1.CommitSpec{MaxPerHour: &limit}
 
 			config, _, err := agentConfigOf(t, treebind)
 
@@ -399,7 +399,7 @@ var _ = Describe("commit.maxPerHour", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, limit, "spec", "commit", "maxPerHour")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			createErr := k8sClient.Create(ctx, treebind)
 
@@ -429,7 +429,7 @@ var _ = Describe("commit.maxPerHour", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, value, "spec", "commit", "maxPerHour")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			Expect(k8sClient.Create(ctx, treebind)).NotTo(Succeed(), "%#v", value)
 		}
@@ -438,14 +438,14 @@ var _ = Describe("commit.maxPerHour", func() {
 	It("is filled in with the default of the agent when the commit section is there, and not when it is not", func() {
 		ctx := context.Background()
 		withSection := newTreebind("max-per-hour-default")
-		withSection.Spec.Commit = &treebindv1alpha1.CommitSpec{MessageTemplate: commitTemplate}
+		withSection.Spec.Commit = &treebindv1beta1.CommitSpec{MessageTemplate: commitTemplate}
 		Expect(k8sClient.Create(ctx, withSection)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, withSection)).To(Succeed()) })
 		without := newTreebind("max-per-hour-no-section")
 		Expect(k8sClient.Create(ctx, without)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, without)).To(Succeed()) })
 
-		var got treebindv1alpha1.Treebind
+		var got treebindv1beta1.Treebind
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: withSection.Namespace, Name: withSection.Name}, &got)).To(Succeed())
 		Expect(got.Spec.Commit.MaxPerHour).To(HaveValue(BeEquivalentTo(agentconfig.DefaultCommitMaxPerHour)))
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: without.Namespace, Name: without.Name}, &got)).To(Succeed())
@@ -454,11 +454,11 @@ var _ = Describe("commit.maxPerHour", func() {
 })
 
 func TestTheAgentIsToldOfTheSecretScanOnlyWhenItIsNotTheDefault(t *testing.T) {
-	defaulted := &treebindv1alpha1.SecretScanSpec{Mode: treebindv1alpha1.SecretScanLeaveOut}
-	for name, c := range map[string]*treebindv1alpha1.CommitSpec{
+	defaulted := &treebindv1beta1.SecretScanSpec{Mode: treebindv1beta1.SecretScanLeaveOut}
+	for name, c := range map[string]*treebindv1beta1.CommitSpec{
 		"no section of the commit": nil,
 		"no secret scan section":   {},
-		"an empty secret scan":     {SecretScan: &treebindv1alpha1.SecretScanSpec{}},
+		"an empty secret scan":     {SecretScan: &treebindv1beta1.SecretScanSpec{}},
 		"the default, filled in":   {SecretScan: defaulted},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -482,8 +482,8 @@ func TestTheAgentIsToldOfTheSecretScanOnlyWhenItIsNotTheDefault(t *testing.T) {
 	}
 
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{SecretScan: &treebindv1alpha1.SecretScanSpec{
-		Mode: treebindv1alpha1.SecretScanDisabled, Exclude: []string{"fixtures/**", "$(HOME)/x", "a$$b"},
+	treebind.Spec.Commit = &treebindv1beta1.CommitSpec{SecretScan: &treebindv1beta1.SecretScanSpec{
+		Mode: treebindv1beta1.SecretScanDisabled, Exclude: []string{"fixtures/**", "$(HOME)/x", "a$$b"},
 	}}
 
 	config, env, err := agentConfigOf(t, treebind)
@@ -503,10 +503,10 @@ func TestTheAgentIsToldOfTheSecretScanOnlyWhenItIsNotTheDefault(t *testing.T) {
 }
 
 func TestTheAgentScansForSecretsByDefaultAsTheCRDDoes(t *testing.T) {
-	if agentconfig.DefaultSecretScan != string(treebindv1alpha1.SecretScanLeaveOut) ||
-		agentconfig.SecretScanDisabled != string(treebindv1alpha1.SecretScanDisabled) {
+	if agentconfig.DefaultSecretScan != string(treebindv1beta1.SecretScanLeaveOut) ||
+		agentconfig.SecretScanDisabled != string(treebindv1beta1.SecretScanDisabled) {
 		t.Errorf("the agent has %q and %q, the API %q and %q", agentconfig.DefaultSecretScan, agentconfig.SecretScanDisabled,
-			treebindv1alpha1.SecretScanLeaveOut, treebindv1alpha1.SecretScanDisabled)
+			treebindv1beta1.SecretScanLeaveOut, treebindv1beta1.SecretScanDisabled)
 	}
 }
 
@@ -514,7 +514,7 @@ var _ = Describe("commit.secretScan", func() {
 	It("fills in leaveOut and takes only the modes that the agent takes", func() {
 		ctx := context.Background()
 		treebind := newTreebind("secret-scan-default")
-		treebind.Spec.Commit = &treebindv1alpha1.CommitSpec{SecretScan: &treebindv1alpha1.SecretScanSpec{Exclude: []string{"x"}}}
+		treebind.Spec.Commit = &treebindv1beta1.CommitSpec{SecretScan: &treebindv1beta1.SecretScanSpec{Exclude: []string{"x"}}}
 		Expect(k8sClient.Create(ctx, treebind, client.DryRunAll)).To(Succeed())
 		Expect(string(treebind.Spec.Commit.SecretScan.Mode)).To(Equal(agentconfig.DefaultSecretScan))
 		for i, mode := range []string{agentconfig.SecretScanLeaveOut, agentconfig.SecretScanDisabled, "off", "Disabled", ""} {
@@ -522,7 +522,7 @@ var _ = Describe("commit.secretScan", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, mode, "spec", "commit", "secretScan", "mode")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 			err = k8sClient.Create(ctx, treebind, client.DryRunAll)
 			Expect(err == nil).To(Equal(agentconfig.CheckSecretScan(mode) == nil), "mode %q: %v", mode, err)
 		}

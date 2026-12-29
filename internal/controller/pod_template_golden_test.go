@@ -32,7 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 )
 
 // The pod template of a Treebind changes on an upgrade of the operator only on purpose (#87, docs/adr/0060). A template that
@@ -61,7 +61,7 @@ type goldenTemplate struct {
 // it holds that a Treebind which does not set them keeps its template. Their values are written here and not taken from
 // the constants of other tests, so that a change of those does not look like a change of the template.
 func goldenTreebinds() map[string]struct {
-	treebind *treebindv1alpha1.Treebind
+	treebind *treebindv1beta1.Treebind
 	settings agentSettings
 } {
 	settings := agentSettings{
@@ -69,13 +69,13 @@ func goldenTreebinds() map[string]struct {
 		StatusIssuer:  "https://kubernetes.default.svc.cluster.local",
 		StatusSubject: "system:serviceaccount:treebind-system:treebind-controller-manager",
 	}
-	smallest := func() *treebindv1alpha1.Treebind {
-		return &treebindv1alpha1.Treebind{
+	smallest := func() *treebindv1beta1.Treebind {
+		return &treebindv1beta1.Treebind{
 			ObjectMeta: metav1.ObjectMeta{Name: "wiki", Namespace: "docs"},
-			Spec: treebindv1alpha1.TreebindSpec{
-				Repository: treebindv1alpha1.RepositorySpec{URL: "https://github.com/example/dashboards.git", Branch: "main"},
-				Target:     treebindv1alpha1.TargetSpec{ClaimName: "wiki-data"},
-				Sync:       treebindv1alpha1.SyncSpec{Direction: treebindv1alpha1.SyncDirectionBidirectional},
+			Spec: treebindv1beta1.TreebindSpec{
+				Repository: treebindv1beta1.RepositorySpec{URL: "https://github.com/example/dashboards.git", Branch: "main"},
+				Target:     treebindv1beta1.TargetSpec{ClaimName: "wiki-data"},
+				Sync:       treebindv1beta1.SyncSpec{Direction: treebindv1beta1.SyncDirectionBidirectional},
 			},
 		}
 	}
@@ -83,27 +83,27 @@ func goldenTreebinds() map[string]struct {
 	full := smallest()
 	maxDeletions, maxPerHour := int32(25), int32(30)
 	runAsUser, runAsGroup, fsGroup := int64(1000), int64(1000), int64(2000)
-	full.Spec.Repository = treebindv1alpha1.RepositorySpec{
+	full.Spec.Repository = treebindv1beta1.RepositorySpec{
 		URL: "ssh://git@git.example.com/team/dashboards.git", Branch: "release-$1", Path: "grafana/dashboards",
-		Auth: &treebindv1alpha1.AuthSpec{
-			SSHKeySecretRef:        &treebindv1alpha1.KeySelector{Name: "deploy-key", Key: "id_ed25519"},
-			KnownHostsConfigMapRef: &treebindv1alpha1.KeySelector{Name: "known-hosts", Key: "known_hosts"},
-			TokenSecretRef:         &treebindv1alpha1.KeySelector{Name: "token", Key: "token"},
+		Auth: &treebindv1beta1.AuthSpec{
+			SSHKeySecretRef:        &treebindv1beta1.KeySelector{Name: "deploy-key", Key: "id_ed25519"},
+			KnownHostsConfigMapRef: &treebindv1beta1.KeySelector{Name: "known-hosts", Key: "known_hosts"},
+			TokenSecretRef:         &treebindv1beta1.KeySelector{Name: "token", Key: "token"},
 		},
 	}
-	full.Spec.Target = treebindv1alpha1.TargetSpec{ClaimName: "wiki-data", SubPath: "team-a"}
-	full.Spec.Sync = treebindv1alpha1.SyncSpec{
-		Direction: treebindv1alpha1.SyncDirectionBidirectional, Interval: &metav1.Duration{Duration: time.Minute},
+	full.Spec.Target = treebindv1beta1.TargetSpec{ClaimName: "wiki-data", SubPath: "team-a"}
+	full.Spec.Sync = treebindv1beta1.SyncSpec{
+		Direction: treebindv1beta1.SyncDirectionBidirectional, Interval: &metav1.Duration{Duration: time.Minute},
 		SettleTime: &metav1.Duration{Duration: 10 * time.Second}, MaxDeletions: &maxDeletions,
-		ConflictPolicy: treebindv1alpha1.ConflictPolicyFollowLocal,
+		ConflictPolicy: treebindv1beta1.ConflictPolicyFollowLocal,
 	}
-	full.Spec.Paths = &treebindv1alpha1.PathsSpec{Include: []string{"*.json", "a$b/**"}, Exclude: []string{"tmp/"}}
-	full.Spec.Commit = &treebindv1alpha1.CommitSpec{
+	full.Spec.Paths = &treebindv1beta1.PathsSpec{Include: []string{"*.json", "a$b/**"}, Exclude: []string{"tmp/"}}
+	full.Spec.Commit = &treebindv1beta1.CommitSpec{
 		AuthorName: "Sync Bot", AuthorEmail: "sync@example.com", MessageTemplate: "sync: {{.Files}}", MaxPerHour: &maxPerHour,
-		SecretScan: &treebindv1alpha1.SecretScanSpec{Mode: treebindv1alpha1.SecretScanDisabled, Exclude: []string{"fixtures/"}},
+		SecretScan: &treebindv1beta1.SecretScanSpec{Mode: treebindv1beta1.SecretScanDisabled, Exclude: []string{"fixtures/"}},
 	}
 	full.Spec.Placement.AppSelector = &metav1.LabelSelector{MatchLabels: map[string]string{"app.kubernetes.io/name": "wiki"}}
-	full.Spec.Agent = &treebindv1alpha1.AgentSpec{
+	full.Spec.Agent = &treebindv1beta1.AgentSpec{
 		Resources: &corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")},
 			Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
@@ -129,39 +129,39 @@ func goldenTreebinds() map[string]struct {
 	// SSH signers must keep the template that it had before the OpenPGP keys came (docs/adr/0077), so that its sync pod is not
 	// replaced by the upgrade.
 	signedBySSH := smallest()
-	signedBySSH.Spec.Repository.Verification = &treebindv1alpha1.VerificationSpec{
-		AllowedSignersConfigMapRef: &treebindv1alpha1.KeySelector{Name: "ssh-signers", Key: "allowed_signers"},
+	signedBySSH.Spec.Repository.Verification = &treebindv1beta1.VerificationSpec{
+		AllowedSignersConfigMapRef: &treebindv1beta1.KeySelector{Name: "ssh-signers", Key: "allowed_signers"},
 	}
 	signedByEither := signedBySSH.DeepCopy()
-	signedByEither.Spec.Repository.Verification.OpenPGPKeysConfigMapRef = &treebindv1alpha1.KeySelector{Name: "pgp-keys", Key: "pgp-keys.asc"}
+	signedByEither.Spec.Repository.Verification.OpenPGPKeysConfigMapRef = &treebindv1beta1.KeySelector{Name: "pgp-keys", Key: "pgp-keys.asc"}
 
 	// A GitHub App puts the key and a volume in memory for the token into the pod, and the numbers into its environment. Only a
 	// Treebind that names one has them (docs/adr/0080).
 	asApp := smallest()
-	asApp.Spec.Repository.Auth = &treebindv1alpha1.AuthSpec{GitHubApp: &treebindv1alpha1.GitHubAppSpec{
-		AppID: 123456, InstallationID: 7890123, PrivateKeySecretRef: treebindv1alpha1.KeySelector{Name: "dashboards-app", Key: "private-key.pem"},
+	asApp.Spec.Repository.Auth = &treebindv1beta1.AuthSpec{GitHubApp: &treebindv1beta1.GitHubAppSpec{
+		AppID: 123456, InstallationID: 7890123, PrivateKeySecretRef: treebindv1beta1.KeySelector{Name: "dashboards-app", Key: "private-key.pem"},
 	}}
 
 	// Pull requests add one variable to the pod of a Treebind that asks for them, and nothing to any other (docs/adr/0082).
 	asksForPullRequests := asApp.DeepCopy()
-	asksForPullRequests.Spec.Sync.PullRequest = &treebindv1alpha1.PullRequestSpec{}
+	asksForPullRequests.Spec.Sync.PullRequest = &treebindv1beta1.PullRequestSpec{}
 
 	// What a checkout does with a directory that has files adds one variable to the pod of a Treebind that wants them committed, and nothing to any
 	// other (docs/adr/0112).
 	commitsWhatIsThere := smallest()
-	commitsWhatIsThere.Spec.Sync.ExistingFiles = treebindv1alpha1.ExistingFilesCommit
+	commitsWhatIsThere.Spec.Sync.ExistingFiles = treebindv1beta1.ExistingFilesCommit
 
 	// The call after a pull puts its settings, and the Secret when it has one, into the pod of a Treebind that asks for it, and nothing into
 	// any other (docs/adr/0094).
 	calls := smallest()
-	calls.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: &treebindv1alpha1.PostPullHookSpec{
-		Service: treebindv1alpha1.HookServiceSpec{Name: "node-red", Port: 1880}, Path: "/reload-flows",
+	calls.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: &treebindv1beta1.PostPullHookSpec{
+		Service: treebindv1beta1.HookServiceSpec{Name: "node-red", Port: 1880}, Path: "/reload-flows",
 	}}
 	callsWithEverything := smallest()
-	callsWithEverything.Spec.Hooks = &treebindv1alpha1.HooksSpec{PostPull: &treebindv1alpha1.PostPullHookSpec{
-		Service: treebindv1alpha1.HookServiceSpec{Name: "home-assistant", Port: 8123}, Path: "/api/services/automation/reload?a=$1",
-		Method: treebindv1alpha1.HookMethodPut, Headers: []treebindv1alpha1.HookHeader{{Name: "X-Reason", Value: "sync $(NAME)"}},
-		Auth:    &treebindv1alpha1.HookAuthSpec{BearerTokenSecretRef: &treebindv1alpha1.KeySelector{Name: "home-assistant", Key: "api-token"}},
+	callsWithEverything.Spec.Hooks = &treebindv1beta1.HooksSpec{PostPull: &treebindv1beta1.PostPullHookSpec{
+		Service: treebindv1beta1.HookServiceSpec{Name: "home-assistant", Port: 8123}, Path: "/api/services/automation/reload?a=$1",
+		Method: treebindv1beta1.HookMethodPut, Headers: []treebindv1beta1.HookHeader{{Name: "X-Reason", Value: "sync $(NAME)"}},
+		Auth:    &treebindv1beta1.HookAuthSpec{BearerTokenSecretRef: &treebindv1beta1.KeySelector{Name: "home-assistant", Key: "api-token"}},
 		Paths:   []string{"automations.yaml", "packages/**"},
 		Payload: "ChangedPaths", Timeout: &metav1.Duration{Duration: 30 * time.Second},
 	}}
@@ -169,7 +169,7 @@ func goldenTreebinds() map[string]struct {
 	anyUserID := settings
 	anyUserID.ArbitraryUserID = true
 	return map[string]struct {
-		treebind *treebindv1alpha1.Treebind
+		treebind *treebindv1beta1.Treebind
 		settings agentSettings
 	}{
 		"the smallest Treebind":                                          {smallest(), settings},

@@ -24,7 +24,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/statusclient"
@@ -44,7 +44,7 @@ const (
 // runs its agent in the pods of the application, the one of the pod that holds the writer lock. pod names the pod of a
 // sidecar that answered, for the log, and is empty for a sync pod.
 func (r *StatusPollerReconciler) fetch(
-	ctx context.Context, treebind *treebindv1alpha1.Treebind,
+	ctx context.Context, treebind *treebindv1beta1.Treebind,
 ) (report *status.Report, pod string, err error) {
 	target := statusclient.Target{Namespace: treebind.Namespace, Name: treebind.Name, Audience: statusAudience(treebind)}
 	if !sidecarMode(treebind) {
@@ -196,6 +196,6 @@ func holdsTheLock(report *status.Report) bool {
 
 // sidecarNotRunningMessage is the message of AgentUnreachable for a Treebind whose agent runs in the pods of the application,
 // when no pod runs it.
-func sidecarNotRunningMessage(treebind *treebindv1alpha1.Treebind) string {
+func sidecarNotRunningMessage(treebind *treebindv1beta1.Treebind) string {
 	return fmt.Sprintf("No pod that has the label %s=%s runs the sync container yet; Ready says more", sidecarLabel(), treebind.Name)
 }

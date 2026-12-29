@@ -31,7 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	agentconfig "github.com/treebind/treebind/internal/agent/config"
 )
 
@@ -43,7 +43,7 @@ import (
 func TestTheAgentIsToldHowToSyncAndWhoThePodIs(t *testing.T) {
 	treebind := newTreebind(testTreebindName)
 	treebind.Spec.Sync.Interval = &metav1.Duration{Duration: 90 * time.Second}
-	treebind.Spec.Sync.Direction = treebindv1alpha1.SyncDirectionPull
+	treebind.Spec.Sync.Direction = treebindv1beta1.SyncDirectionPull
 
 	config, env, err := agentConfigOf(t, treebind)
 
@@ -86,7 +86,7 @@ func TestTheAgentIsToldTheCapOnDeletionsOnlyWhenTheSpecSaysOne(t *testing.T) {
 func TestTheAgentIsToldTheConflictPolicyOnlyWhenItIsFollowLocal(t *testing.T) {
 	// followRemote is the default of the CRD and of the agent, so it is not passed: a pod template that never had the
 	// variable is not changed, and its pod is not replaced (docs/adr/0034).
-	for _, policy := range []treebindv1alpha1.ConflictPolicy{"", treebindv1alpha1.ConflictPolicyFollowRemote} {
+	for _, policy := range []treebindv1beta1.ConflictPolicy{"", treebindv1beta1.ConflictPolicyFollowRemote} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Sync.ConflictPolicy = policy
 
@@ -102,7 +102,7 @@ func TestTheAgentIsToldTheConflictPolicyOnlyWhenItIsFollowLocal(t *testing.T) {
 	}
 
 	treebind := newTreebind(testTreebindName)
-	treebind.Spec.Sync.ConflictPolicy = treebindv1alpha1.ConflictPolicyFollowLocal
+	treebind.Spec.Sync.ConflictPolicy = treebindv1beta1.ConflictPolicyFollowLocal
 	config, env, err := agentConfigOf(t, treebind)
 
 	if err != nil {
@@ -116,7 +116,7 @@ func TestTheAgentIsToldTheConflictPolicyOnlyWhenItIsFollowLocal(t *testing.T) {
 }
 
 func TestTheAgentIsToldToCommitTheFilesThatAreThereOnlyWhenTheSpecSaysSo(t *testing.T) {
-	for _, value := range []treebindv1alpha1.ExistingFiles{"", treebindv1alpha1.ExistingFilesRefuse, treebindv1alpha1.ExistingFilesCommit} {
+	for _, value := range []treebindv1beta1.ExistingFiles{"", treebindv1beta1.ExistingFilesRefuse, treebindv1beta1.ExistingFilesCommit} {
 		treebind := newTreebind(testTreebindName)
 		treebind.Spec.Sync.ExistingFiles = value
 
@@ -128,27 +128,27 @@ func TestTheAgentIsToldToCommitTheFilesThatAreThereOnlyWhenTheSpecSaysSo(t *test
 		// refuse is the default of the CRD and of the agent, so it is not passed: a pod template that never had the variable is not
 		// changed, and its pod is not replaced. The name is written out, because it is what ADR 0112 tells a person.
 		read, set := env["TREEBIND_SYNC_EXISTING_FILES"]
-		if commits := value == treebindv1alpha1.ExistingFilesCommit; set != commits || commits && read != "commit" ||
+		if commits := value == treebindv1beta1.ExistingFilesCommit; set != commits || commits && read != "commit" ||
 			(config.ExistingFiles == agentconfig.ExistingFilesCommit) != commits {
 			t.Errorf("for %q the pod has TREEBIND_SYNC_EXISTING_FILES = %q (%v) and the agent reads %q", value, read, set, config.ExistingFiles)
 		}
 	}
-	if agentconfig.DefaultExistingFiles != string(treebindv1alpha1.ExistingFilesRefuse) {
-		t.Errorf("the agent defaults to %q, want %q, the default of the CRD", agentconfig.DefaultExistingFiles, treebindv1alpha1.ExistingFilesRefuse)
+	if agentconfig.DefaultExistingFiles != string(treebindv1beta1.ExistingFilesRefuse) {
+		t.Errorf("the agent defaults to %q, want %q, the default of the CRD", agentconfig.DefaultExistingFiles, treebindv1beta1.ExistingFilesRefuse)
 	}
 }
 
 func TestTheNamesAndTheDefaultOfTheConflictPoliciesAreTheOnesOfTheAPI(t *testing.T) {
-	if string(treebindv1alpha1.ConflictPolicyFollowRemote) != agentconfig.ConflictFollowRemote ||
-		string(treebindv1alpha1.ConflictPolicyFollowLocal) != agentconfig.ConflictFollowLocal {
-		t.Errorf("the API names %q and %q, the agent %q and %q", treebindv1alpha1.ConflictPolicyFollowRemote,
-			treebindv1alpha1.ConflictPolicyFollowLocal, agentconfig.ConflictFollowRemote, agentconfig.ConflictFollowLocal)
+	if string(treebindv1beta1.ConflictPolicyFollowRemote) != agentconfig.ConflictFollowRemote ||
+		string(treebindv1beta1.ConflictPolicyFollowLocal) != agentconfig.ConflictFollowLocal {
+		t.Errorf("the API names %q and %q, the agent %q and %q", treebindv1beta1.ConflictPolicyFollowRemote,
+			treebindv1beta1.ConflictPolicyFollowLocal, agentconfig.ConflictFollowRemote, agentconfig.ConflictFollowLocal)
 	}
 	// The default of the CRD is followRemote, a marker that a test with a real API server holds (treebind_schema_test.go),
 	// and the agent has no other default.
-	if agentconfig.DefaultConflictPolicy != string(treebindv1alpha1.ConflictPolicyFollowRemote) {
+	if agentconfig.DefaultConflictPolicy != string(treebindv1beta1.ConflictPolicyFollowRemote) {
 		t.Errorf("the agent defaults to %q, want %q, the default of the CRD", agentconfig.DefaultConflictPolicy,
-			treebindv1alpha1.ConflictPolicyFollowRemote)
+			treebindv1beta1.ConflictPolicyFollowRemote)
 	}
 }
 
@@ -203,7 +203,7 @@ func TestNoIntervalVariableWithoutAnInterval(t *testing.T) {
 }
 
 func TestTheAgentAcceptsEveryDirectionAndIntervalTheOperatorCanPutInThePod(t *testing.T) {
-	for _, direction := range []treebindv1alpha1.SyncDirection{treebindv1alpha1.SyncDirectionPull, treebindv1alpha1.SyncDirectionBidirectional} {
+	for _, direction := range []treebindv1beta1.SyncDirection{treebindv1beta1.SyncDirectionPull, treebindv1beta1.SyncDirectionBidirectional} {
 		for _, interval := range []time.Duration{5 * time.Second, 30 * time.Second, 90 * time.Second, 5 * time.Minute, 36 * time.Hour} {
 			t.Run(fmt.Sprintf("%s every %v", direction, interval), func(t *testing.T) {
 				treebind := newTreebind(testTreebindName)
@@ -247,7 +247,7 @@ var durationTexts = []string{
 var _ = Describe("sync.interval", func() {
 	var counter int
 
-	created := func(ctx context.Context, interval *metav1.Duration) (*treebindv1alpha1.Treebind, error) {
+	created := func(ctx context.Context, interval *metav1.Duration) (*treebindv1beta1.Treebind, error) {
 		GinkgoHelper()
 		counter++
 		treebind := newTreebind(fmt.Sprintf("interval-%d", counter))
@@ -262,7 +262,7 @@ var _ = Describe("sync.interval", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, treebind)).To(Succeed()) })
 
-		var got treebindv1alpha1.Treebind
+		var got treebindv1beta1.Treebind
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: treebind.Namespace, Name: treebind.Name}, &got)).To(Succeed())
 
 		Expect(got.Spec.Sync.Interval).NotTo(BeNil())
@@ -303,7 +303,7 @@ var _ = Describe("sync.interval", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, text, "spec", "sync", "interval")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			createErr := k8sClient.Create(ctx, treebind)
 
@@ -347,7 +347,7 @@ var _ = Describe("sync.maxDeletions", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, limit, "spec", "sync", "maxDeletions")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			createErr := k8sClient.Create(ctx, treebind)
 
@@ -378,7 +378,7 @@ var _ = Describe("sync.maxDeletions", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, value, "spec", "sync", "maxDeletions")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			Expect(k8sClient.Create(ctx, treebind)).NotTo(Succeed(), "%#v", value)
 		}
@@ -390,7 +390,7 @@ var _ = Describe("sync.maxDeletions", func() {
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, treebind)).To(Succeed()) })
 
-		var got treebindv1alpha1.Treebind
+		var got treebindv1beta1.Treebind
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: treebind.Namespace, Name: treebind.Name}, &got)).To(Succeed())
 
 		Expect(got.Spec.Sync.MaxDeletions).To(BeNil())
@@ -405,7 +405,7 @@ var _ = Describe("sync.direction", func() {
 			"pull", "bidirectional", "", "push", "Pull", "PULL", " pull", "pull ", "both", "bidirectional ", "pull,push", "none", "read", "\x00",
 		} {
 			treebind := newTreebind(fmt.Sprintf("direction-%d", i))
-			treebind.Spec.Sync.Direction = treebindv1alpha1.SyncDirection(direction)
+			treebind.Spec.Sync.Direction = treebindv1beta1.SyncDirection(direction)
 
 			err := k8sClient.Create(ctx, treebind)
 
@@ -476,7 +476,7 @@ func TestTheAgentAcceptsEverySettleTimeTheOperatorCanPutInThePod(t *testing.T) {
 var _ = Describe("sync.settleTime", func() {
 	var counter int
 
-	created := func(ctx context.Context, settle *metav1.Duration) (*treebindv1alpha1.Treebind, error) {
+	created := func(ctx context.Context, settle *metav1.Duration) (*treebindv1beta1.Treebind, error) {
 		GinkgoHelper()
 		counter++
 		treebind := newTreebind(fmt.Sprintf("settle-%d", counter))
@@ -491,7 +491,7 @@ var _ = Describe("sync.settleTime", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, treebind)).To(Succeed()) })
 
-		var got treebindv1alpha1.Treebind
+		var got treebindv1beta1.Treebind
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: treebind.Namespace, Name: treebind.Name}, &got)).To(Succeed())
 
 		Expect(got.Spec.Sync.SettleTime).NotTo(BeNil())
@@ -528,7 +528,7 @@ var _ = Describe("sync.settleTime", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(unstructured.SetNestedField(object, text, "spec", "sync", "settleTime")).To(Succeed())
 			treebind := &unstructured.Unstructured{Object: object}
-			treebind.SetGroupVersionKind(treebindv1alpha1.GroupVersion.WithKind("Treebind"))
+			treebind.SetGroupVersionKind(treebindv1beta1.GroupVersion.WithKind("Treebind"))
 
 			createErr := k8sClient.Create(ctx, treebind)
 

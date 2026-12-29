@@ -37,7 +37,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	treebindv1alpha1 "github.com/treebind/treebind/api/v1alpha1"
+	treebindv1beta1 "github.com/treebind/treebind/api/v1beta1"
 	"github.com/treebind/treebind/internal/agent/preflight"
 	"github.com/treebind/treebind/internal/agent/status"
 	"github.com/treebind/treebind/internal/statusclient"
@@ -487,7 +487,7 @@ var _ = Describe("The status poller of a Treebind that runs its agent in the pod
 			Recorder: &capturedEvents{}, Metrics: metrics,
 		}
 		treebind := newTreebind(name)
-		treebind.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+		treebind.Spec.Placement.Mode = treebindv1beta1.PlacementModeSidecar
 		Expect(k8sClient.Create(ctx, treebind)).To(Succeed())
 		Expect(k8sClient.Get(ctx, key, treebind)).To(Succeed())
 		treebind.Status.ObservedGeneration = treebind.Generation
@@ -501,7 +501,7 @@ var _ = Describe("The status poller of a Treebind that runs its agent in the pod
 			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &pods.Items[i], client.GracePeriodSeconds(0)))).To(Succeed())
 		}
 		for _, object := range []client.Object{
-			&treebindv1alpha1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
+			&treebindv1beta1.Treebind{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}},
 			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name + "-sync-keys", Namespace: namespace}},
 		} {
 			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, object))).To(Succeed())
@@ -515,9 +515,9 @@ var _ = Describe("The status poller of a Treebind that runs its agent in the pod
 	}
 	unreachable := func() *metav1.Condition {
 		GinkgoHelper()
-		got := &treebindv1alpha1.Treebind{}
+		got := &treebindv1beta1.Treebind{}
 		Expect(k8sClient.Get(ctx, key, got)).To(Succeed())
-		return meta.FindStatusCondition(got.Status.Conditions, treebindv1alpha1.ConditionAgentUnreachable)
+		return meta.FindStatusCondition(got.Status.Conditions, treebindv1beta1.ConditionAgentUnreachable)
 	}
 
 	It("says that the pod does not run yet while no pod has the label, and polls nothing", func() {
@@ -525,7 +525,7 @@ var _ = Describe("The status poller of a Treebind that runs its agent in the pod
 
 		Expect(agents.targets()).To(BeEmpty())
 		Expect(unreachable().Status).To(Equal(metav1.ConditionUnknown))
-		Expect(unreachable().Reason).To(Equal(treebindv1alpha1.ReasonAgentNotRunning))
+		Expect(unreachable().Reason).To(Equal(treebindv1beta1.ReasonAgentNotRunning))
 		Expect(unreachable().Message).To(ContainSubstring("sync container"))
 	})
 

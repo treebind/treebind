@@ -7,6 +7,8 @@
   opened, against what is said here of a repair by the agent
 - Superseded in part by: [0061](0061-the-operator-applies-spec-agent-fsgroup-and-every-sync-pod-says-onrootmismatch.md), which applies `fsGroup` too, with
   `fsGroupChangePolicy: OnRootMismatch` on every sync pod
+- Superseded in part by: [0119](0119-the-api-refuses-the-claims-of-spec-agent-resources.md), which has the API refuse
+  `resources.claims`
 - Supersedes: the part of [ADR 0003](0003-reserved-placement-and-agent-fields.md) that reports every field of
   `spec.agent` as not implemented
 

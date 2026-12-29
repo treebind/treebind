@@ -219,9 +219,8 @@ var _ = Describe("Treebind Controller", func() {
 			reconcileOnce()
 
 			resource := get()
-			resource.Spec.Agent = &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{
-				Claims: []corev1.ResourceClaim{{Name: testResourceClaim}},
-			}}
+			resource.Spec.Placement.Mode = treebindv1alpha1.PlacementModeSidecar
+			resource.Spec.Agent = &treebindv1alpha1.AgentSpec{PriorityClassName: newAgentSpec().PriorityClassName}
 			Expect(k8sClient.Update(ctx, resource)).To(Succeed())
 			reconcileOnce()
 
@@ -230,11 +229,12 @@ var _ = Describe("Treebind Controller", func() {
 			Expect(condition).NotTo(BeNil())
 			Expect(condition.Status).To(Equal(metav1.ConditionFalse))
 			Expect(condition.Reason).To(Equal(treebindv1alpha1.ReasonNotImplemented))
-			Expect(condition.Message).To(ContainSubstring(fieldClaims))
+			Expect(condition.Message).To(ContainSubstring("spec.agent.priorityClassName"))
 			Expect(condition.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Status.ObservedGeneration).To(Equal(got.Generation))
 			Expect(got.Generation).To(BeNumerically(">", int64(1)))
 
+			got.Spec.Placement.Mode = treebindv1alpha1.PlacementModeStandalone
 			got.Spec.Agent = nil
 			Expect(k8sClient.Update(ctx, got)).To(Succeed())
 			reconcileOnce()

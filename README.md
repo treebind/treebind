@@ -158,7 +158,6 @@ Treebind is beta, and its releases are pre-releases. Keep your own backups of wh
 - **The [sidecar](docs/sidecar.md) is opt-in, and new.** It puts the agent into the pods of the application, for a claim of `ReadWriteOncePod` or for a Job, and has not been tried on a cloud.
 - **One sync pod, and a lost node needs a person.** A drain moves the sync pod, but Kubernetes does not replace the pod of a node that is gone until someone confirms it ([a drained or lost node](docs/node-loss-and-drain.md)).
 - **A push arrives within the interval**, 30 seconds by default, or within seconds with [the webhook](docs/webhook.md), which has not been tried with a real Git host.
-- **`spec.agent.resources.claims` is accepted and ignored**, and the condition `SpecSupported` says so.
 
 ## Documentation
 

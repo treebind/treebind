@@ -456,8 +456,6 @@ deleting the CRD deletes every Treebind of the cluster.
   keeps them on one node ([where the sync pod runs](storage-support.md#access-modes-and-where-the-sync-pod-runs)), and the
   operator then replaces the sync pod beside an application that moves later
   ([when the application moves](storage-support.md#when-the-application-moves)).
-- **Some fields are accepted and ignored.** `spec.agent.resources.claims` is not built yet, and a Treebind that sets it says
-  so in its condition `SpecSupported`.
 - **It signs in with an ssh key.** An `https://` repository takes a token instead, in `spec.repository.auth.tokenSecretRef`
   ([credentials](credentials.md)). For a host that needs a particular user name with its token, such as a GitLab deploy token or
   Bitbucket Cloud, there is `spec.repository.auth.username`, new in `v0.1.0-beta.3`.

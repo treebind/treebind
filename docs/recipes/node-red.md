@@ -62,7 +62,7 @@ spec:
   resources:
     requests: {storage: 500Mi}
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: node-red, namespace: demo}
 spec:

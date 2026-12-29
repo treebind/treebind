@@ -68,7 +68,7 @@ For each `Treebind` the operator runs one small pod, the *sync pod*, which mount
 A Treebind is one small manifest. This one keeps a claim the same as a public repository, and has every field that you must give:
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: site, namespace: web}
 spec:
@@ -83,7 +83,7 @@ spec:
 To bring the application's edits back to Git, it syncs in both directions and needs a credential that may push:
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: automations, namespace: home}
 spec:
@@ -113,7 +113,7 @@ spec:
 You need Kubernetes 1.35 or later and [Helm](https://helm.sh).
 
 ```sh
-helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.6 \
+helm install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.7 \
   --namespace treebind-system --create-namespace --wait
 ```
 
@@ -152,7 +152,7 @@ Each recipe sets up an application that you may run, and is tested the same way.
 
 Treebind is beta, and its releases are pre-releases. Keep your own backups of what is on a claim, and read this before you use it with anything that matters.
 
-- **The API is `v1alpha1`.** Its group is `treebind.github.io` since `v0.1.0-beta.6`. From an earlier release you create every Treebind again, once, and the claims keep their data ([the steps](docs/new-api-group.md)). A later release may still break something, and says so in its notes ([API versioning](docs/api-versioning.md)).
+- **The API is `v1beta1`** since `v0.1.0-beta.7`, and changes only in ways that keep your manifests working ([API versioning](docs/api-versioning.md)). `v1alpha1` still works, with a warning: [change one line](docs/api-versioning.md#from-v1alpha1-to-v1beta1). From `v0.1.0-beta.5` or an earlier release you create every Treebind again, once, and the claims keep their data ([the steps](docs/new-api-group.md)).
 - **Tested mostly on kind.** Every change of the code runs on kind clusters of one and of three nodes, and against NFS. Four setups are listed as [supported storage](docs/storage-support.md): `local-path` and NFS on kind, EBS and EFS on Amazon EKS. Of the [Git hosts](docs/git-hosts.md), only GitHub was tried, over ssh, with a token and with a GitHub App.
 - **A `ReadWriteOnce` claim on several nodes needs one more field**, [`spec.placement.appSelector`](docs/storage-support.md#access-modes-and-where-the-sync-pod-runs), so that the sync pod runs on the node of your application.
 - **The [sidecar](docs/sidecar.md) is opt-in, and new.** It puts the agent into the pods of the application, for a claim of `ReadWriteOncePod` or for a Job, and has not been tried on a cloud.

@@ -59,7 +59,7 @@ func blockOf(t *testing.T, page, language, start string) string {
 func treebindOfTheReloadGuide(t *testing.T) *treebindv1beta1.Treebind {
 	t.Helper()
 	treebind := &treebindv1beta1.Treebind{}
-	if err := yaml.UnmarshalStrict([]byte(blockOf(t, pageOf(t, reloadHookPage), "yaml", "apiVersion: treebind.github.io/v1alpha1\n")), treebind); err != nil {
+	if err := yaml.UnmarshalStrict([]byte(blockOf(t, pageOf(t, reloadHookPage), "yaml", "apiVersion: treebind.github.io/v1beta1\n")), treebind); err != nil {
 		t.Fatalf("the Treebind of docs/%s does not parse: %v", reloadHookPage, err)
 	}
 	return treebind

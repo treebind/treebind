@@ -43,7 +43,7 @@ Git host --HTTPS--> ingress or gateway --HTTP--> receiver (in the operator) --> 
 With the chart:
 
 ```sh
-helm upgrade --install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.6 \
+helm upgrade --install treebind oci://ghcr.io/treebind/charts/treebind --version 0.1.0-beta.7 \
   --namespace treebind-system --create-namespace --set receiver.enabled=true
 ```
 
@@ -143,7 +143,7 @@ kubectl get secret grafana-webhook --namespace apps -o jsonpath='{.data.secret}'
 ```
 
 ```yaml
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata:
   name: grafana

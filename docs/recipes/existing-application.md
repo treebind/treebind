@@ -117,7 +117,7 @@ When Helm, Flux or Argo CD applies the Deployment, make the change there. A volu
 <!-- tested: apply-the-treebind -->
 ```sh
 kubectl apply -f - <<'EOF'
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: notes, namespace: demo}
 spec:

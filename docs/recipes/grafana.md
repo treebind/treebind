@@ -172,7 +172,7 @@ spec:
       securityContext: {runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, fsGroupChangePolicy: OnRootMismatch}
       containers:
       - name: bridge
-        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.6
+        image: ghcr.io/treebind/treebind-bridge:v0.1.0-beta.7
         args: [run]
         env:
         - {name: GRAFANA_URL, value: "http://grafana:3000"}
@@ -199,7 +199,7 @@ spec:
   ports:
   - {name: bridge, port: 8377, targetPort: bridge}
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: grafana-bridge, namespace: demo}
 spec:
@@ -265,7 +265,7 @@ spec:
   resources:
     requests: {storage: 100Mi}
 ---
-apiVersion: treebind.github.io/v1alpha1
+apiVersion: treebind.github.io/v1beta1
 kind: Treebind
 metadata: {name: grafana-copy, namespace: demo}
 spec:

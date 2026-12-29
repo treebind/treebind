@@ -443,6 +443,9 @@ var _ = Describe("Treebind schema", func() {
 				Exclude: []string{"*.tmp", ".git/**"},
 			}
 		}),
+		Entry("with resources that have an empty list of claims", func(tb *treebindv1alpha1.Treebind) {
+			tb.Spec.Agent = &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{Claims: []corev1.ResourceClaim{}}}
+		}),
 		// The SELinux options that Pod Security baseline allows: a level, and one of four types (docs/adr/0063).
 		Entry("with an SELinux level only", func(tb *treebindv1alpha1.Treebind) {
 			tb.Spec.Agent = &treebindv1alpha1.AgentSpec{SELinuxOptions: &corev1.SELinuxOptions{Level: testSELinuxLevel}}
@@ -677,6 +680,14 @@ var _ = Describe("Treebind schema", func() {
 				tb.Spec.Agent = &treebindv1alpha1.AgentSpec{Labels: labels}
 			},
 			"spec.agent.labels"),
+		// The sync container uses no device (docs/adr/0119).
+		Entry("with a claim in the resources of the agent",
+			func(tb *treebindv1alpha1.Treebind) {
+				tb.Spec.Agent = &treebindv1alpha1.AgentSpec{Resources: &corev1.ResourceRequirements{
+					Claims: []corev1.ResourceClaim{{Name: testResourceClaim}},
+				}}
+			},
+			"resources.claims is not supported: the sync agent uses no device"),
 		// spec.agent cannot give the sync pod an SELinux context that Pod Security baseline refuses (docs/adr/0063).
 		Entry("with an SELinux type that Pod Security baseline does not allow",
 			func(tb *treebindv1alpha1.Treebind) {

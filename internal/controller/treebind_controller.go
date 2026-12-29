@@ -472,8 +472,8 @@ func unimplementedFields(spec *treebindv1alpha1.TreebindSpec) []string {
 		fields = sidecarIgnoredFields(spec)
 	}
 
-	// The rest of spec.agent is applied to the sync pod (agent_overrides.go). The claims of the resources have no
-	// counterpart in the pod.
+	// The rest of spec.agent is applied to the sync pod (agent_overrides.go). The API refuses the claims of the resources
+	// (docs/adr/0119), but a Treebind that was stored with them keeps them until someone edits its resources.
 	if agent := spec.Agent; agent != nil && agent.Resources != nil && len(agent.Resources.Claims) > 0 {
 		fields = append(fields, "spec.agent.resources.claims")
 	}

@@ -786,15 +786,15 @@ type PlacementSpec struct {
 
 // AgentSpec overrides how the sync pod is scheduled and run. What the operator
 // sets itself, the labels that select the pod, its annotations and the security
-// context that keeps it non-root, is not overridden. resources.claims is accepted
-// but not applied, and the SpecSupported condition reports it when it is set.
+// context that keeps it non-root, is not overridden.
 type AgentSpec struct {
 	// resources are the compute resources of the sync container. Each request
 	// and limit takes the place of the default of its resource (requests 10m CPU,
 	// 32Mi memory and 128Mi ephemeral storage, limit 128Mi memory), and a default
 	// is raised or lowered so that it never conflicts with what is set. claims
-	// are not applied.
+	// are refused, since the sync agent uses no device.
 	// +optional
+	// +kubebuilder:validation:XValidation:rule="!has(self.claims) || size(self.claims) == 0",message="resources.claims is not supported: the sync agent uses no device"
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
 	// nodeSelector restricts the nodes the sync pod can run on.

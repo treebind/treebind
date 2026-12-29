@@ -12,7 +12,7 @@ defaultBaseImage: gcr.io/distroless/static:nonroot@sha256:25ac8f0c3b2334a9eb0545
 # digest of its multi-platform index, and hack/verify-agent-base.sh checks that
 # Chainguard signed that digest. To update it, see docs/releasing.md.
 baseImageOverrides:
-  github.com/treebind/treebind/cmd/agent: cgr.dev/chainguard/git@sha256:f5b448450c84aa50c5ca5032ad9c72e1ea58a3fe1a639f7ef0500cc7c5791958
+  github.com/treebind/treebind/cmd/agent: cgr.dev/chainguard/git@sha256:0119345983a7edeeeb397f1304d6d45c10408de06d984797d86536b1b895ee92
 
 defaultPlatforms:
   - linux/amd64

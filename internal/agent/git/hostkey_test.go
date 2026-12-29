@@ -35,9 +35,9 @@ const (
 		"Please make sure you have the correct access rights\nand the repository exists.\n"
 )
 
-// changedKey is what OpenSSH 10.6p2, the ssh of the agent image, wrote for a key that is none of the ones that known_hosts
-// lists for the host, taken from a connection to a real sshd. ssh ends its own lines with CR LF, but for the one that
-// introduces the fingerprint.
+// changedKey is what OpenSSH 10.7p2, the ssh of the agent image, wrote for a key that is none of the ones that known_hosts
+// lists for the host, taken from a connection to a real sshd. ssh ends its own lines with CR LF. Up to 10.6p2 the one that
+// introduces the fingerprint ended with LF.
 func changedKey(host, keyType, listedType string) string {
 	const banner = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n"
 	return banner +
@@ -46,7 +46,7 @@ func changedKey(host, keyType, listedType string) string {
 		"IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\r\n" +
 		"Someone could be eavesdropping on you right now (man-in-the-middle attack)!\r\n" +
 		"It is also possible that a host key has just been changed.\r\n" +
-		"The fingerprint for the " + keyType + " key sent by the remote host is\n" +
+		"The fingerprint for the " + keyType + " key sent by the remote host is\r\n" +
 		offered + ".\r\n" +
 		"Please contact your system administrator.\r\n" +
 		"Add correct host key in /etc/treebind/known-hosts/known_hosts to get rid of this message.\r\n" +
@@ -76,6 +76,8 @@ func TestTheWordsOfARefusedHostKey(t *testing.T) {
 		want         *HostKey
 	}{
 		"a key that is not the one listed": {hostName, changedKey(hostName, typeED25519, typeED25519), &mismatch},
+		"a key that is not the one listed, by OpenSSH 10.6": {hostName,
+			strings.Replace(changedKey(hostName, typeED25519, typeED25519), "host is\r\n", "host is\n", 1), &mismatch},
 		// ssh says "changed" too when the only keys listed are of another type than the one offered.
 		"keys of another type are listed": {hostName, changedKey(hostName, typeED25519, "RSA"), &mismatch},
 		"an RSA key": {hostName, changedKey(hostName, "RSA", "RSA"),

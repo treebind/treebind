@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,14 @@ func startSSHServer(t *testing.T) sshServer {
 		t.Fatal(err)
 	}
 	log := &bytes.Buffer{}
-	daemon := exec.Command(sshd, "-D", "-e", "-f", config)
+	args := []string{"-D", "-e", "-f", config}
+	// The tests have many logins refused, for which a newer sshd drops the next connections of the address for a while. An
+	// older one does not know the option, and does not start with it.
+	noPenalties := []string{"-o", "PerSourcePenalties=no"}
+	if exec.Command(sshd, slices.Concat([]string{"-t", "-f", config}, noPenalties)...).Run() == nil {
+		args = append(args, noPenalties...)
+	}
+	daemon := exec.Command(sshd, args...)
 	daemon.Stderr = log
 	if err := daemon.Start(); err != nil {
 		t.Skipf("sshd does not start: %v", err)
